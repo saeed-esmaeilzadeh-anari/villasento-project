@@ -82,6 +82,7 @@ export function MapView({
   picked?: { lat: number; lng: number } | null;
   onPick?: (pos: { lat: number; lng: number }) => void;
   onSelect?: (id: string) => void;
+  selectedId?: string | null;
   onBoundsChange?: (b: MapBBox) => void;
   onSearchArea?: (b: MapBBox) => void;
   showSearchArea?: boolean;
@@ -105,6 +106,8 @@ export function MapView({
   onPickRef.current = onPick;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
   // region search from the map (real DB data, includes alternative names)
   const { data: regionHits, isFetching: regionFetching } = useQuery({
@@ -242,7 +245,7 @@ export function MapView({
       for (const c of clusterPins(L, map, list)) {
         if (c.kind === "pin" && c.pin) {
           const p = c.pin;
-          const m = L.marker([p.lat, p.lng], { icon: markerIcon(L, p.price, p.ptype) });
+          const m = L.marker([p.lat, p.lng], { icon: markerIcon(L, p.price, p.ptype, selectedIdRef.current === p.id) });
           if (p.title) m.bindPopup(popupHtml(p), { maxWidth: 230 });
           if (onSelectRef.current && p.id) m.on("click", () => onSelectRef.current?.(p.id));
           group.addLayer(m);
@@ -290,7 +293,7 @@ export function MapView({
     redraw();
     map.on("zoomend", redraw);
     return () => { map.off("zoomend", redraw); };
-  }, [pins, zoom]);
+  }, [pins, zoom, selectedId]);
 
   // picked point (controlled)
   useEffect(() => {

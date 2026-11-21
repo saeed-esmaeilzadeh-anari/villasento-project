@@ -182,6 +182,24 @@ export function StayCard({
 }
 
 /** برچسب فشرده قیمت برای جای‌های کوچک (بخش مشابه‌ها) */
+export function StayCardSkeleton() {
+  return (
+    <article className="rounded-2xl border bg-card overflow-hidden flex animate-pulse">
+      <div className="w-36 sm:w-44 shrink-0 bg-muted min-h-44" />
+      <div className="flex-1 min-w-0 p-3 space-y-3">
+        <div className="h-3 w-24 rounded bg-muted" />
+        <div className="h-4 w-3/4 rounded bg-muted" />
+        <div className="h-3 w-1/2 rounded bg-muted" />
+        <div className="flex gap-2">
+          <div className="h-5 w-16 rounded-full bg-muted" />
+          <div className="h-5 w-16 rounded-full bg-muted" />
+        </div>
+        <div className="h-4 w-32 rounded bg-muted" />
+      </div>
+    </article>
+  );
+}
+
 export function StayPriceTag({ price }: { price: number }) {
   return (
     <span className="font-black text-primary text-xs">

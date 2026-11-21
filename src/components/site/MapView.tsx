@@ -67,7 +67,9 @@ export function MapView({
   picked,
   onPick,
   onSelect,
+  selectedId,
   onBoundsChange,
+  onSearchArea,
   showSearchArea,
   initialBounds,
   enableRegionSearch = true,
@@ -77,12 +79,14 @@ export function MapView({
   pins?: MapPin[];
   center?: [number, number];
   zoom?: number;
-  height?: number;
+  height?: number | string;
   picker?: boolean;
   picked?: { lat: number; lng: number } | null;
   onPick?: (pos: { lat: number; lng: number }) => void;
   onSelect?: (id: string) => void;
+  selectedId?: string | null;
   onBoundsChange?: (b: MapBBox) => void;
+  onSearchArea?: (b: MapBBox) => void;
   showSearchArea?: boolean;
   /** initial geographic focus (verified region bounds) — wins over center */
   initialBounds?: MapBBox | null;
@@ -104,6 +108,8 @@ export function MapView({
   onPickRef.current = onPick;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
   // region search from the map (real DB data, includes alternative names)
   const { data: regionHits, isFetching: regionFetching } = useQuery({
@@ -151,13 +157,19 @@ export function MapView({
         map.fitBounds([[b.minLat, b.minLng], [b.maxLat, b.maxLng]], { padding: [12, 12] });
       }
 
-      if (showSearchArea && onBoundsChange) {
-        const emit = () => {
+      if (showSearchArea && (onBoundsChange || onSearchArea)) {
+        const getBounds = (): MapBBox => {
           const bb = map.getBounds();
-          onBoundsChange({ minLat: bb.getSouth(), maxLat: bb.getNorth(), minLng: bb.getWest(), maxLng: bb.getEast() });
+          return { minLat: bb.getSouth(), maxLat: bb.getNorth(), minLng: bb.getWest(), maxLng: bb.getEast() };
         };
-        map.on("moveend", emit);
-        ref.current.addEventListener("vs-search-area", emit);
+        if (onBoundsChange) {
+          const emit = () => onBoundsChange(getBounds());
+          map.on("moveend", emit);
+        }
+        if (onSearchArea) {
+          const apply = () => onSearchArea(getBounds());
+          ref.current.addEventListener("vs-search-area", apply);
+        }
       }
 
       if (picker) {
@@ -235,7 +247,7 @@ export function MapView({
       for (const c of clusterPins(L, map, list)) {
         if (c.kind === "pin" && c.pin) {
           const p = c.pin;
-          const m = L.marker([p.lat, p.lng], { icon: markerIcon(L, p.price, p.ptype) });
+          const m = L.marker([p.lat, p.lng], { icon: markerIcon(L, p.price, p.ptype, selectedIdRef.current === p.id) });
           if (p.title) m.bindPopup(popupHtml(p), { maxWidth: 230 });
           if (onSelectRef.current && p.id) m.on("click", () => onSelectRef.current?.(p.id));
           group.addLayer(m);
@@ -283,7 +295,7 @@ export function MapView({
     redraw();
     map.on("zoomend", redraw);
     return () => { map.off("zoomend", redraw); };
-  }, [pins, zoom]);
+  }, [pins, zoom, selectedId]);
 
   // picked point (controlled)
   useEffect(() => {
@@ -358,7 +370,7 @@ export function MapView({
 
       {/* controls */}
       <div className="absolute top-2 left-2 z-[500] flex flex-col gap-1.5">
-        {showSearchArea && onBoundsChange && (
+        {showSearchArea && (onBoundsChange || onSearchArea) && (
           <Button
             size="sm" variant="secondary" className="shadow-md text-xs font-bold"
             onClick={() => ref.current?.dispatchEvent(new Event("vs-search-area"))}

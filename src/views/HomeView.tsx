@@ -164,6 +164,31 @@ export function HomeView() {
           </section>
         )}
 
+        {/* ── اقامتگاه‌ها (رزرو آنلاین، نقشه نشان، تقویم شمسی) ── */}
+        <section className="rounded-3xl border bg-gradient-to-l from-emerald-50 via-card to-card p-5 md:p-7">
+          <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="rounded-full bg-primary text-primary-foreground text-[10px] font-black px-2.5 py-1">جدید</span>
+                <span className="rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-black px-2.5 py-1">رزرو آنلاین با تقویم شمسی</span>
+              </div>
+              <h2 className="text-lg md:text-xl font-black mt-2.5 leading-relaxed">اقامتگاه‌های قابل رزرو ویلاسنتو</h2>
+              <p className="text-xs md:text-sm text-muted-foreground leading-7 mt-1.5 max-w-2xl">
+                ویلا و باغ‌ویلا با قیمت واقعی هر شب، انتخاب تاریخ ورود/خروج با تقویم شمسی، انتخاب نفرات،
+                نقشه نشان با مختصات تأییدشده و رزرو تضمینی — تجربه‌ای حرفه‌ای برای اجاره روزانه.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+              <a href="/stay" className="rounded-xl bg-primary text-primary-foreground text-sm font-black px-5 py-3 text-center hover:opacity-90 transition-opacity">
+                مشاهده همه اقامتگاه‌ها
+              </a>
+              <a href="/stay/mashhad" className="rounded-xl border bg-card text-sm font-black px-5 py-3 text-center hover:border-primary/40 transition-colors">
+                اقامتگاه‌های مشهد
+              </a>
+            </div>
+          </div>
+        </section>
+
         {/* ── Featured ── */}
         <ListingRow
           title="املاک ویژه و پیشنهادی"

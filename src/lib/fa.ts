@@ -26,6 +26,7 @@ export function shortMoney(n: number): string {
 
 /** Price line per transaction type */
 export function priceLine(tt: string, salePrice?: number | null, rahn?: number | null, rent?: number | null): string {
+  if (tt === "STAY") return rent ? `${shortMoney(rent)} هر شب` : "اقامت روزانه";
   if (tt === "SALE") return salePrice ? shortMoney(salePrice) : "توافقی";
   if (tt === "RAHN") return rahn ? `رهن ${shortMoney(rahn)}` : "توافقی";
   if (tt === "RAHN_RENT") {
@@ -133,6 +134,59 @@ export function monthAdd(jy: number, jm: number, delta: number): { jy: number; j
   return { jy: y, jm: m };
 }
 
+/** فشرده‌سازی قیمت برای مارکر/تقویم: ۸۵۰ه | ۱٫۲م */
+export function compactFaPrice(n: number): string {
+  if (n >= 1_000_000) {
+    const v = Math.round((n / 1_000_000) * 10) / 10;
+    return `${faNum(v % 1 === 0 ? Math.round(v) : v).replace("٫0", "")}م`;
+  }
+  if (n >= 1000) return `${faNum(Math.max(1, Math.round(n / 1000)))}ه`;
+  return faNum(n);
+}
+
+/** تعداد شب بین دو تاریخ ISO (b−a) */
+export function nightsBetween(a: string, b: string): number {
+  const pa = a.split("-").map(Number);
+  const pb = b.split("-").map(Number);
+  return Math.round((new Date(pb[0], pb[1] - 1, pb[2]).getTime() - new Date(pa[0], pa[1] - 1, pa[2]).getTime()) / 86400000);
+}
+
+/** "1405-09-03" (Jalali) → "2026-11-24" (Gregorian ISO) — URL/API conversion */
+export function jalaliStrToISO(s: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return "";
+  const g = toGregorian(Number(m[1]), Number(m[2]), Number(m[3]));
+  return `${g.gy}-${String(g.gm).padStart(2, "0")}-${String(g.gd).padStart(2, "0")}`;
+}
+
+/** "2026-11-24" (Gregorian ISO) → "1405-09-03" (Jalali) — for URL persistence */
+export function isoToJalaliStr(s: string): string {
+  const [y, m, d] = s.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  try {
+    const j = toJalaali(y, m, d);
+    return `${j.jy}-${String(j.jm).padStart(2, "0")}-${String(j.jd).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Jalali year/month/day → Gregorian ISO (used by pickers) */
+export function jalaliToISO(jy: number, jm: number, jd: number): string {
+  const g = toGregorian(jy, jm, jd);
+  return `${g.gy}-${String(g.gm).padStart(2, "0")}-${String(g.gd).padStart(2, "0")}`;
+}
+
+/** Is the string a valid Jalali URL date "jYYYY-MM-DD"? */
+export function isJalaliStr(s: string | null | undefined): boolean {
+  if (!s) return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const g = toGregorian(Number(m[1]), Number(m[2]), Number(m[3]));
+  const back = toJalaali(g.gy, g.gm, g.gd);
+  return back.jy === Number(m[1]) && back.jm === Number(m[2]) && back.jd === Number(m[3]);
+}
+
 export function gMonthName(idx: number): string {
   return G_MONTHS[idx];
 }
@@ -151,6 +205,7 @@ export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   RAHN: "رهن کامل",
   RAHN_RENT: "رهن و اجاره",
   RENT: "اجاره ماهانه",
+  STAY: "اقامت روزانه",
 };
 
 export const TRANSACTION_TYPE_COLORS: Record<string, string> = {
@@ -158,6 +213,7 @@ export const TRANSACTION_TYPE_COLORS: Record<string, string> = {
   RAHN: "bg-amber-100 text-amber-800 border-amber-200",
   RAHN_RENT: "bg-teal-100 text-teal-800 border-teal-200",
   RENT: "bg-stone-100 text-stone-700 border-stone-200",
+  STAY: "bg-sky-100 text-sky-800 border-sky-200",
 };
 
 export const PROPERTY_TYPE_LABELS: Record<string, string> = {

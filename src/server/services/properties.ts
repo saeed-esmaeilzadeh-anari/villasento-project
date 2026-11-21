@@ -26,6 +26,7 @@ export const TRANSACTION_TYPES: Record<string, string> = {
   RAHN: "رهن کامل",
   RAHN_RENT: "رهن و اجاره",
   RENT: "اجاره ماهانه",
+  STAY: "اقامت روزانه", // اقامتگاه قابل رزرو (basePrice > 0) — بخش /stay
 };
 
 export const DOCUMENT_STATUS: Record<string, string> = {
@@ -132,7 +133,8 @@ function priceWhere(p: { transactionTypes?: string[]; minPrice?: number; maxPric
     if (Object.keys(range).length) {
       if (tt === "SALE") cond.salePrice = range;
       else if (tt === "RAHN") cond.rahnAmount = range;
-      else cond.rentAmount = tt === "RAHN_RENT" ? range : range;
+      else if (tt === "STAY") cond.rentAmount = range; // اقامتگاه‌ها: قیمت پایه شبانه
+      else cond.rentAmount = range;
     }
     or.push(cond);
   }

@@ -17,7 +17,7 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const [properties, articles, pages, cities, regions, landingCounts, cityCounts] = await Promise.all([
+  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
     db.property.findMany({
       where: publishedPropertyWhere(now),
       select: { slug: true, updatedAt: true },
@@ -50,6 +50,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     db.property.groupBy({
       by: ["cityId"],
       where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+      _count: { _all: true },
+    }),
+    // ── stays (bookable accommodations, /stay section) ──
+    db.property.findMany({
+      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
+      select: { slug: true, updatedAt: true },
+      take: 50000,
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.property.groupBy({
+      by: ["cityId"],
+      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, cityId: { not: null } },
+      _count: { _all: true },
+    }),
+    db.property.groupBy({
+      by: ["regionId"],
+      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, regionId: { not: null } },
       _count: { _all: true },
     }),
   ]);
@@ -106,6 +123,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entries.push({
         url: siteUrl("/page/" + encodeURIComponent(page.slug)),
         lastModified: page.updatedAt,
+      });
+    }
+  }
+
+  // ── stay pages: index page + place pages with real inventory + stay details ──
+  const stayCityInventory = new Map<string, number>();
+  for (const row of stayCityCounts) {
+    if (row.cityId) stayCityInventory.set(row.cityId, row._count._all);
+  }
+  if (stayProperties.length >= MIN_INDEXABLE_LISTINGS) {
+    entries.push({ url: siteUrl("/stay") });
+    for (const city of cities) {
+      const slug = cityNameToSlug(city.name);
+      if ((stayCityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
+        entries.push({ url: siteUrl("/stay/" + slug) });
+      }
+    }
+    const stayRegionInventory = new Map<string, number>();
+    for (const row of stayRegionCounts) {
+      if (row.regionId) stayRegionInventory.set(row.regionId, row._count._all);
+    }
+    for (const region of regions) {
+      if (isValidSitemapSegment(region.nameEn) && (stayRegionInventory.get(region.id) ?? 0) >= MIN_INDEXABLE_LISTINGS) {
+        entries.push({ url: siteUrl("/stay/" + region.nameEn) });
+      }
+    }
+  }
+  for (const stay of stayProperties) {
+    const segment = isValidSitemapSegment(stay.slug) ? stay.slug : null;
+    if (segment) {
+      entries.push({
+        url: siteUrl("/stay/" + encodeURIComponent(segment)),
+        lastModified: stay.updatedAt,
       });
     }
   }

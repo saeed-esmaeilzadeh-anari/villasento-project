@@ -206,3 +206,65 @@ export type VisitT = {
   createdAt: string;
   events?: { type: string; toStatus: string | null; message: string | null; createdAt: string }[];
 };
+
+// ── Stays (bookable accommodations — Jabama-style search & booking) ──
+export type StayNightT = { date: string; price: number; isWeekend: boolean; custom: boolean };
+
+export type StayTotalsT = {
+  nights: number;
+  nightly: StayNightT[];
+  baseAmount: number;
+  cleaningFee: number;
+  deposit: number;
+  totalAmount: number;
+};
+
+export type StayCardT = {
+  id: string; code: string; slug: string | null; title: string;
+  type: string; typeLabel: string;
+  city: string | null; province: string | null; area: string | null;
+  region: { id: string; name: string; nameEn: string; type: string; geoStatus: string } | null;
+  locationLabel: string; address: string;
+  lat: number | null; lng: number | null;
+  basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number;
+  bedrooms: number; bathrooms: number; capacity: number; beds: number; minNights: number;
+  instantBooking: boolean; ratingAvg: number; reviewCount: number; viewCount: number;
+  isFeatured: boolean;
+  image: string | null; imageCount: number;
+  amenities: { key: string; name: string; icon: string }[];
+  stay?: StayTotalsT | null;
+};
+
+export type StaySearchResponseT = {
+  items: StayCardT[];
+  total: number; page: number; pageSize: number; totalPages: number;
+  checkIn: string | null; checkOut: string | null;
+  pins: { id: string; lat: number; lng: number; title: string; price: number; image: string | null }[];
+};
+
+export type StayDetailT = {
+  id: string; code: string; slug: string | null; title: string;
+  type: string; typeLabel: string;
+  description: string; address: string; lat: number | null; lng: number | null;
+  city: string | null; province: string | null; area: string | null;
+  region: { id: string; name: string; nameEn: string; type: string; geoStatus: string } | null;
+  locationLabel: string;
+  buildArea: number | null; landArea: number | null;
+  bedrooms: number; bathrooms: number; capacity: number; beds: number; floors: number;
+  basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number; minNights: number;
+  checkInTime: string; checkOutTime: string;
+  rules: string; rulesList: string[]; cancelPolicy: string; cancelPolicyLabel: string;
+  instantBooking: boolean; ratingAvg: number; reviewCount: number; viewCount: number; isFeatured: boolean;
+  images: string[];
+  amenities: { key: string; name: string; icon: string }[];
+  host: { id: string; name: string; photo: string | null; verified: boolean; since: string } | null;
+  reviews: { id: string; rating: number; cleanliness: number; accuracy: number; location: number; comment: string; hostReply: string | null; createdAt: string; userName: string }[];
+  ratingBreakdown: { cleanliness: number; accuracy: number; location: number };
+  favorited: boolean;
+  similar: { id: string; slug: string | null; title: string; typeLabel: string; locationLabel: string; basePrice: number; ratingAvg: number; reviewCount: number; image: string | null; instantBooking: boolean }[];
+};
+
+export type StayAvailabilityT = {
+  propertyId: string; from: string; to: string; minNights: number;
+  nights: { date: string; price: number; isBlocked: boolean; isBooked: boolean; isPast: boolean }[];
+};

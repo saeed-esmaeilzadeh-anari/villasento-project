@@ -19,6 +19,10 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     // React rules
     "react-hooks/exhaustive-deps": "off",
     "react-hooks/purity": "off",
+    // shadcn-generated hooks (use-mobile/carousel) use the classic
+    // subscribe+initial-read pattern — react-compiler strictness is off by design
+    "react-hooks/set-state-in-effect": "off",
+    "react-hooks/immutability": "off",
     "react/no-unescaped-entities": "off",
     "react/display-name": "off",
     "react/prop-types": "off",
@@ -47,6 +51,8 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   // mini-services = independent projects with their own toolchain
   // (NestJS backend compiles to CommonJS in dist/ — Next.js lint rules don't apply)
   ignores: [
+    // plain Node runtime scripts (CJS require) — not TypeScript source
+    "server.js", "test-frontend-prisma.cjs",
     "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts",
     "examples/**", "skills", "work/**", "tool-results/**", "upload/**",
     "download/**", "tests/**", "db/**", "uploads/**",

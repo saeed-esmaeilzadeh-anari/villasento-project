@@ -29,13 +29,32 @@ export type MenuItem = { label: string; to: string };
 
 export const DEFAULT_MENU: MenuItem[] = [
   { label: "صفحه اصلی", to: "/" },
+  { label: "اقامتگاه‌ها", to: "/stay" }, // مسیر تمیز سرور (App Router) — با <a> رندر می‌شود
   { label: "جستجوی املاک", to: "/search" },
   { label: "فروش", to: "/search?tt=SALE" },
   { label: "رهن و اجاره", to: "/search?tt=RAHN_RENT" },
   { label: "مقالات", to: "/articles" },
 ];
 
-export function Header() {
+/** مسیرهای تمیز سرور که نباید به hash-SPA بروند */
+const CLEAN_ROUTE_TOS = ["/stay"];
+
+function NavLink({ item, className, onClick }: { item: MenuItem; className?: string; onClick?: () => void }) {
+  if (CLEAN_ROUTE_TOS.some((t) => item.to === t || item.to.startsWith(t + "?"))) {
+    return (
+      <a href={item.to} className={className} onClick={onClick}>
+        {item.label}
+      </a>
+    );
+  }
+  return (
+    <Link to={item.to} className={className} onClick={onClick}>
+      {item.label}
+    </Link>
+  );
+}
+
+export function Header({ static: isStatic = false }: { static?: boolean } = {}) {
   const { me, loading, openAuth, logout } = useAuth();
   const compareCount = useCompare((s) => s.ids.length);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -60,7 +79,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 glass border-b">
+      <header className={isStatic ? "border-b" : "sticky top-0 z-40 glass border-b"}>
         <div className="mx-auto max-w-7xl px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {/* Mobile menu */}
@@ -74,9 +93,7 @@ export function Header() {
                 <div className="font-black text-lg mb-4 text-primary">{BRAND}</div>
                 <nav className="flex flex-col gap-1">
                   {links.map((l) => (
-                    <Link key={l.to} to={l.to} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                      {l.label}
-                    </Link>
+                    <NavLink key={l.to} item={l} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)} />
                   ))}
                   <Link to="/new-listing" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5" onClick={() => setMobileOpen(false)}>
                     <PlusCircle className="h-4 w-4" /> ثبت آگهی رایگان
@@ -127,9 +144,7 @@ export function Header() {
 
             <nav className="hidden lg:flex items-center gap-1 mr-4">
               {links.map((l) => (
-                <Link key={l.to} to={l.to} className="px-3 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors">
-                  {l.label}
-                </Link>
+                <NavLink key={l.to} item={l} className="px-3 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors" />
               ))}
             </nav>
           </div>

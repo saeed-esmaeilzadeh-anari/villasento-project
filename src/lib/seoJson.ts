@@ -78,6 +78,45 @@ export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
   };
 }
 
+/**
+ * JSON-LD ویژه اقامتگاه‌های قابل رزرو (Accommodation + Offer) — فقط داده واقعی.
+ */
+export function stayJsonLd(p: {
+  title: string; description: string; image: string | null;
+  city?: string | null; province?: string | null; lat: number | null; lng: number | null;
+  basePrice: number; ratingAvg: number; reviewCount: number;
+  code: string; slugOrId?: string; checkInTime?: string; checkOutTime?: string;
+}) {
+  const offers: Record<string, unknown> = {
+    "@type": "Offer",
+    availability: "https://schema.org/InStock",
+    price: p.basePrice,
+    priceCurrency: "IRR",
+    ...(p.checkInTime ? { checkinTime: p.checkInTime } : {}),
+    ...(p.checkOutTime ? { checkoutTime: p.checkOutTime } : {}),
+  };
+  return {
+    "@context": "https://schema.org",
+    "@type": "Accommodation",
+    name: p.title,
+    description: p.description.slice(0, 300),
+    ...(p.slugOrId ? { url: siteUrl("/stay/" + encodeURIComponent(p.slugOrId)) } : {}),
+    image: p.image ?? undefined,
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: p.city ?? undefined,
+      addressRegion: p.province ?? undefined,
+      addressCountry: "IR",
+    },
+    ...(p.lat != null && p.lng != null ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
+    ...(p.ratingAvg > 0 && p.reviewCount > 0
+      ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingAvg, reviewCount: p.reviewCount, bestRating: 5 } }
+      : {}),
+    offers,
+    identifier: p.code,
+  };
+}
+
 export function faqJsonLd(faqs: { question: string; answer: string }[]) {
   return {
     "@context": "https://schema.org",

@@ -1,0 +1,155 @@
+"use client";
+
+/**
+ * نقشه نشان بر پایه MapLibre GL JS (کیت رسمی توسعه‌دهندگان نشان).
+ *
+ * - کلید دسترسی فقط از متغیر محیطی `NEXT_PUBLIC_NESHAN_MAP_KEY` خوانده می‌شود
+ *   (کلید رایگان «نقشه وب» از platform.neshan.org — هرگز در کد هاردکد نیست).
+ * - بدون کلید: به‌جای خطا، یک استایل رستری OpenStreetMap بدون کلید لود می‌شود
+ *   تا نقشه در هیچ محیطی نشکند؛ به‌محض تنظیم کلید، کاشی‌های برداری نشان فعال
+ *   می‌شوند (حالت‌های light/dark مطابق تم سایت).
+ * - کتابخانه فقط سمت کلاینت به‌صورت dynamic import لود می‌شود (SSR-safe).
+ */
+
+import { useEffect, useRef, useState } from "react";
+import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
+import "@neshan-maps-platform/maplibre-sdk/style.css";
+import "maplibre-gl/dist/maplibre-gl.css";
+
+export type NeshanLib = typeof import("maplibre-gl");
+export type NeshanApi = { map: MLMap; lib: NeshanLib; provider: "neshan" | "osm" };
+
+/** استایل‌های برداری میزبانی‌شده نشان (طبق مستندات رسمی platform.neshan.org) */
+const NESHAN_LIGHT_STYLE = "https://static.neshan.org/sdk/maplibre/styles/light.json";
+const NESHAN_DARK_STYLE = "https://static.neshan.org/sdk/maplibre/styles/dark.json";
+
+/** استایل رستری OSM بدون کلید — fallback امن برای محیط‌های بدون NESHAN_MAP_KEY */
+const OSM_RASTER_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: "raster",
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    },
+  },
+  layers: [{ id: "osm", type: "raster", source: "osm" }],
+};
+
+export function neshanKeyConfigured(): boolean {
+  return Boolean((process.env.NEXT_PUBLIC_NESHAN_MAP_KEY ?? "").trim());
+}
+
+export function NeshanMap({
+  center,
+  zoom = 12,
+  minZoom,
+  maxZoom,
+  interactive = true,
+  scrollZoom = true,
+  onReady,
+  className,
+  containerStyle,
+  ariaLabel = "نقشه",
+}: {
+  center?: [number, number]; // [lat, lng] — same order as the rest of the app
+  zoom?: number;
+  minZoom?: number;
+  maxZoom?: number;
+  interactive?: boolean;
+  scrollZoom?: boolean;
+  /** called once when the map finished loading (map instance is stable) */
+  onReady?: (api: NeshanApi) => void;
+  className?: string;
+  containerStyle?: React.CSSProperties;
+  ariaLabel?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const [ready, setReady] = useState(false);
+  // latest callback without re-binding the map (synced in effect, not render)
+  const onReadyRef = useRef(onReady);
+  useEffect(() => { onReadyRef.current = onReady; }, [onReady]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let localMap: MLMap | null = null;
+
+    (async () => {
+      const el = ref.current;
+      if (!el || mapRef.current) return;
+      const centerLatLng = center ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
+      const centerArr: [number, number] = [centerLatLng[1], centerLatLng[0]]; // MapLibre = [lng, lat]
+
+      const key = (process.env.NEXT_PUBLIC_NESHAN_MAP_KEY ?? "").trim();
+      let map: MLMap;
+      let lib: NeshanLib;
+      let provider: "neshan" | "osm";
+
+      if (key) {
+        const sdk = await import("@neshan-maps-platform/maplibre-sdk");
+        if (cancelled || !ref.current) return;
+        const isDark = document.documentElement.classList.contains("dark");
+        map = new sdk.Map({
+          container: el,
+          apiKey: key,
+          style: isDark ? NESHAN_DARK_STYLE : NESHAN_LIGHT_STYLE,
+          center: centerArr,
+          zoom,
+          ...(minZoom != null ? { minZoom } : {}),
+          ...(maxZoom != null ? { maxZoom } : {}),
+          interactive,
+          scrollZoom,
+          rtl: { lazy: false },
+        }) as unknown as MLMap;
+        lib = sdk as unknown as NeshanLib;
+        provider = "neshan";
+      } else {
+        const ml = await import("maplibre-gl");
+        if (cancelled || !ref.current) return;
+        map = new ml.default.Map({
+          container: el,
+          style: OSM_RASTER_STYLE,
+          center: centerArr,
+          zoom,
+          ...(minZoom != null ? { minZoom } : {}),
+          ...(maxZoom != null ? { maxZoom } : {}),
+          interactive,
+          scrollZoom,
+        });
+        lib = ml.default as unknown as NeshanLib;
+        provider = "osm";
+      }
+
+      localMap = map;
+      map.on("error", () => { /* tile/style hiccups must never break the page */ });
+      map.on("load", () => {
+        if (cancelled) return;
+        mapRef.current = map;
+        setReady(true);
+        onReadyRef.current?.({ map, lib, provider });
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      try { localMap?.remove(); } catch { /* noop */ }
+      mapRef.current = null;
+    };
+    // init exactly once — center/zoom changes are handled by parents via the map instance
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{ height: "100%", width: "100%", ...containerStyle }}
+      dir="ltr"
+      aria-label={ariaLabel}
+      role="application"
+      data-ready={ready}
+    />
+  );
+}

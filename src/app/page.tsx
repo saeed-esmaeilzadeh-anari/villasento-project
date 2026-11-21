@@ -57,6 +57,10 @@ function AppShell() {
       window.location.replace("/articles");
       return;
     }
+    if (route.path === "/stay") {
+      window.location.replace("/stay");
+      return;
+    }
     const match = route.path.match(/^\/(property|article|page)\/([^/]+)$/);
     if (!match) return;
     let segment = match[2];

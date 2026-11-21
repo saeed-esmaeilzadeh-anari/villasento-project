@@ -268,3 +268,5 @@ export type StayAvailabilityT = {
   propertyId: string; from: string; to: string; minNights: number;
   nights: { date: string; price: number; isBlocked: boolean; isBooked: boolean; isPast: boolean }[];
 };
+
+export type StaysResponseT = StaySearchResponseT;

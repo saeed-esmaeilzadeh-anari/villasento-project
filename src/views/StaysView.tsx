@@ -128,7 +128,7 @@ export function StaysView() {
   }, [data]);
 
   const priceLabelFor = (p: StayCardT): string =>
-    p.stay ? `${money(p.stay.totalAmount)} تومان` : p.nightlyPrice ? `${money(p.nightlyPrice)} / شب` : "استعلام قیمت";
+    p.stay ? `${money(p.stay.totalAmount)} تومان` : p.basePrice ? `${money(p.basePrice)} / شب` : "استعلام قیمت";
 
   const pins: MapPin[] = useMemo(
     () =>

@@ -596,31 +596,31 @@ model Faq {
 }
 
 model Region {
-  id                                     String     @id @default(cuid())
-  name                                   String
-  nameEn                                 String     @unique
-  altNames                               String     @default("")
-  type                                   String     @default("AREA")
-  parentId                               String?
-  provinceId                             String?
-  lat                                    Float?
-  lng                                    Float?
-  geoStatus                              String     @default("UNVERIFIED")
-  isActive                               Boolean    @default(true)
-  isFeatured                             Boolean    @default(false)
-  sort                                   Int        @default(0)
-  description                            String     @default("")
-  legacyCityId                           String?
-  legacyAreaId                           String?
-  createdAt                              DateTime   @default(now())
-  updatedAt                              DateTime   @updatedAt
-  properties                             Property[]
-  legacyArea                             Area?      @relation(fields: [legacyAreaId], references: [id])
-  legacyCity                             City?      @relation(fields: [legacyCityId], references: [id])
-  province                               Region?    @relation("Region_provinceIdToRegion", fields: [provinceId], references: [id], onDelete: Restrict)
-  provinceRegions                        Region[]   @relation("Region_provinceIdToRegion")
-  parent                                 Region?    @relation("Region_parentIdToRegion", fields: [parentId], references: [id], onDelete: Restrict)
-  children                               Region[]   @relation("Region_parentIdToRegion")
+  id              String     @id @default(cuid())
+  name            String
+  nameEn          String     @unique
+  altNames        String     @default("")
+  type            String     @default("AREA")
+  parentId        String?
+  provinceId      String?
+  lat             Float?
+  lng             Float?
+  geoStatus       String     @default("UNVERIFIED")
+  isActive        Boolean    @default(true)
+  isFeatured      Boolean    @default(false)
+  sort            Int        @default(0)
+  description     String     @default("")
+  legacyCityId    String?
+  legacyAreaId    String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  properties      Property[]
+  legacyArea      Area?      @relation(fields: [legacyAreaId], references: [id])
+  legacyCity      City?      @relation(fields: [legacyCityId], references: [id])
+  province        Region?    @relation("Region_provinceIdToRegion", fields: [provinceId], references: [id], onDelete: Restrict)
+  provinceRegions Region[]   @relation("Region_provinceIdToRegion")
+  parent          Region?    @relation("Region_parentIdToRegion", fields: [parentId], references: [id], onDelete: Restrict)
+  children        Region[]   @relation("Region_parentIdToRegion")
 
   @@index([isFeatured, isActive])
   @@index([type, isActive])

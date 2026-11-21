@@ -77,12 +77,13 @@ export function MapView({
   pins?: MapPin[];
   center?: [number, number];
   zoom?: number;
-  height?: number;
+  height?: number | string;
   picker?: boolean;
   picked?: { lat: number; lng: number } | null;
   onPick?: (pos: { lat: number; lng: number }) => void;
   onSelect?: (id: string) => void;
   onBoundsChange?: (b: MapBBox) => void;
+  onSearchArea?: (b: MapBBox) => void;
   showSearchArea?: boolean;
   /** initial geographic focus (verified region bounds) — wins over center */
   initialBounds?: MapBBox | null;
@@ -151,13 +152,19 @@ export function MapView({
         map.fitBounds([[b.minLat, b.minLng], [b.maxLat, b.maxLng]], { padding: [12, 12] });
       }
 
-      if (showSearchArea && onBoundsChange) {
-        const emit = () => {
+      if (showSearchArea && (onBoundsChange || onSearchArea)) {
+        const getBounds = (): MapBBox => {
           const bb = map.getBounds();
-          onBoundsChange({ minLat: bb.getSouth(), maxLat: bb.getNorth(), minLng: bb.getWest(), maxLng: bb.getEast() });
+          return { minLat: bb.getSouth(), maxLat: bb.getNorth(), minLng: bb.getWest(), maxLng: bb.getEast() };
         };
-        map.on("moveend", emit);
-        ref.current.addEventListener("vs-search-area", emit);
+        if (onBoundsChange) {
+          const emit = () => onBoundsChange(getBounds());
+          map.on("moveend", emit);
+        }
+        if (onSearchArea) {
+          const apply = () => onSearchArea(getBounds());
+          ref.current.addEventListener("vs-search-area", apply);
+        }
       }
 
       if (picker) {
@@ -358,7 +365,7 @@ export function MapView({
 
       {/* controls */}
       <div className="absolute top-2 left-2 z-[500] flex flex-col gap-1.5">
-        {showSearchArea && onBoundsChange && (
+        {showSearchArea && (onBoundsChange || onSearchArea) && (
           <Button
             size="sm" variant="secondary" className="shadow-md text-xs font-bold"
             onClick={() => ref.current?.dispatchEvent(new Event("vs-search-area"))}

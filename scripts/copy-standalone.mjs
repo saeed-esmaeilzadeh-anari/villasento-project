@@ -20,7 +20,7 @@ const publicDir = path.join(projectRoot, 'public');
 // Use .env as the environment source.
 const envFile = path.join(projectRoot, '.env');
 
-const dbDir = path.join(projectRoot, 'db');
+// const dbDir = path.join(projectRoot, 'db');
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
@@ -29,8 +29,8 @@ const deployDir = process.env.STANDALONE_DEPLOY_DIR
 // Keep persistent files already present in the cPanel application root.
 const preservedNames = new Set([
   '.env',
-  'db',
-  'uploads',
+  // 'db',
+  // 'uploads',
   'tmp',
 ]);
 
@@ -104,10 +104,10 @@ async function main() {
     '.env',
   );
 
-  const standaloneDb = path.join(
-    standaloneDir,
-    'db',
-  );
+  // const standaloneDb = path.join(
+  //   standaloneDir,
+  //   'db',
+  // );
 
   if (await copyFile(envFile, standaloneEnv)) {
     console.log(
@@ -178,10 +178,10 @@ async function main() {
       '.env',
     );
 
-    const deployDb = path.join(
-      deployDir,
-      'db',
-    );
+    // const deployDb = path.join(
+    //   deployDir,
+    //   'db',
+    // );
 
     if (
       !(await exists(deployEnv)) &&
@@ -267,13 +267,13 @@ async function main() {
     }`,
   );
 
-  console.log(
-    `Standalone db/: ${
-      (await exists(standaloneDb))
-        ? 'included'
-        : 'MISSING'
-    }`,
-  );
+  // console.log(
+  //   `Standalone db/: ${
+  //     (await exists(standaloneDb))
+  //       ? 'included'
+  //       : 'MISSING'
+  //   }`,
+  // );
 
   console.log(
     `Build ID: ${buildId}`,

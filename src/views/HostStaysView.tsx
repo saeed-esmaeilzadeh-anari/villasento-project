@@ -522,7 +522,7 @@ export function HostStaysView() {
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/5)*100}%`}} /></div>
                 <div className="mt-3 flex gap-1 overflow-x-auto">{["پایه","مشخصات","قیمت","تصاویر","امکانات"].map((label,i)=><button type="button" key={label} onClick={()=>setStayStep(i)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[10px] font-bold", i===stayStep ? "bg-primary text-primary-foreground" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
               </div>
-              <section className="space-y-3">
+              <section className={cn("space-y-3", stayStep !== 0 && "hidden sm:block")}>
                 <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="عنوان اقامتگاه *"><Input value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={120} placeholder="مثلاً باغ‌ویلای استخردار در جاده سنتو" /></Field>
@@ -550,7 +550,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className="space-y-3">
+              <section className={cn("space-y-3", stayStep !== 1 && "hidden sm:block")}>
                 <h3 className="font-black text-sm">ظرفیت و مشخصات فیزیکی</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <Field label="ظرفیت نفر"><Input type="number" min="1" max="50" value={form.capacity} onChange={(e) => set("capacity", e.target.value)} /></Field>
@@ -564,7 +564,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className="space-y-3">
+              <section className={cn("space-y-3", stayStep !== 2 && "hidden sm:block")}>
                 <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
@@ -585,7 +585,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className="space-y-3">
+              <section className={cn("space-y-3", stayStep !== 3 && "hidden sm:block")}>
                 <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">تصاویر واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
                 <label className="flex min-h-28 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50 active:bg-primary/5">
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
@@ -602,7 +602,7 @@ export function HostStaysView() {
                 <p className="text-[10px] text-muted-foreground">تصویر اول به‌عنوان تصویر اصلی انتخاب می‌شود. آدرس هر تصویر پس از آپلود در دیتابیس ذخیره خواهد شد.</p>
               </section>
 
-              <section className="space-y-3">
+              <section className={cn("space-y-3", stayStep !== 4 && "hidden sm:block")}>
                 <h3 className="font-black text-sm">امکانات</h3>
                 {lookupsQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت امکانات واقعی…</p>
                   : <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">{(lookupsQuery.data?.amenities ?? []).map((amenity) => (

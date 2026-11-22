@@ -137,11 +137,13 @@ export type CreateBookingInput = {
 };
 
 export async function createBooking(user: SafeUser, input: CreateBookingInput) {
-  await expireStaleHolds();
   if (!isValidDateStr(input.checkIn) || !isValidDateStr(input.checkOut))
     throw badRequest("تاریخ ورود یا خروج نامعتبر است");
   if (input.checkIn < todayStr()) throw badRequest("تاریخ ورود نمی‌تواند در گذشته باشد");
   if (input.checkOut <= input.checkIn) throw badRequest("تاریخ خروج باید بعد از تاریخ ورود باشد");
+  const requestedNights = diffDays(input.checkIn, input.checkOut);
+  if (requestedNights < 1 || requestedNights > 60) throw badRequest("مدت رزرو باید بین ۱ تا ۶۰ شب باشد");
+  await expireStaleHolds();
 
   const prop = await db.property.findUnique({ where: { id: input.propertyId } });
   if (!prop || prop.status !== "PUBLISHED") throw notFound("این اقامتگاه در حال حاضر قابل رزرو نیست");

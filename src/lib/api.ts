@@ -59,6 +59,7 @@ function sendUpload<T>(
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/upload", true);
     xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
     xhr.timeout = 6 * 60 * 1000;
 
     xhr.upload.onprogress = (event) => {
@@ -68,9 +69,9 @@ function sendUpload<T>(
     };
 
     xhr.onload = () => {
-      let data: { error?: string } | null = null;
+      let data: { error?: string; requestId?: string } | null = null;
       try {
-        data = JSON.parse(xhr.responseText) as { error?: string };
+        data = JSON.parse(xhr.responseText) as { error?: string; requestId?: string };
       } catch {
         // cPanel / Apache may return a plain-text or HTML 413/5xx response.
       }
@@ -91,7 +92,7 @@ function sendUpload<T>(
               : xhr.status === 429
                 ? "تعداد بارگذاری‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید."
                 : xhr.status >= 500
-                  ? "سرور هنگام ذخیره فایل با خطا روبه‌رو شد؛ گزارش خطای هاست را بررسی کنید."
+                  ? `خطای سرور هنگام آپلود (HTTP ${xhr.status})${data?.requestId ? ` — کد پیگیری: ${data.requestId}` : "؛ گزارش خطای برنامه/هاست را با زمان درخواست بررسی کنید."}`
                   : fallbackMessage);
       reject(new ApiClientError(message, xhr.status));
     };

@@ -2,11 +2,26 @@ import { mkdir, writeFile } from "fs/promises";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import sharp from "sharp";
-import { badRequest } from "./http";
+import { ApiError, badRequest } from "./http";
 import { getSetting } from "./settings";
 
 const UPLOAD_ROOT = join(process.cwd(), "uploads");
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+
+/** Convert filesystem permission / quota errors into an actionable API response. */
+async function persistUpload(dir: string, fullPath: string, data: Buffer): Promise<void> {
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(fullPath, data);
+  } catch (error) {
+    console.error("[UPLOAD_STORAGE_ERROR]", error);
+    throw new ApiError(
+      503,
+      "ذخیره فایل روی هاست انجام نشد؛ مجوز نوشتن پوشه uploads و فضای دیسک سرور را بررسی کنید.",
+      "UPLOAD_STORAGE_ERROR",
+    );
+  }
+}
 
 export type UploadResult = { url: string; width: number; height: number; size: number };
 
@@ -22,7 +37,10 @@ export async function saveImage(file: File, folder = "misc"): Promise<UploadResu
   const maxMB = Number.isFinite(configuredMaxMB) && configuredMaxMB > 0 ? configuredMaxMB : 5;
   const maxBytes = maxMB * 1024 * 1024;
   if (file.size > maxBytes) throw badRequest(`حجم فایل باید کمتر از ${maxMB} مگابایت باشد`);
-  if (file.type && !ALLOWED.includes(file.type)) throw badRequest("فرمت تصویر باید JPG، PNG یا WebP باشد");
+  const declaredType = (file.type || "").toLowerCase();
+  if (declaredType && declaredType !== "application/octet-stream" && !ALLOWED.includes(declaredType)) {
+    throw badRequest("فرمت تصویر باید JPG، PNG یا WebP باشد");
+  }
 
   const buf = Buffer.from(await file.arrayBuffer());
 
@@ -44,8 +62,6 @@ export async function saveImage(file: File, folder = "misc"): Promise<UploadResu
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const dir = join(UPLOAD_ROOT, ym);
-  await mkdir(dir, { recursive: true });
-
   const name = `${randomBytes(8).toString("hex")}.webp`;
   const outPath = join(dir, name);
 
@@ -55,7 +71,7 @@ export async function saveImage(file: File, folder = "misc"): Promise<UploadResu
     .webp({ quality: 82 })
     .toBuffer({ resolveWithObject: true });
 
-  await writeFile(outPath, webp.data);
+  await persistUpload(dir, outPath, webp.data);
 
   return {
     url: `/api/files/${ym}/${name}`,
@@ -83,7 +99,8 @@ function sniffVideo(buf: Buffer): "mp4" | "webm" | null {
  */
 export async function saveVideo(file: File, folder = "videos"): Promise<VideoUploadResult> {
   if (!file || typeof file.arrayBuffer !== "function") throw badRequest("فایلی ارسال نشده است");
-  const maxMB = Number((await getSetting("upload.videoMaxSizeMB")) ?? 50);
+  const configuredMaxMB = Number((await getSetting("upload.videoMaxSizeMB")) ?? 50);
+  const maxMB = Number.isFinite(configuredMaxMB) && configuredMaxMB > 0 ? configuredMaxMB : 50;
   const maxBytes = maxMB * 1024 * 1024;
   if (file.size > maxBytes) throw badRequest(`حجم ویدیو باید کمتر از ${maxMB} مگابایت باشد`);
   if (file.size < 1024) throw badRequest("فایل ویدیو نامعتبر است");
@@ -95,10 +112,8 @@ export async function saveVideo(file: File, folder = "videos"): Promise<VideoUpl
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const dir = join(UPLOAD_ROOT, ym);
-  await mkdir(dir, { recursive: true });
-
   const name = `${randomBytes(8).toString("hex")}.${kind === "mp4" ? "mp4" : "webm"}`;
-  await writeFile(join(dir, name), buf);
+  await persistUpload(dir, join(dir, name), buf);
 
   return { url: `/api/files/${ym}/${name}`, size: buf.length, kind };
 }

@@ -441,9 +441,9 @@ export function ListingForm({ editId }: { editId?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="mb-6">
-        <h1 className="text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
+    <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 overflow-x-clip pb-28 sm:pb-8">
+      <div className="mb-4 sm:mb-6">
+        <h1 className="text-lg sm:text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
           آگهی پس از ثبت، توسط کارشناسان {BRAND} بررسی و حداکثر ظرف ۲۴ ساعت منتشر می‌شود. اعتبار هر آگهی {faNum(60)} روز است.
         </p>
@@ -454,7 +454,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       </div>
 
       {/* stepper */}
-      <ol className="flex items-center gap-1 overflow-x-auto pb-2 mb-6 text-[11px]" aria-label="مراحل ثبت آگهی">
+      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex items-center gap-1 overflow-x-auto pb-2 mb-4 text-[10px] scrollbar-none" aria-label="مراحل ثبت آگهی">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-1 shrink-0">
             <button
@@ -476,14 +476,14 @@ export function ListingForm({ editId }: { editId?: string }) {
         ))}
       </ol>
 
-      <div className="rounded-2xl border bg-card p-5 md:p-7">
+      <div className="rounded-2xl border bg-card p-3.5 sm:p-5 md:p-7">
         {/* STEP 0 — base */}
         {step === 0 && (
           <div className="space-y-4">
             <Field label="عنوان آگهی" required hint="حداقل ۸ نویسه؛ مثلاً «باغ‌ویلای ۵۰۰ متری لواسان با استخر»">
               <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="عنوان جذاب و دقیق بنویسید" maxLength={120} />
             </Field>
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <Field label="نوع ملک" required>
                 <Select value={form.type} onValueChange={(v) => set("type", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -510,7 +510,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 1 — specs */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
               <Field label="متراژ زمین (متر مربع)">
                 <Input inputMode="numeric" dir="ltr" className="text-left" value={form.landArea} onChange={(e) => set("landArea", digits(e.target.value))} />
               </Field>
@@ -547,7 +547,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               </Select>
             </Field>
             <Field label="امکانات و ویژگی‌ها">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                 {lookups?.amenities.map((a) => (
                   <label key={a.key} className="flex items-center gap-1.5 text-xs rounded-lg border p-2.5 cursor-pointer hover:border-primary/40">
                     <Checkbox
@@ -603,7 +603,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 3 — location (hierarchical region system, real DB data) */}
         {step === 3 && (
           <div className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <Field label="استان" required>
                 <Select
                   value={regionProvince?.id || "all"}
@@ -728,7 +728,7 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             {form.images.length > 0 && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 {form.images.map((url, i) => (
                   <div key={url} className={cn("relative rounded-xl overflow-hidden border-2 group", i === form.mainImage ? "border-primary" : "border-transparent")}>
                     { }
@@ -836,7 +836,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 5 — contact + review */}
         {step === 5 && (
           <div className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <Field label="نام ثبت‌کننده" required>
                 <Input value={form.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder={me?.fullName ?? "نام شما"} />
               </Field>
@@ -863,7 +863,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               <ReviewRow label="تصاویر" value={`${faNum(form.images.length)} تصویر`} />
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">
               <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
                 <Save className="h-4 w-4" /> ذخیره پیش‌نویس
               </Button>
@@ -880,12 +880,12 @@ export function ListingForm({ editId }: { editId?: string }) {
         )}
 
         {/* nav buttons */}
-        <div className="flex items-center justify-between mt-7 pt-5 border-t">
-          <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => Math.max(0, s - 1))}>
+        <div className="sticky bottom-0 z-20 -mx-3.5 mt-6 flex items-center justify-between gap-2 border-t bg-card/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:mt-7 sm:bg-transparent sm:px-0 sm:py-0 sm:pt-5">
+          <Button variant="outline" className="min-h-11 flex-1 sm:flex-none" disabled={step === 0 || busy} onClick={() => setStep((s) => Math.max(0, s - 1))}>
             <ChevronRight className="h-4 w-4" /> مرحله قبل
           </Button>
           {step < 5 && (
-            <Button disabled={!canNext} onClick={() => setStep((s) => Math.min(5, s + 1))}>
+            <Button className="min-h-11 flex-1 sm:flex-none" disabled={!canNext} onClick={() => setStep((s) => Math.min(5, s + 1))}>
               مرحله بعد <ChevronLeft className="h-4 w-4" />
             </Button>
           )}

@@ -478,13 +478,15 @@ export function ListingForm({ editId }: { editId?: string }) {
       </div>
 
       {/* stepper */}
-      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex items-center gap-1 overflow-x-auto pb-2 mb-4 text-[10px] scrollbar-none" aria-label="مراحل ثبت آگهی">
+      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex min-w-0 items-center gap-1 overflow-x-auto pb-2 mb-4 text-xs sm:text-sm scrollbar-none" aria-label="مراحل ثبت آگهی">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => i <= step && setStep(i)}
+              type="button"
+              disabled={i > step || busy}
+              onClick={() => { if (i <= step && !busy) setStep(i); }}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-3 py-1.5 font-bold transition-colors",
+                "flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                 i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                 i <= step ? "cursor-pointer" : "cursor-default"
               )}

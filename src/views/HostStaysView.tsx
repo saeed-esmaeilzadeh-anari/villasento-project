@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, type Lookups, type RegionsTree } from "@/lib/api";
+import { api, uploadImage, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { RegionCombobox } from "@/components/site/RegionCombobox";
 import { Input } from "@/components/ui/input";
@@ -144,12 +144,7 @@ export function HostStaysView() {
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
   });
-  const regionsQuery = useQuery({
-    queryKey: ["regions-tree"],
-    queryFn: () => api.get<RegionsTree>("/api/regions"),
-    staleTime: 10 * 60 * 1000,
-  });
-  const bookingsQuery = useQuery({
+""  const bookingsQuery = useQuery({
     queryKey: ["host-stay-bookings", me?.id, bookingStatus],
     queryFn: () => api.get<{ items: StayBooking[]; total: number }>(`/api/host/stays/bookings?status=${bookingStatus}`),
     enabled: !!me && tab === "bookings",
@@ -168,7 +163,7 @@ export function HostStaysView() {
   const calendarQuery = useQuery({
     queryKey: ["host-stay-calendar", activeStay?.id, calendarDate],
     queryFn: () => api.get<{ days: { id: string; date: string; price: number | null; isBlocked: boolean; note: string | null }[] }>(
-      `/api/host/stays/${activeStay!.id}/calendar?from=${todayStr()}&to=${addDaysStr(todayStr(), 90)}`,
+      `/api/host/stays/${activeStay!.id}/calendar?from=${calendarDate}&to=${addDaysStr(calendarDate, 90)}`,
     ),
     enabled: !!me && tab === "calendar" && !!activeStay,
     retry: 1,
@@ -261,7 +256,10 @@ export function HostStaysView() {
     setUploading(true);
     try {
       for (const file of Array.from(files).slice(0, remaining)) {
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase())) {
+        const supportedImageMime = ["image/jpeg", "image/png", "image/webp"].includes((file.type || "").toLowerCase());
+        const genericImageMime = !file.type || file.type === "application/octet-stream";
+        const supportedImageExtension = /\\.(jpe?g|png|webp)$/i.test(file.name);
+        if (!supportedImageMime && !(genericImageMime && supportedImageExtension)) {
           toast.error(`«${file.name}»: فقط JPG، PNG یا WebP مجاز است`);
           continue;
         }

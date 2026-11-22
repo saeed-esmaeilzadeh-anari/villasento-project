@@ -218,30 +218,31 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   };
 
   const capacityWarning = guests.adults + guests.children > d.capacity;
-  const bookingCard = (
-    <BookingCard
-      d={d}
-      dates={dates}
-      setDates={setDates}
-      guests={guests}
-      setGuests={setGuests}
-      nightsMap={nightsMap}
-      minNights={minNights}
-      quote={quote}
-      invalidRange={invalidRange}
-      capacityWarning={capacityWarning}
-      book={book}
-      bookingBusy={bookingBusy}
-      availabilityLoading={availabilityLoading}
-      availabilityReady={!!availability}
-      availabilityError={!!availabilityError}
-      retryAvailability={() => void refetchAvailability()}
-      guestProfile={me ? { name: guestName, phone: guestPhone } : null}
-      onGuestNameChange={setGuestName}
-      onGuestPhoneChange={setGuestPhone}
-      compact={false}
-    />
-  );
+  const bookingCardProps = {
+    d,
+    dates,
+    setDates,
+    guests,
+    setGuests,
+    nightsMap,
+    minNights,
+    quote,
+    invalidRange,
+    capacityWarning,
+    book,
+    bookingBusy,
+    availabilityLoading,
+    availabilityReady: !!availability,
+    availabilityError: !!availabilityError,
+    retryAvailability: () => void refetchAvailability(),
+    guestProfile: me ? { name: guestName, phone: guestPhone } : null,
+    onGuestNameChange: setGuestName,
+    onGuestPhoneChange: setGuestPhone,
+  };
+  const bookingCard = <BookingCard {...bookingCardProps} compact={false} />;
+  // The mobile sheet uses a single calendar month so the rest of the booking
+  // controls remain reachable in a bounded, independently scrollable panel.
+  const mobileBookingCard = <BookingCard {...bookingCardProps} compact />;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -532,13 +533,25 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
         </div>
       </div>
 
-      {/* شیت رزرو موبایل */}
+      {/* شیت رزرو موبایل: هدر ثابت + ناحیه اسکرول مستقل برای کل فرم */}
       <Sheet open={mobileBookingOpen} onOpenChange={setMobileBookingOpen}>
-        <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto" dir="rtl">
-          <SheetHeader className="pb-0">
-            <SheetTitle className="text-sm">رزرو {d.title}</SheetTitle>
+        <SheetContent
+          side="bottom"
+          className="h-[90vh] max-h-[90vh] min-h-0 gap-0 overflow-hidden overscroll-contain p-0 supports-[height:100dvh]:h-[90dvh] supports-[height:100dvh]:max-h-[90dvh]"
+          dir="rtl"
+        >
+          <SheetHeader className="z-10 shrink-0 border-b bg-background/95 px-4 py-3 pr-12 backdrop-blur">
+            <SheetTitle className="line-clamp-1 text-sm">رزرو {d.title}</SheetTitle>
           </SheetHeader>
-          {bookingCard}
+          <div
+            role="region"
+            aria-label="اطلاعات و مراحل رزرو اقامتگاه"
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y px-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
+            {mobileBookingCard}
+          </div>
         </SheetContent>
       </Sheet>
 

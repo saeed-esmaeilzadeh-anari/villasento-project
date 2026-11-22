@@ -202,6 +202,27 @@ export function HostStaysView() {
     setTab("stays");
   };
 
+  const goNextStayStep = () => {
+    if (stayStep === 0) {
+      if (form.title.trim().length < 5) { toast.error("عنوان اقامتگاه حداقل ۵ نویسه باشد"); return; }
+      if (form.description.trim().length < 10) { toast.error("توضیحات اقامتگاه را کامل‌تر وارد کنید"); return; }
+      if (!form.cityId && !form.regionId) { toast.error("شهر یا منطقه اقامتگاه را انتخاب کنید"); return; }
+      if (!form.address.trim()) { toast.error("نشانی یا محدوده اقامتگاه را وارد کنید"); return; }
+    }
+    if (stayStep === 1) {
+      if (Number(form.capacity) < 1 || Number(form.bedrooms) < 0 || Number(form.beds) < 0) {
+        toast.error("ظرفیت و مشخصات فیزیکی را به‌درستی وارد کنید"); return;
+      }
+    }
+    if (stayStep === 2 && Number(form.basePrice) <= 0) {
+      toast.error("قیمت پایه هر شب را وارد کنید"); return;
+    }
+    if (stayStep === 3 && form.images.length === 0) {
+      toast.error("حداقل یک تصویر واقعی برای اقامتگاه اضافه کنید"); return;
+    }
+    setStayStep((s) => Math.min(STAY_FORM_STEPS.length - 1, s + 1));
+  };
+
   const saveStay = async () => {
     const payload = {
       title: form.title.trim(),
@@ -649,7 +670,7 @@ export function HostStaysView() {
                   <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>انصراف</Button>
                   {stayStep > 0 && <Button type="button" variant="outline" disabled={saving || uploading} onClick={() => setStayStep((s) => s - 1)}>مرحله قبل</Button>}
                   {stayStep < STAY_FORM_STEPS.length - 1 ? (
-                    <Button type="button" disabled={saving || uploading} onClick={() => setStayStep((s) => s + 1)}>مرحله بعد</Button>
+                    <Button type="button" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
                   ) : (
                     <Button type="button" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
                   )}
@@ -662,7 +683,7 @@ export function HostStaysView() {
                     {stayStep === 0 ? "انصراف" : "قبلی"}
                   </Button>
                   {stayStep < STAY_FORM_STEPS.length - 1 ? (
-                    <Button type="button" className="h-11 flex-[1.7] text-xs" disabled={saving || uploading} onClick={() => setStayStep((s) => s + 1)}>
+                    <Button type="button" className="h-11 flex-[1.7] text-xs" disabled={saving || uploading} onClick={goNextStayStep}>
                       ادامه <span>←</span>
                     </Button>
                   ) : (

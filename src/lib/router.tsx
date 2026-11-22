@@ -8,7 +8,7 @@ import { useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
  *
  * Hydration contract:
  *   The URL fragment (#/...) is NEVER sent to the server, so the server always
- *   renders the "/" (home) route. `useSyncExternalStore` guarantees the first
+ *   renders the \"/\" (home) route. `useSyncExternalStore` guarantees the first
  *   client render uses the SAME server snapshot (home) — the real hash route is
  *   resolved by React right AFTER hydration completes. That kills the
  *   server-home vs client-property/account hydration mismatch, while deep
@@ -16,7 +16,7 @@ import { useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
  */
 
 export type Route = {
-  path: string; // e.g. "/property/123"
+  path: string; // e.g. \"/property/123\"
   params: URLSearchParams;
 };
 
@@ -54,11 +54,35 @@ export function useRoute(): Route {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
-export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: boolean }) {
+/** Normalize SPA destinations so they always resolve from the site root. */
+function toHashTarget(to: string): string {
   const clean = to.startsWith("#") ? to.slice(1) : to;
-  const target = "#" + (clean.startsWith("/") ? clean : "/" + clean);
+  return "#" + (clean.startsWith("/") ? clean : "/" + clean);
+}
+
+function toRootHashHref(to: string): string {
+  return "/" + toHashTarget(to);
+}
+
+export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: boolean }) {
+  const target = toHashTarget(to);
+  const rootHref = toRootHashHref(to);
+
+  // Clean Next.js pages (for example /stay) and the hash SPA are separate
+  // entry points. A relative fragment on /stay becomes /stay#/admin, so leave
+  // the clean route and enter the SPA explicitly at /#/admin.
+  if (window.location.pathname !== "/") {
+    const destination = window.location.origin + rootHref;
+    if (opts?.replace) {
+      window.location.replace(destination);
+    } else {
+      window.location.assign(destination);
+    }
+    return;
+  }
+
   if (opts?.replace) {
-    const url = window.location.href.split("#")[0] + target;
+    const url = window.location.pathname + window.location.search + target;
     window.history.replaceState(null, "", url);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   } else if (window.location.hash === target) {
@@ -66,6 +90,7 @@ export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: bo
   } else {
     window.location.hash = target;
   }
+
   if (!opts?.keepScroll) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
 }
 
@@ -87,7 +112,7 @@ export function Link({
     navigate(to);
   };
   return (
-    <a href={"#" + to} className={className} onClick={handle} {...rest}>
+    <a href={toRootHashHref(to)} className={className} onClick={handle} {...rest}>
       {children}
     </a>
   );

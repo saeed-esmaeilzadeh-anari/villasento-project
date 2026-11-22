@@ -369,6 +369,7 @@ export async function getHostStayCalendar(user: SafeUser, id: string, from?: str
 }
 
 export async function saveHostStayCalendar(user: SafeUser, id: string, items: CalendarDayInput[]) {
+  await expireStaleHolds();
   await assertStayOwnership(user, id);
   if (!Array.isArray(items) || items.length < 1 || items.length > MAX_CALENDAR_DAYS) {
     throw badRequest(`در هر درخواست بین ۱ تا ${MAX_CALENDAR_DAYS} روز تقویم قابل ذخیره است`);

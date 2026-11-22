@@ -62,6 +62,14 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingDone, setBookingDone] = useState<{ code: string; total: number } | null>(null);
   const [favBusy, setFavBusy] = useState(false);
+  const [guestName, setGuestName] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
+
+  useEffect(() => {
+    if (!me) return;
+    setGuestName((current) => current || me.fullName || "");
+    setGuestPhone((current) => current || me.phone || "");
+  }, [me?.id, me?.fullName, me?.phone]);
 
   // ── URL: ورود از نتایج — پارامترهای شمسی جاباما به ISO تبدیل می‌شوند ──
   const [dates, setDates] = useState<{ checkIn: string; checkOut: string }>(() => {
@@ -92,10 +100,16 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   }, [dates, guests]);
 
   // ── داده واقعی تقویم (قیمت/مسدود/رزروشده) ──
-  const { data: availability } = useQuery({
+  const {
+    data: availability,
+    isLoading: availabilityLoading,
+    error: availabilityError,
+    refetch: refetchAvailability,
+  } = useQuery({
     queryKey: ["stay-availability", d.id],
-    queryFn: () => api.get<StayAvailabilityT>(`/api/stays/${d.id}/availability?months=6`),
+    queryFn: () => api.get<StayAvailabilityT>(`/api/stays/${d.id}/availability?months=12`),
     staleTime: 60 * 1000,
+    retry: 1,
   });
 
   const nightsMap = useMemo(() => {
@@ -112,25 +126,47 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 
   // ── محاسبه قیمت بازه انتخابی (همان قاعده موتور رزرو) ──
   const quote = useMemo(() => {
-    if (!dates.checkIn || !dates.checkOut) return null;
+    if (!availability || !dates.checkIn || !dates.checkOut) return null;
+    if (dates.checkIn < availability.from || dates.checkOut > availability.to) return null;
     const nights = nightsBetween(dates.checkIn, dates.checkOut);
     if (nights <= 0) return null;
+
     let base = 0;
     for (let cur = dates.checkIn; cur < dates.checkOut; cur = addDaysStr(cur, 1)) {
       const info = nightsMap.get(cur);
-      base += info?.price ?? d.basePrice;
+      // Never show a guessed total. Every selected night must have fresh
+      // availability and price data from the server.
+      if (!info || info.disabled || info.price == null) return null;
+      base += info.price;
     }
     const total = base + d.cleaningFee;
     return { nights, base, total };
-  }, [dates, nightsMap, d.basePrice, d.cleaningFee]);
+  }, [availability, dates, nightsMap, d.cleaningFee]);
 
   const invalidRange = quote != null && quote.nights < minNights;
 
   // ── رزرو واقعی (POST /api/bookings — گارد سمت سرور assertAvailable) ──
   const book = async () => {
     if (!me) { openAuth("برای رزرو اقامتگاه وارد حساب شوید"); return; }
+    if (availabilityLoading) {
+      toast.info("تقویم اقامتگاه هنوز در حال دریافت است");
+      return;
+    }
+    if (availabilityError || !availability) {
+      toast.error("اطلاعات ظرفیت و تقویم دریافت نشده است؛ ابتدا دوباره تلاش کنید");
+      return;
+    }
     if (!dates.checkIn || !dates.checkOut || !quote || invalidRange) {
-      toast.error(`حداقل مدت اقامت ${faNum(minNights)} شب است`);
+      toast.error(`لطفاً تاریخ معتبر با حداقل ${faNum(minNights)} شب انتخاب کنید`);
+      return;
+    }
+    const normalizedPhone = guestPhone.replace(/[^+0-9]/g, "");
+    if (guestName.trim().length < 2) {
+      toast.error("نام و نام خانوادگی مهمان را وارد کنید");
+      return;
+    }
+    if (normalizedPhone.replace(/\D/g, "").length < 10 || normalizedPhone.replace(/\D/g, "").length > 15) {
+      toast.error("شماره تماس مهمان معتبر نیست");
       return;
     }
     setBookingBusy(true);
@@ -141,6 +177,8 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
         checkOut: dates.checkOut,
         adults: guests.adults,
         children: guests.children,
+        guestName: guestName.trim(),
+        guestPhone: normalizedPhone,
       });
       setBookingDone({ code: res.code, total: res.totalAmount });
       setMobileBookingOpen(false);
@@ -191,6 +229,12 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       capacityWarning={capacityWarning}
       book={book}
       bookingBusy={bookingBusy}
+      availabilityLoading={availabilityLoading}
+      availabilityError={!!availabilityError}
+      retryAvailability={() => void refetchAvailability()}
+      guestProfile={me ? { name: guestName, phone: guestPhone } : null}
+      onGuestNameChange={setGuestName}
+      onGuestPhoneChange={setGuestPhone}
       compact={false}
     />
   );
@@ -541,7 +585,8 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 // ───────────────────────── کارت رزرو ─────────────────────────
 
 function BookingCard({
-  d, dates, setDates, guests, setGuests, nightsMap, minNights, quote, invalidRange, capacityWarning, book, bookingBusy, compact,
+  d, dates, setDates, guests, setGuests, nightsMap, minNights, quote, invalidRange, capacityWarning, book, bookingBusy,
+  availabilityLoading, availabilityError, retryAvailability, guestProfile, onGuestNameChange, onGuestPhoneChange, compact,
 }: {
   d: StayDetailT;
   dates: { checkIn: string; checkOut: string };
@@ -555,6 +600,12 @@ function BookingCard({
   capacityWarning: boolean;
   book: () => void;
   bookingBusy: boolean;
+  availabilityLoading: boolean;
+  availabilityError: boolean;
+  retryAvailability: () => void;
+  guestProfile: { name: string; phone: string } | null;
+  onGuestNameChange: (value: string) => void;
+  onGuestPhoneChange: (value: string) => void;
   compact?: boolean;
 }) {
   return (
@@ -579,13 +630,27 @@ function BookingCard({
       </div>
 
       <div className="p-4">
-        <JalaliRangeCalendar
-          value={{ checkIn: dates.checkIn, checkOut: dates.checkOut }}
-          onChange={(v) => setDates({ checkIn: v.checkIn, checkOut: v.checkOut })}
-          nights={nightsMap}
-          minNights={minNights}
-          monthsShown={compact ? 1 : 2}
-        />
+        {availabilityLoading ? (
+          <div className="rounded-xl border bg-muted/30 p-6 text-center space-y-2" role="status" aria-live="polite">
+            <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
+            <p className="text-xs font-bold">در حال دریافت تقویم، قیمت‌ها و ظرفیت واقعی اقامتگاه…</p>
+            <p className="text-[10px] text-muted-foreground">تا تکمیل دریافت اطلاعات، روزی به‌صورت آزاد فرض نمی‌شود.</p>
+          </div>
+        ) : availabilityError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center space-y-2" role="alert">
+            <p className="text-xs font-bold text-red-700">دریافت تقویم اقامتگاه ناموفق بود.</p>
+            <button type="button" onClick={retryAvailability} className="rounded-lg bg-red-700 text-white text-xs font-bold px-3 py-2">تلاش مجدد</button>
+          </div>
+        ) : (
+          <JalaliRangeCalendar
+            value={{ checkIn: dates.checkIn, checkOut: dates.checkOut }}
+            onChange={(v) => setDates({ checkIn: v.checkIn, checkOut: v.checkOut })}
+            nights={nightsMap}
+            minNights={minNights}
+            monthsShown={compact ? 1 : 2}
+            maxMonthsAhead={12}
+          />
+        )}
 
         <div className="mt-4 rounded-xl border bg-muted/40 p-2.5">
           <GuestsSelector value={guests} onChange={setGuests} max={d.capacity} />
@@ -595,6 +660,27 @@ function BookingCard({
             </p>
           )}
         </div>
+
+        {guestProfile ? (
+          <div className="mt-3 rounded-xl border p-3 space-y-2.5">
+            <div className="text-xs font-black flex items-center gap-1.5"><Users className="h-4 w-4 text-primary" /> اطلاعات مهمان و تماس</div>
+            <label className="block space-y-1">
+              <span className="text-[10px] text-muted-foreground">نام و نام خانوادگی</span>
+              <input value={guestProfile.name} onChange={(e) => onGuestNameChange(e.target.value)} maxLength={100}
+                className="w-full h-10 rounded-lg border bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-primary/30" placeholder="نام مهمان" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[10px] text-muted-foreground">شماره تماس</span>
+              <input value={guestProfile.phone} onChange={(e) => onGuestPhoneChange(e.target.value)} inputMode="tel" dir="ltr"
+                className="w-full h-10 rounded-lg border bg-background px-3 text-xs text-left outline-none focus:ring-2 focus:ring-primary/30" placeholder="09xxxxxxxxx" />
+            </label>
+            <p className="text-[10px] text-muted-foreground">اطلاعات تماس در درخواست رزرو ثبت می‌شود و در اختیار میزبانِ همان اقامتگاه قرار می‌گیرد.</p>
+          </div>
+        ) : (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] text-amber-800">
+            برای ثبت رزرو، ابتدا از بخش ورود حساب کاربری وارد شوید.
+          </div>
+        )}
 
         {/* ریز قیمت */}
         {quote && (
@@ -627,14 +713,14 @@ function BookingCard({
         <button
           type="button"
           onClick={book}
-          disabled={bookingBusy || !dates.checkIn || !dates.checkOut || invalidRange || capacityWarning}
+          disabled={bookingBusy || availabilityLoading || availabilityError || !availability || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning}
           className={cn(
             "mt-4 w-full rounded-xl bg-primary text-primary-foreground text-sm font-black py-3 flex items-center justify-center gap-2 transition-opacity",
-            (bookingBusy || !dates.checkIn || !dates.checkOut || invalidRange || capacityWarning) && "opacity-50 cursor-not-allowed"
+            (bookingBusy || availabilityLoading || availabilityError || !availability || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning) && "opacity-50 cursor-not-allowed"
           )}
         >
           {bookingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-          {!dates.checkIn || !dates.checkOut ? "ابتدا تاریخ ورود و خروج را انتخاب کنید" : d.instantBooking ? "رزرو فوری اقامتگاه" : "درخواست رزرو"}
+          {availabilityLoading ? "در حال دریافت تقویم…" : availabilityError ? "تقویم در دسترس نیست" : !dates.checkIn || !dates.checkOut ? "ابتدا تاریخ ورود و خروج را انتخاب کنید" : d.instantBooking ? "رزرو فوری اقامتگاه" : "درخواست رزرو"}
         </button>
         {!dates.checkIn && (
           <p className="text-center text-[11px] text-muted-foreground mt-2">برای دیدن قیمت دقیق، تاریخ اقامت را انتخاب کنید</p>

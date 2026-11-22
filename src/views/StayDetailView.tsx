@@ -126,7 +126,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 
   // ── محاسبه قیمت بازه انتخابی (همان قاعده موتور رزرو) ──
   const quote = useMemo(() => {
-    if (!availability || !dates.checkIn || !dates.checkOut) return null;
+    if (!availabilityReady || !dates.checkIn || !dates.checkOut) return null;
     if (dates.checkIn < availability.from || dates.checkOut > availability.to) return null;
     const nights = nightsBetween(dates.checkIn, dates.checkOut);
     if (nights <= 0) return null;
@@ -230,6 +230,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       book={book}
       bookingBusy={bookingBusy}
       availabilityLoading={availabilityLoading}
+      availabilityReady={!!availability}
       availabilityError={!!availabilityError}
       retryAvailability={() => void refetchAvailability()}
       guestProfile={me ? { name: guestName, phone: guestPhone } : null}
@@ -586,7 +587,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 
 function BookingCard({
   d, dates, setDates, guests, setGuests, nightsMap, minNights, quote, invalidRange, capacityWarning, book, bookingBusy,
-  availabilityLoading, availabilityError, retryAvailability, guestProfile, onGuestNameChange, onGuestPhoneChange, compact,
+  availabilityLoading, availabilityReady, availabilityError, retryAvailability, guestProfile, onGuestNameChange, onGuestPhoneChange, compact,
 }: {
   d: StayDetailT;
   dates: { checkIn: string; checkOut: string };
@@ -601,6 +602,7 @@ function BookingCard({
   book: () => void;
   bookingBusy: boolean;
   availabilityLoading: boolean;
+  availabilityReady: boolean;
   availabilityError: boolean;
   retryAvailability: () => void;
   guestProfile: { name: string; phone: string } | null;
@@ -713,10 +715,10 @@ function BookingCard({
         <button
           type="button"
           onClick={book}
-          disabled={bookingBusy || availabilityLoading || availabilityError || !availability || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning}
+          disabled={bookingBusy || availabilityLoading || availabilityError || !availabilityReady || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning}
           className={cn(
             "mt-4 w-full rounded-xl bg-primary text-primary-foreground text-sm font-black py-3 flex items-center justify-center gap-2 transition-opacity",
-            (bookingBusy || availabilityLoading || availabilityError || !availability || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning) && "opacity-50 cursor-not-allowed"
+            (bookingBusy || availabilityLoading || availabilityError || !availabilityReady || !dates.checkIn || !dates.checkOut || !quote || invalidRange || capacityWarning) && "opacity-50 cursor-not-allowed"
           )}
         >
           {bookingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}

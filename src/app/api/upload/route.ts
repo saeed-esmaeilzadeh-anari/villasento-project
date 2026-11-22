@@ -5,7 +5,11 @@ import { saveImage, saveVideo, removeUpload } from "@/server/upload";
 import { limitOrThrow } from "@/server/rateLimit";
 import { db } from "@/lib/db";
 
-/** Shared upload endpoint: image (≤5MB, optimized to WebP) or video (≤N MB, MP4/WebM, magic-byte validated) */
+// Image processing uses sharp and uploaded files are persisted to the local filesystem.
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Shared upload endpoint: image (optimized to WebP) or video (MP4/WebM, magic-byte validated). */
 export const POST = handler(async (req: Request) => {
   const user = await requireUser();
   await limitOrThrow(`upload:${user.id}`, 60, 3600 * 1000);
@@ -15,7 +19,12 @@ export const POST = handler(async (req: Request) => {
   if (!(file instanceof File)) throw badRequest("فایل ارسال نشده است");
   const folder = String(form.get("folder") ?? "misc").replace(/[^a-z-]/gi, "") || "misc";
 
-  if (file.type.startsWith("video/")) {
+  // Some browsers / proxies provide an empty MIME type for otherwise valid
+  // MP4/WebM files. The upload form accepts these extensions, so route them
+  // through the video validator as well; saveVideo still verifies magic bytes.
+  const declaredMime = (file.type || "").toLowerCase();
+  const videoByExtension = /\.(mp4|webm)$/i.test(file.name || "");
+  if (declaredMime.startsWith("video/") || videoByExtension) {
     return ok(await saveVideo(file, folder === "misc" ? "videos" : folder));
   }
   return ok(await saveImage(file, folder));

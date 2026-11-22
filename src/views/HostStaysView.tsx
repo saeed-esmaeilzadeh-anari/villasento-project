@@ -1,0 +1,610 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, uploadImage, type Lookups, type RegionsTree, type RegionOption, type Me } from "@/lib/api";
+import { useAuth } from "@/lib/store";
+import { RegionCombobox } from "@/components/site/RegionCombobox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { faNum, faDate, money, addDaysStr, todayStr } from "@/lib/fa";
+import { toast } from "sonner";
+import {
+  Building2, CalendarDays, ClipboardList, Plus, Pencil, Trash2, UploadCloud,
+  Loader2, RefreshCw, MapPin, Users, BedDouble, Clock, CheckCircle2, AlertCircle,
+  ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type HostStay = {
+  id: string; code: string; slug: string | null; title: string; description: string;
+  type: string; status: string; cityId: string | null; city: string | null; province: string | null;
+  regionId: string | null; regionName: string | null; address: string; lat: number | null; lng: number | null;
+  buildArea: number | null; landArea: number | null; bedrooms: number; bathrooms: number; floors: number;
+  capacity: number; beds: number; basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number;
+  minNights: number; checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string;
+  instantBooking: boolean; images: string[]; amenities: { key: string; name: string; icon: string }[];
+  bookingCount: number; createdAt: string; updatedAt: string;
+};
+
+type StayForm = {
+  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string;
+  address: string; lat: string; lng: string; buildArea: string; landArea: string;
+  bedrooms: string; bathrooms: string; floors: string; capacity: string; beds: string;
+  basePrice: string; weekendPrice: string; cleaningFee: string; deposit: string; minNights: string;
+  checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string;
+  instantBooking: boolean; images: string[]; amenityKeys: string[];
+};
+
+type StayBooking = {
+  id: string; code: string; checkIn: string; checkOut: string; nights: number; adults: number; children: number;
+  guestName: string; guestPhone: string; baseAmount: number; cleaningFee: number; totalAmount: number;
+  status: string; createdAt: string; property: { id: string; title: string; slug: string | null };
+};
+
+const EMPTY: StayForm = {
+  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "",
+  address: "", lat: "", lng: "", buildArea: "", landArea: "",
+  bedrooms: "2", bathrooms: "1", floors: "1", capacity: "4", beds: "3",
+  basePrice: "", weekendPrice: "", cleaningFee: "0", deposit: "0", minNights: "1",
+  checkInTime: "14:00", checkOutTime: "12:00", rules: "", cancelPolicy: "MODERATE",
+  instantBooking: false, images: [], amenityKeys: [],
+};
+
+const STAY_TYPES: Record<string, string> = {
+  VILLA: "ویلا", GARDEN_VILLA: "باغ‌ویلا", GARDEN: "باغ", HOUSE: "خانه ویلایی", APARTMENT: "آپارتمان",
+};
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "پیش‌نویس", PENDING: "در انتظار بررسی", APPROVED: "تأییدشده", PUBLISHED: "منتشرشده",
+  REJECTED: "ردشده", EXPIRED: "منقضی‌شده", ARCHIVED: "بایگانی",
+};
+const BOOKING_LABELS: Record<string, string> = {
+  PENDING_PAYMENT: "در انتظار پرداخت", PENDING_APPROVAL: "در انتظار تأیید میزبان",
+  CONFIRMED: "تأییدشده", COMPLETED: "تکمیل‌شده", REJECTED: "ردشده", CANCELLED: "لغوشده", EXPIRED: "منقضی",
+};
+
+function fromStay(p: HostStay): StayForm {
+  return {
+    title: p.title, description: p.description, type: p.type, cityId: p.cityId ?? "",
+    regionId: p.regionId ?? "", regionName: p.regionName ?? "", address: p.address,
+    lat: p.lat == null ? "" : String(p.lat), lng: p.lng == null ? "" : String(p.lng),
+    buildArea: p.buildArea == null ? "" : String(p.buildArea), landArea: p.landArea == null ? "" : String(p.landArea),
+    bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
+    capacity: String(p.capacity), beds: String(p.beds), basePrice: String(p.basePrice),
+    weekendPrice: String(p.weekendPrice), cleaningFee: String(p.cleaningFee), deposit: String(p.deposit),
+    minNights: String(p.minNights), checkInTime: p.checkInTime, checkOutTime: p.checkOutTime,
+    rules: p.rules, cancelPolicy: p.cancelPolicy, instantBooking: p.instantBooking,
+    images: [...p.images], amenityKeys: p.amenities.map((a) => a.key),
+  };
+}
+
+function optionalNumber(value: string): number | null {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block min-w-0 space-y-1.5">
+      <span className="block text-xs font-bold">{label}</span>
+      {children}
+      {hint && <span className="block text-[10px] leading-5 text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+function StatusChip({ status }: { status: string }) {
+  const published = status === "PUBLISHED";
+  const rejected = status === "REJECTED";
+  return (
+    <span className={cn(
+      "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold",
+      published && "border-emerald-200 bg-emerald-50 text-emerald-700",
+      rejected && "border-red-200 bg-red-50 text-red-700",
+      !published && !rejected && "border-amber-200 bg-amber-50 text-amber-800",
+    )}>
+      {published ? <CheckCircle2 className="h-3 w-3" /> : rejected ? <AlertCircle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+      {STATUS_LABELS[status] ?? status}
+    </span>
+  );
+}
+
+export function HostStaysView() {
+  const { me, loading, openAuth } = useAuth();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState<"stays" | "calendar" | "bookings">("stays");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<StayForm>(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [activeStayId, setActiveStayId] = useState("");
+  const [calendarDate, setCalendarDate] = useState(todayStr());
+  const [calendarPrice, setCalendarPrice] = useState("");
+  const [calendarBlocked, setCalendarBlocked] = useState(false);
+  const [calendarNote, setCalendarNote] = useState("");
+  const [calendarSaving, setCalendarSaving] = useState(false);
+  const [bookingStatus, setBookingStatus] = useState("ALL");
+
+  const staysQuery = useQuery({
+    queryKey: ["host-stays", me?.id],
+    queryFn: () => api.get<{ items: HostStay[]; total: number }>("/api/host/stays"),
+    enabled: !!me,
+    retry: 1,
+  });
+  const lookupsQuery = useQuery({
+    queryKey: ["lookups"],
+    queryFn: () => api.get<Lookups>("/api/lookups"),
+    staleTime: 10 * 60 * 1000,
+  });
+  const regionsQuery = useQuery({
+    queryKey: ["regions-tree"],
+    queryFn: () => api.get<RegionsTree>("/api/regions"),
+    staleTime: 10 * 60 * 1000,
+  });
+  const bookingsQuery = useQuery({
+    queryKey: ["host-stay-bookings", me?.id, bookingStatus],
+    queryFn: () => api.get<{ items: StayBooking[]; total: number }>(`/api/host/stays/bookings?status=${bookingStatus}`),
+    enabled: !!me && tab === "bookings",
+    retry: 1,
+  });
+
+  const cityOptions = useMemo(
+    () => (lookupsQuery.data?.provinces ?? []).flatMap((province) =>
+      province.cities.map((city) => ({ id: city.id, name: city.name, province: province.name })),
+    ),
+    [lookupsQuery.data],
+  );
+  const stays = staysQuery.data?.items ?? [];
+  const activeStay = stays.find((stay) => stay.id === activeStayId) ?? stays[0] ?? null;
+
+  const calendarQuery = useQuery({
+    queryKey: ["host-stay-calendar", activeStay?.id, calendarDate],
+    queryFn: () => api.get<{ days: { id: string; date: string; price: number | null; isBlocked: boolean; note: string | null }[] }>(
+      `/api/host/stays/${activeStay!.id}/calendar?from=${todayStr()}&to=${addDaysStr(todayStr(), 90)}`,
+    ),
+    enabled: !!me && tab === "calendar" && !!activeStay,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    if (!loading && !me) openAuth("برای مدیریت اقامتگاه‌ها ابتدا وارد حساب کاربری شوید");
+  }, [loading, me, openAuth]);
+
+  useEffect(() => {
+    if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);
+  }, [activeStayId, stays]);
+
+  const set = <K extends keyof StayForm>(key: K, value: StayForm[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm({ ...EMPTY, images: [], amenityKeys: [] });
+    setFormOpen(true);
+    setTab("stays");
+  };
+
+  const openEdit = (stay: HostStay) => {
+    setEditingId(stay.id);
+    setForm(fromStay(stay));
+    setFormOpen(true);
+    setTab("stays");
+  };
+
+  const saveStay = async () => {
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      type: form.type,
+      ...(form.cityId ? { cityId: form.cityId } : {}),
+      ...(form.regionId ? { regionId: form.regionId } : {}),
+      address: form.address.trim(),
+      lat: optionalNumber(form.lat),
+      lng: optionalNumber(form.lng),
+      buildArea: optionalNumber(form.buildArea),
+      landArea: optionalNumber(form.landArea),
+      bedrooms: Number(form.bedrooms),
+      bathrooms: Number(form.bathrooms),
+      floors: Number(form.floors),
+      capacity: Number(form.capacity),
+      beds: Number(form.beds),
+      basePrice: Number(form.basePrice),
+      weekendPrice: Number(form.weekendPrice || 0),
+      cleaningFee: Number(form.cleaningFee || 0),
+      deposit: Number(form.deposit || 0),
+      minNights: Number(form.minNights),
+      checkInTime: form.checkInTime,
+      checkOutTime: form.checkOutTime,
+      rules: form.rules,
+      cancelPolicy: form.cancelPolicy,
+      instantBooking: form.instantBooking,
+      images: form.images,
+      amenityKeys: form.amenityKeys,
+    };
+
+    setSaving(true);
+    try {
+      const result = editingId
+        ? await api.patch<HostStay>(`/api/host/stays/${editingId}`, payload)
+        : await api.post<HostStay>("/api/host/stays", payload);
+      await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
+      await qc.invalidateQueries({ queryKey: ["stays-search"] });
+      await qc.invalidateQueries({ queryKey: ["home"] });
+      setActiveStayId(result.id);
+      setEditingId(result.id);
+      setFormOpen(false);
+      toast.success(editingId ? "اطلاعات اقامتگاه ذخیره شد" : "اقامتگاه ثبت شد و برای نمایش عمومی بررسی می‌شود");
+    } catch (error) {
+      toast.error((error as Error).message || "ذخیره اقامتگاه انجام نشد");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleImages = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const imageMaxMB = lookupsQuery.data?.uploadLimits?.imageMaxMB ?? 5;
+    const remaining = Math.max(0, 20 - form.images.length);
+    if (remaining === 0) {
+      toast.error("حداکثر ۲۰ تصویر قابل ثبت است");
+      return;
+    }
+    setUploading(true);
+    try {
+      for (const file of Array.from(files).slice(0, remaining)) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase())) {
+          toast.error(`«${file.name}»: فقط JPG، PNG یا WebP مجاز است`);
+          continue;
+        }
+        if (file.size > imageMaxMB * 1024 * 1024) {
+          toast.error(`«${file.name}»: حجم تصویر از ${faNum(imageMaxMB)} مگابایت بیشتر است`);
+          continue;
+        }
+        const result = await uploadImage(file, setUploadProgress, "stays");
+        setForm((current) => ({ ...current, images: [...current.images, result.url] }));
+        toast.success(`تصویر «${file.name}» بارگذاری شد`);
+      }
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const saveCalendarDay = async () => {
+    if (!activeStay) return;
+    if (!calendarDate || calendarDate < todayStr()) {
+      toast.error("تاریخ باید امروز یا در آینده باشد");
+      return;
+    }
+    if (calendarPrice.trim() && (!Number.isInteger(Number(calendarPrice)) || Number(calendarPrice) <= 0)) {
+      toast.error("قیمت اختصاصی باید عدد صحیح و بیشتر از صفر باشد");
+      return;
+    }
+    setCalendarSaving(true);
+    try {
+      await api.put(`/api/host/stays/${activeStay.id}/calendar`, {
+        items: [{ date: calendarDate, price: calendarPrice.trim() ? Number(calendarPrice) : null, isBlocked: calendarBlocked, note: calendarNote }],
+      });
+      await qc.invalidateQueries({ queryKey: ["host-stay-calendar", activeStay.id] });
+      await qc.invalidateQueries({ queryKey: ["stay-availability", activeStay.id] });
+      await qc.invalidateQueries({ queryKey: ["stays-search"] });
+      toast.success("تاریخ و تنظیمات قیمت ذخیره شد");
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setCalendarSaving(false);
+    }
+  };
+
+  if (loading || (!me && loading)) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 space-y-4">
+        <div className="h-8 w-56 rounded-xl bg-muted animate-pulse" />
+        <div className="h-36 rounded-2xl bg-muted animate-pulse" />
+      </div>
+    );
+  }
+  if (!me) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <div className="rounded-2xl border bg-card p-8 space-y-3">
+          <ShieldCheck className="h-10 w-10 mx-auto text-primary" />
+          <h1 className="text-lg font-black">ورود به حساب کاربری</h1>
+          <p className="text-xs text-muted-foreground">برای ثبت و مدیریت اطلاعات اقامتگاه‌ها ابتدا وارد حساب شوید.</p>
+          <Button onClick={() => openAuth("برای مدیریت اقامتگاه‌ها ابتدا وارد حساب شوید")}>ورود / ثبت‌نام</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-7 space-y-5" dir="rtl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground"><Building2 className="h-4 w-4 text-primary" /> پنل اختصاصی میزبان</div>
+          <h1 className="text-2xl font-black mt-1">مدیریت اقامتگاه‌ها</h1>
+          <p className="text-xs text-muted-foreground mt-1">ثبت مشخصات واقعی، نرخ شبانه، تقویم ظرفیت و پیگیری رزروها</p>
+        </div>
+        <Button onClick={openCreate}><Plus className="h-4 w-4" /> ثبت اقامتگاه جدید</Button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><Building2 className="h-5 w-5 text-primary" /><div><div className="text-[10px] text-muted-foreground">اقامتگاه‌های من</div><div className="text-xl font-black tabular-nums">{faNum(stays.length)}</div></div></div>
+        <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><CalendarCheck className="h-5 w-5 text-primary" /><div><div className="text-[10px] text-muted-foreground">رزروهای ثبت‌شده</div><div className="text-xl font-black tabular-nums">{faNum(stays.reduce((sum, stay) => sum + stay.bookingCount, 0))}</div></div></div>
+        <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><UserRoundIcon /><div><div className="text-[10px] text-muted-foreground">حساب میزبان</div><div className="text-sm font-black">{me.fullName || faNum(me.phone)}</div></div></div>
+      </div>
+
+      <div className="rounded-2xl border bg-card p-2">
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { key: "stays" as const, label: "اقامتگاه‌های من", icon: Building2 },
+            { key: "calendar" as const, label: "تقویم و قیمت", icon: CalendarDays },
+            { key: "bookings" as const, label: "رزروها", icon: ClipboardList },
+          ].map((item) => (
+            <button key={item.key} type="button" onClick={() => setTab(item.key)}
+              className={cn("flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-black transition-colors",
+                tab === item.key ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground")}>
+              <item.icon className="h-4 w-4" /> {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "stays" && (
+        <section className="space-y-3">
+          {staysQuery.isLoading ? (
+            <div className="grid gap-3 sm:grid-cols-2">{[1,2].map((n) => <div key={n} className="h-36 rounded-2xl bg-muted animate-pulse" />)}</div>
+          ) : staysQuery.error ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-center space-y-2">
+              <AlertCircle className="h-7 w-7 mx-auto text-red-600" />
+              <p className="text-sm font-bold text-red-800">دریافت اقامتگاه‌ها ناموفق بود</p>
+              <Button variant="outline" onClick={() => void staysQuery.refetch()}><RefreshCw className="h-4 w-4" /> تلاش مجدد</Button>
+            </div>
+          ) : stays.length === 0 ? (
+            <div className="rounded-2xl border border-dashed bg-card p-10 text-center space-y-3">
+              <Building2 className="h-10 w-10 mx-auto text-primary" />
+              <h2 className="font-black">هنوز اقامتگاهی ثبت نکرده‌اید</h2>
+              <p className="mx-auto max-w-lg text-xs leading-6 text-muted-foreground">اولین اقامتگاه را با اطلاعات واقعی، تصاویر، قیمت شبانه، ظرفیت و امکانات ثبت کنید. اطلاعات پس از ذخیره در دیتابیس ثبت می‌شود و در صورت فعال بودن تأیید مدیر، پس از بررسی عمومی خواهد شد.</p>
+              <Button onClick={openCreate}><Plus className="h-4 w-4" /> شروع ثبت اقامتگاه</Button>
+            </div>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {stays.map((stay) => (
+                <article key={stay.id} className="rounded-2xl border bg-card overflow-hidden">
+                  <div className="flex gap-3 p-3">
+                    <div className="w-28 h-24 shrink-0 overflow-hidden rounded-xl bg-muted">
+                      {stay.images[0] ? <img src={stay.images[0]} alt={stay.title} className="w-full h-full object-cover" /> : <div className="h-full grid place-items-center text-xs text-muted-foreground">بدون تصویر</div>}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2"><StatusChip status={stay.status} /><span className="text-[10px] text-muted-foreground">{stay.code}</span></div>
+                      <h2 className="font-black text-sm line-clamp-1">{stay.title}</h2>
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> {stay.regionName || stay.city || stay.address}</p>
+                      <div className="flex flex-wrap gap-3 text-[10px] text-muted-foreground">
+                        <span>{faNum(stay.capacity)} نفر</span><span>{faNum(stay.bedrooms)} خواب</span><span>{faNum(stay.bookingCount)} رزرو</span>
+                      </div>
+                      <div className="text-xs font-black text-primary">{money(stay.basePrice)} تومان <span className="font-medium text-muted-foreground">/ شب</span></div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 border-t p-3">
+                    <Button size="sm" variant="outline" onClick={() => openEdit(stay)}><Pencil className="h-3.5 w-3.5" /> ویرایش مشخصات</Button>
+                    <Button size="sm" variant="outline" onClick={() => { setActiveStayId(stay.id); setTab("calendar"); }}><CalendarDays className="h-3.5 w-3.5" /> تقویم و نرخ‌ها</Button>
+                    {stay.status === "PUBLISHED" && <a href={`/stay/${encodeURIComponent(stay.slug ?? stay.id)}`} className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-bold hover:bg-muted">مشاهده صفحه</a>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "calendar" && (
+        <section className="space-y-3">
+          {!activeStay ? (
+            <div className="rounded-2xl border border-dashed p-8 text-center space-y-2"><Building2 className="h-8 w-8 mx-auto text-primary" /><p className="text-sm font-bold">ابتدا یک اقامتگاه ثبت کنید</p><Button onClick={openCreate}>ثبت اقامتگاه</Button></div>
+          ) : (
+            <>
+              <div className="rounded-2xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div><h2 className="font-black text-sm">تقویم قیمت و ظرفیت</h2><p className="text-[11px] text-muted-foreground mt-1">{activeStay.title} · قیمت پیش‌فرض {money(activeStay.basePrice)} تومان</p></div>
+                  <Select value={activeStay.id} onValueChange={setActiveStayId}>
+                    <SelectTrigger className="w-full sm:w-64"><SelectValue /></SelectTrigger>
+                    <SelectContent>{stays.map((stay) => <SelectItem key={stay.id} value={stay.id}>{stay.title}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Field label="تاریخ (میلادی برای ذخیره‌سازی، نمایش شمسی در فهرست)">
+                    <Input type="date" min={todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarDate} onChange={(e) => setCalendarDate(e.target.value)} />
+                    <span className="block text-[10px] text-muted-foreground">{faDate(calendarDate)}</span>
+                  </Field>
+                  <Field label="قیمت اختصاصی این شب (تومان)" hint="خالی بگذارید تا قیمت پایه یا قیمت آخر هفته اعمال شود.">
+                    <Input inputMode="numeric" value={calendarPrice} onChange={(e) => setCalendarPrice(e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" />
+                  </Field>
+                  <Field label="یادداشت میزبان">
+                    <Input value={calendarNote} onChange={(e) => setCalendarNote(e.target.value)} maxLength={250} placeholder="مثلاً قیمت تعطیلات یا تعمیرات" />
+                  </Field>
+                  <div className="flex items-center justify-between rounded-xl border p-3">
+                    <div><div className="text-xs font-bold">مسدودکردن این تاریخ</div><div className="text-[10px] text-muted-foreground">این شب برای رزرو مهمان غیرفعال می‌شود</div></div>
+                    <Switch checked={calendarBlocked} onCheckedChange={setCalendarBlocked} />
+                  </div>
+                </div>
+                <Button className="mt-4" disabled={calendarSaving || !calendarDate} onClick={() => void saveCalendarDay()}>
+                  {calendarSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} ذخیره تاریخ و قیمت
+                </Button>
+              </div>
+              <div className="rounded-2xl border bg-card p-4">
+                <h3 className="font-black text-sm mb-3">روزهای دارای تنظیم اختصاصی</h3>
+                {calendarQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت داده‌های تقویم…</p>
+                  : calendarQuery.error ? <Button size="sm" variant="outline" onClick={() => void calendarQuery.refetch()}>تلاش مجدد</Button>
+                  : (calendarQuery.data?.days ?? []).length === 0 ? <p className="text-xs text-muted-foreground">هنوز قیمت اختصاصی یا روز مسدودشده ثبت نشده است.</p>
+                  : <div className="divide-y">{calendarQuery.data!.days.map((day) => (
+                    <div key={day.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                      <span className="font-bold">{faDate(day.date)}</span>
+                      <span className={day.isBlocked ? "text-red-600 font-bold flex items-center gap-1" : "text-muted-foreground"}>{day.isBlocked ? <><Ban className="h-3 w-3" /> مسدود</> : day.price != null ? `${money(day.price)} تومان` : "قیمت پایه"}</span>
+                      {day.note && <span className="text-[10px] text-muted-foreground">{day.note}</span>}
+                    </div>
+                  ))}</div>}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === "bookings" && (
+        <section className="rounded-2xl border bg-card p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="font-black text-sm">رزروهای اقامتگاه‌های شما</h2><p className="text-[11px] text-muted-foreground mt-1">اطلاعات مهمان فقط برای میزبان صاحب اقامتگاه نمایش داده می‌شود.</p></div>
+            <Select value={bookingStatus} onValueChange={setBookingStatus}>
+              <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">همه وضعیت‌ها</SelectItem>
+                {Object.entries(BOOKING_LABELS).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          {bookingsQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت رزروها…</p>
+            : bookingsQuery.error ? <div className="text-xs text-red-700 flex items-center gap-2"><AlertCircle className="h-4 w-4" /> دریافت رزروها ناموفق بود <Button size="sm" variant="outline" onClick={() => void bookingsQuery.refetch()}>تلاش مجدد</Button></div>
+            : (bookingsQuery.data?.items ?? []).length === 0 ? <p className="text-xs text-muted-foreground text-center py-8">برای این فیلتر رزروی ثبت نشده است.</p>
+            : <div className="space-y-2">{bookingsQuery.data!.items.map((booking) => (
+              <article key={booking.id} className="rounded-xl border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><div className="text-xs font-black">{booking.property.title}</div><div className="text-[10px] text-muted-foreground mt-1">{booking.code}</div></div>
+                  <span className="rounded-full bg-muted px-2 py-1 text-[10px] font-bold">{BOOKING_LABELS[booking.status] ?? booking.status}</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3 mt-3 text-xs">
+                  <div><span className="text-muted-foreground">مهمان: </span><b>{booking.guestName}</b></div>
+                  <div><span className="text-muted-foreground">تماس: </span><b dir="ltr">{faNum(booking.guestPhone)}</b></div>
+                  <div><span className="text-muted-foreground">مهمان‌ها: </span><b>{faNum(booking.adults + booking.children)} نفر</b></div>
+                  <div><span className="text-muted-foreground">ورود: </span><b>{faDate(booking.checkIn)}</b></div>
+                  <div><span className="text-muted-foreground">خروج: </span><b>{faDate(booking.checkOut)}</b></div>
+                  <div><span className="text-muted-foreground">مدت: </span><b>{faNum(booking.nights)} شب</b></div>
+                </div>
+                <div className="mt-3 pt-2 border-t flex justify-between text-xs"><span className="text-muted-foreground">مبلغ رزرو</span><b className="text-primary">{money(booking.totalAmount)} تومان</b></div>
+              </article>
+            ))}</div>}
+        </section>
+      )}
+
+      {formOpen && (
+        <div className="fixed inset-0 z-[80] bg-black/50 p-2 sm:p-6 overflow-y-auto" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
+          <div className="mx-auto my-4 max-w-4xl rounded-2xl bg-background shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-t-2xl border-b bg-background/95 backdrop-blur p-4">
+              <div><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p></div>
+              <button type="button" onClick={() => setFormOpen(false)} className="rounded-lg p-2 hover:bg-muted" aria-label="بستن"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="p-4 sm:p-6 space-y-6">
+              <section className="space-y-3">
+                <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Field label="عنوان اقامتگاه *"><Input value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={120} placeholder="مثلاً باغ‌ویلای استخردار در جاده سنتو" /></Field>
+                  <Field label="نوع اقامتگاه *">
+                    <Select value={form.type} onValueChange={(value) => set("type", value)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.entries(STAY_TYPES).map(([key,label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Field>
+                  <div className="md:col-span-2"><Field label="توضیحات کامل *"><Textarea rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={5000} placeholder="درباره امکانات، دسترسی، وضعیت بنا و شرایط اقامت توضیح دهید…" /></Field></div>
+                  <Field label="شهر *">
+                    <select value={form.cityId} onChange={(e) => set("cityId", e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">
+                      <option value="">انتخاب شهر</option>{cityOptions.map((city) => <option key={city.id} value={city.id}>{city.province} — {city.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="منطقه / محدوده (اختیاری)">
+                    <RegionCombobox
+                      value={form.regionId ? { id: form.regionId, name: form.regionName, nameEn: "", typeLabel: "منطقه", path: "", lat: null, lng: null, geoStatus: "UNVERIFIED" } : null}
+                      onChange={(region) => { set("regionId", region?.id ?? ""); set("regionName", region?.name ?? ""); if (region?.legacyCityId && !form.cityId) set("cityId", region.legacyCityId); }}
+                      placeholder="جستجوی منطقه واقعی از پایگاه داده"
+                    />
+                  </Field>
+                  <div className="md:col-span-2"><Field label="نشانی یا محدوده *"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={500} placeholder="نشانی یا توضیح قابل‌فهم برای مهمان" /></Field></div>
+                  <Field label="عرض جغرافیایی (اختیاری)"><Input inputMode="decimal" dir="ltr" value={form.lat} onChange={(e) => set("lat", e.target.value)} placeholder="36.3" /></Field>
+                  <Field label="طول جغرافیایی (اختیاری)"><Input inputMode="decimal" dir="ltr" value={form.lng} onChange={(e) => set("lng", e.target.value)} placeholder="59.5" /></Field>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <h3 className="font-black text-sm">ظرفیت و مشخصات فیزیکی</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <Field label="ظرفیت نفر"><Input type="number" min="1" max="50" value={form.capacity} onChange={(e) => set("capacity", e.target.value)} /></Field>
+                  <Field label="تعداد اتاق"><Input type="number" min="0" max="30" value={form.bedrooms} onChange={(e) => set("bedrooms", e.target.value)} /></Field>
+                  <Field label="تعداد تخت"><Input type="number" min="0" max="50" value={form.beds} onChange={(e) => set("beds", e.target.value)} /></Field>
+                  <Field label="سرویس بهداشتی"><Input type="number" min="0" max="20" value={form.bathrooms} onChange={(e) => set("bathrooms", e.target.value)} /></Field>
+                  <Field label="طبقات"><Input type="number" min="1" max="30" value={form.floors} onChange={(e) => set("floors", e.target.value)} /></Field>
+                  <Field label="زیربنا (متر مربع)"><Input type="number" min="0" value={form.buildArea} onChange={(e) => set("buildArea", e.target.value)} /></Field>
+                  <Field label="مساحت زمین (متر مربع)"><Input type="number" min="0" value={form.landArea} onChange={(e) => set("landArea", e.target.value)} /></Field>
+                  <Field label="حداقل شب اقامت"><Input type="number" min="1" max="30" value={form.minNights} onChange={(e) => set("minNights", e.target.value)} /></Field>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
+                  <Field label="قیمت پنجشنبه و جمعه"><Input inputMode="numeric" value={form.weekendPrice} onChange={(e) => set("weekendPrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="خالی یا صفر = قیمت پایه" /></Field>
+                  <Field label="هزینه نظافت (تومان)"><Input inputMode="numeric" value={form.cleaningFee} onChange={(e) => set("cleaningFee", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
+                  <Field label="ودیعه / مبلغ ضمانت (تومان)"><Input inputMode="numeric" value={form.deposit} onChange={(e) => set("deposit", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
+                  <Field label="ساعت تحویل"><Input type="time" value={form.checkInTime} onChange={(e) => set("checkInTime", e.target.value)} /></Field>
+                  <Field label="ساعت تخلیه"><Input type="time" value={form.checkOutTime} onChange={(e) => set("checkOutTime", e.target.value)} /></Field>
+                  <Field label="قانون لغو رزرو">
+                    <Select value={form.cancelPolicy} onValueChange={(value) => set("cancelPolicy", value)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+                        <SelectItem value="FLEXIBLE">منعطف</SelectItem><SelectItem value="MODERATE">متوسط</SelectItem><SelectItem value="STRICT">سخت‌گیرانه</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <div className="flex items-center justify-between rounded-xl border p-3"><div><div className="text-xs font-bold">رزرو فوری</div><div className="text-[10px] text-muted-foreground">بدون تأیید دستی میزبان</div></div><Switch checked={form.instantBooking} onCheckedChange={(checked) => set("instantBooking", checked)} /></div>
+                  <div className="md:col-span-3"><Field label="قوانین اقامتگاه"><Textarea rows={3} value={form.rules} onChange={(e) => set("rules", e.target.value)} maxLength={3000} placeholder="مثلاً ورود حیوان خانگی ممنوع، ارائه مدرک شناسایی الزامی…" /></Field></div>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">تصاویر واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50">
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
+                  {uploading ? `در حال آپلود ${faNum(uploadProgress)}٪` : "انتخاب تصاویر JPG / PNG / WebP"}
+                  <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading || form.images.length >= 20} onChange={(e) => { void handleImages(e.target.files); e.currentTarget.value = ""; }} />
+                </label>
+                {form.images.length > 0 && <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">{form.images.map((url, index) => (
+                  <div key={url} className="relative aspect-square overflow-hidden rounded-xl border bg-muted">
+                    <img src={url} alt={`تصویر ${index+1}`} className="h-full w-full object-cover" />
+                    <button type="button" onClick={() => set("images", form.images.filter((_, i) => i !== index))} className="absolute left-1 top-1 rounded-full bg-black/70 p-1 text-white" aria-label="حذف تصویر"><X className="h-3.5 w-3.5" /></button>
+                    {index === 0 && <span className="absolute bottom-1 right-1 rounded bg-primary px-1.5 py-0.5 text-[9px] text-white">تصویر اصلی</span>}
+                  </div>
+                ))}</div>}
+                <p className="text-[10px] text-muted-foreground">تصویر اول به‌عنوان تصویر اصلی انتخاب می‌شود. آدرس هر تصویر پس از آپلود در دیتابیس ذخیره خواهد شد.</p>
+              </section>
+
+              <section className="space-y-3">
+                <h3 className="font-black text-sm">امکانات</h3>
+                {lookupsQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت امکانات واقعی…</p>
+                  : <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">{(lookupsQuery.data?.amenities ?? []).map((amenity) => (
+                    <label key={amenity.key} className="flex items-center gap-2 rounded-lg border p-2.5 text-xs">
+                      <Checkbox checked={form.amenityKeys.includes(amenity.key)} onCheckedChange={(checked) => set("amenityKeys", checked ? [...form.amenityKeys, amenity.key] : form.amenityKeys.filter((key) => key !== amenity.key))} />
+                      <span>{amenity.name}</span>
+                    </label>
+                  ))}</div>}
+              </section>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
+                <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>انصراف</Button><Button type="button" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserRoundIcon() {
+  return <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-sm font-black">م</span>;
+}

@@ -83,7 +83,7 @@ function AppShell() {
   else if (path === "/articles") view = <ArticlesView />;
   else if (/^\/article\/[^/]+$/.test(path)) view = <ArticleView slug={path.split("/")[2]} />;
   else if (/^\/page\/[^/]+$/.test(path)) view = <CmsPageView />;
-  else if (path === "/account" || /^\/account\/[a-z-]+$/.test(path)) view = <AccountView tab={path === "/account" ? undefined : path.split("/")[2]} />;
+  else if (path === "/account" || /^\/account\/[a-z-]+$/.test(path)) view = <AccountView tab={path === "/account" ? route.params.get("tab") ?? undefined : path.split("/")[2]} />;
   else if (/^\/account\/messages\/[^/]+$/.test(path)) view = <ConversationView id={path.split("/")[3]} />;
   else if (/^\/admin(\/[a-z-]+)?$/.test(path)) view = <AdminView section={path === "/admin" ? undefined : path.split("/")[2]} />;
   else view = <NotFoundView />;

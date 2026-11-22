@@ -60,7 +60,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const [allRules, setAllRules] = useState(false);
   const [mobileBookingOpen, setMobileBookingOpen] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
-  const [bookingDone, setBookingDone] = useState<{ code: string; total: number } | null>(null);
+  const [bookingDone, setBookingDone] = useState<{ code: string; total: number; nights: number; expiresAt: string | null } | null>(null);
   const [favBusy, setFavBusy] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -174,7 +174,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
     }
     setBookingBusy(true);
     try {
-      const res = await api.post<{ code: string; totalAmount: number; status: string }>("/api/bookings", {
+      const res = await api.post<{ code: string; totalAmount: number; status: string; nights: number; expiresAt: string | null }>("/api/bookings", {
         propertyId: d.id,
         checkIn: dates.checkIn,
         checkOut: dates.checkOut,
@@ -183,7 +183,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
         guestName: guestName.trim(),
         guestPhone: normalizedPhone,
       });
-      setBookingDone({ code: res.code, total: res.totalAmount });
+      setBookingDone({ code: res.code, total: res.totalAmount, nights: res.nights, expiresAt: res.expiresAt });
       setMobileBookingOpen(false);
     } catch (err) {
       toast.error((err as Error).message);
@@ -565,12 +565,12 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
               <PartyPopper className="h-5 w-5 text-primary" /> درخواست رزرو ثبت شد
             </DialogTitle>
             <DialogDescription className="text-xs leading-6">
-              کد رزرو شما <b dir="ltr">{bookingDone?.code}</b> است و مبلغ {bookingDone && money(bookingDone.total)} تومان برای <b>{faNum(bookingDone ? quote?.nights ?? 0 : 0)} شب</b> ثبت شد.
-              وضعیت: در انتظار پرداخت (ظرفیت تا تأیید برای شما نگه داشته شده است).
+              کد رزرو شما <b dir="ltr">{bookingDone?.code}</b> است و مبلغ {bookingDone && money(bookingDone.total)} تومان برای <b>{faNum(bookingDone?.nights ?? 0)} شب</b> ثبت شد.
+              وضعیت: در انتظار پرداخت؛ رزرو تا تکمیل پرداخت قطعی نیست. {bookingDone?.expiresAt ? <>ظرفیت تا <b>{faDateTime(bookingDone.expiresAt)}</b> برای شما نگه داشته می‌شود و پس از پایان مهلت، درخواست منقضی خواهد شد.</> : "مهلت نگه‌داشت ظرفیت مشخص نشده است."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
-            <a href="/#/account?tab=bookings" className="flex-1 rounded-xl bg-primary text-primary-foreground text-xs font-black py-2.5">
+            <a href="/#/account/bookings" className="flex-1 rounded-xl bg-primary text-primary-foreground text-xs font-black py-2.5">
               پیگیری رزروها
             </a>
             <button onClick={() => setBookingDone(null)} className="flex-1 rounded-xl border text-xs font-black py-2.5">

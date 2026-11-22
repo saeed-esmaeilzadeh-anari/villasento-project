@@ -1,0 +1,397 @@
+import { db } from "@/lib/db";
+import { badRequest, forbidden, notFound } from "../http";
+import { audit } from "../audit";
+import type { SafeUser } from "../session";
+import { getSetting } from "../settings";
+import { todayStr, addDays, isValidDateStr } from "../dates";
+import { BOOKING_STATUS, expireStaleHolds } from "./bookings";
+
+export const HOST_STAY_TYPES = ["VILLA", "GARDEN_VILLA", "GARDEN", "HOUSE", "APARTMENT"] as const;
+const CANCEL_POLICIES = ["FLEXIBLE", "MODERATE", "STRICT"] as const;
+const MAX_IMAGES = 20;
+const MAX_CALENDAR_DAYS = 180;
+
+export type HostStayInput = {
+  title: string;
+  description: string;
+  type: string;
+  cityId?: string;
+  regionId?: string;
+  address: string;
+  lat?: number | null;
+  lng?: number | null;
+  buildArea?: number | null;
+  landArea?: number | null;
+  bedrooms: number;
+  bathrooms: number;
+  floors: number;
+  capacity: number;
+  beds: number;
+  basePrice: number;
+  weekendPrice: number;
+  cleaningFee: number;
+  deposit: number;
+  minNights: number;
+  checkInTime: string;
+  checkOutTime: string;
+  rules: string;
+  cancelPolicy: string;
+  instantBooking: boolean;
+  images: string[];
+  amenityKeys: string[];
+};
+
+export type CalendarDayInput = {
+  date: string;
+  price: number | null;
+  isBlocked: boolean;
+  note?: string | null;
+};
+
+function stayCode() {
+  return "ST-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+function validateInput(input: HostStayInput) {
+  if (input.title.trim().length < 5 || input.title.trim().length > 120) {
+    throw badRequest("عنوان اقامتگاه باید بین ۵ تا ۱۲۰ نویسه باشد");
+  }
+  if (input.description.trim().length < 30) throw badRequest("توضیحات اقامتگاه باید حداقل ۳۰ نویسه باشد");
+  if (!(HOST_STAY_TYPES as readonly string[]).includes(input.type)) throw badRequest("نوع اقامتگاه معتبر نیست");
+  if (!input.cityId && !input.regionId) throw badRequest("شهر یا منطقه اقامتگاه را انتخاب کنید");
+  if (input.address.trim().length < 5) throw badRequest("نشانی یا محدوده اقامتگاه را کامل کنید");
+  if (!Number.isInteger(input.basePrice) || input.basePrice <= 0) throw badRequest("قیمت پایه هر شب باید بیشتر از صفر باشد");
+  if (![input.weekendPrice, input.cleaningFee, input.deposit].every((n) => Number.isInteger(n) && n >= 0)) {
+    throw badRequest("قیمت تعطیلات، هزینه نظافت و ودیعه باید عدد صحیح و نامنفی باشند");
+  }
+  if (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 50) throw badRequest("ظرفیت باید بین ۱ تا ۵۰ نفر باشد");
+  if (!Number.isInteger(input.beds) || input.beds < 0 || input.beds > 50) throw badRequest("تعداد تخت معتبر نیست");
+  if (!Number.isInteger(input.bedrooms) || input.bedrooms < 0 || input.bedrooms > 30) throw badRequest("تعداد اتاق خواب معتبر نیست");
+  if (!Number.isInteger(input.bathrooms) || input.bathrooms < 0 || input.bathrooms > 20) throw badRequest("تعداد سرویس بهداشتی معتبر نیست");
+  if (!Number.isInteger(input.floors) || input.floors < 1 || input.floors > 30) throw badRequest("تعداد طبقات معتبر نیست");
+  if (!Number.isInteger(input.minNights) || input.minNights < 1 || input.minNights > 30) throw badRequest("حداقل شب اقامت باید بین ۱ تا ۳۰ باشد");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.checkInTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.checkOutTime)) {
+    throw badRequest("ساعت ورود و خروج را به‌صورت ساعت و دقیقه وارد کنید");
+  }
+  if (!(CANCEL_POLICIES as readonly string[]).includes(input.cancelPolicy)) throw badRequest("قانون لغو رزرو معتبر نیست");
+  if (!Array.isArray(input.images) || input.images.length < 1 || input.images.length > MAX_IMAGES) {
+    throw badRequest(`برای اقامتگاه حداقل یک و حداکثر ${MAX_IMAGES} تصویر لازم است`);
+  }
+  if (input.images.some((url) => typeof url !== "string" || !/^\/api\/files\/\d{4}-\d{2}\/[a-z0-9]+\.webp$/i.test(url))) {
+    throw badRequest("آدرس تصاویر بارگذاری‌شده معتبر نیست");
+  }
+  if (!Array.isArray(input.amenityKeys) || input.amenityKeys.length > 50) throw badRequest("فهرست امکانات معتبر نیست");
+  if (input.lat != null && (!Number.isFinite(input.lat) || input.lat < -90 || input.lat > 90)) throw badRequest("عرض جغرافیایی معتبر نیست");
+  if (input.lng != null && (!Number.isFinite(input.lng) || input.lng < -180 || input.lng > 180)) throw badRequest("طول جغرافیایی معتبر نیست");
+  if ((input.lat == null) !== (input.lng == null)) throw badRequest("برای ثبت مختصات، طول و عرض جغرافیایی را هر دو وارد کنید");
+  for (const n of [input.buildArea, input.landArea]) {
+    if (n != null && (!Number.isInteger(n) || n < 0 || n > 1_000_000)) throw badRequest("متراژ باید عدد صحیح و نامنفی باشد");
+  }
+}
+
+async function resolveStayLocation(input: HostStayInput) {
+  let regionId: string | null = null;
+  let cityId: string | null = input.cityId || null;
+
+  if (input.regionId) {
+    const region = await db.region.findFirst({
+      where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
+      select: { id: true, legacyCityId: true },
+    });
+    if (!region) throw badRequest("منطقه انتخابی یافت نشد یا غیرفعال است");
+    regionId = region.id;
+    if (!cityId && region.legacyCityId) cityId = region.legacyCityId;
+  }
+  if (cityId) {
+    const city = await db.city.findUnique({ where: { id: cityId }, select: { id: true } });
+    if (!city) throw badRequest("شهر انتخابی معتبر نیست");
+  }
+  if (!cityId && !regionId) throw badRequest("برای ثبت اقامتگاه، شهر یا منطقه لازم است");
+  return { cityId, regionId };
+}
+
+async function validAmenities(keys: string[]) {
+  const unique = [...new Set(keys)];
+  const rows = unique.length ? await db.amenity.findMany({ where: { key: { in: unique } }, select: { id: true, key: true } }) : [];
+  if (rows.length !== unique.length) throw badRequest("یک یا چند مورد از امکانات انتخاب‌شده در سامانه وجود ندارد");
+  return rows;
+}
+
+const stayInclude = {
+  city: { include: { province: { select: { name: true } } } },
+  region: { select: { id: true, name: true, nameEn: true } },
+  images: { orderBy: { sort: "asc" as const }, select: { url: true } },
+  amenities: { include: { amenity: { select: { key: true, name: true, icon: true } } } },
+  _count: { select: { bookings: true } },
+};
+
+function mapHostStay(p: any) {
+  return {
+    id: p.id,
+    code: p.code,
+    slug: p.slug,
+    title: p.title,
+    description: p.description,
+    type: p.type,
+    status: p.status,
+    cityId: p.cityId,
+    city: p.city?.name ?? null,
+    province: p.city?.province?.name ?? null,
+    regionId: p.regionId,
+    regionName: p.region?.name ?? null,
+    address: p.address,
+    lat: p.lat,
+    lng: p.lng,
+    buildArea: p.buildArea,
+    landArea: p.landArea,
+    bedrooms: p.bedrooms,
+    bathrooms: p.bathrooms,
+    floors: p.floors,
+    capacity: p.capacity,
+    beds: p.beds,
+    basePrice: p.basePrice,
+    weekendPrice: p.weekendPrice,
+    cleaningFee: p.cleaningFee,
+    deposit: p.deposit,
+    minNights: p.minNights,
+    checkInTime: p.checkInTime,
+    checkOutTime: p.checkOutTime,
+    rules: p.rules,
+    cancelPolicy: p.cancelPolicy,
+    instantBooking: p.instantBooking,
+    images: p.images.map((i: { url: string }) => i.url),
+    amenities: p.amenities.map((a: { amenity: { key: string; name: string; icon: string } }) => a.amenity),
+    bookingCount: p._count.bookings,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  };
+}
+
+export async function listHostStays(user: SafeUser) {
+  const items = await db.property.findMany({
+    where: { hostId: user.id, transactionType: "STAY" },
+    include: stayInclude,
+    orderBy: { updatedAt: "desc" },
+  });
+  return { items: items.map(mapHostStay), total: items.length };
+}
+
+export async function getHostStay(user: SafeUser, id: string) {
+  const item = await db.property.findFirst({
+    where: { id, hostId: user.id, transactionType: "STAY" },
+    include: stayInclude,
+  });
+  if (!item) throw notFound("اقامتگاه در حساب شما یافت نشد");
+  return mapHostStay(item);
+}
+
+export async function createHostStay(user: SafeUser, input: HostStayInput) {
+  validateInput(input);
+  const location = await resolveStayLocation(input);
+  const amenityRows = await validAmenities(input.amenityKeys);
+  const requireApproval = (await getSetting("listing.requireApproval")) !== "false";
+  const status = requireApproval ? "PENDING" : "PUBLISHED";
+  const now = new Date();
+  const validityDays = 60;
+
+  const created = await db.property.create({
+    data: {
+      code: stayCode(),
+      hostId: user.id,
+      title: input.title.trim(),
+      type: input.type,
+      transactionType: "STAY",
+      description: input.description.trim(),
+      cityId: location.cityId,
+      regionId: location.regionId,
+      address: input.address.trim(),
+      lat: input.lat ?? null,
+      lng: input.lng ?? null,
+      buildArea: input.buildArea ?? null,
+      landArea: input.landArea ?? null,
+      bedrooms: input.bedrooms,
+      bathrooms: input.bathrooms,
+      floors: input.floors,
+      capacity: input.capacity,
+      beds: input.beds,
+      basePrice: input.basePrice,
+      weekendPrice: input.weekendPrice,
+      cleaningFee: input.cleaningFee,
+      deposit: input.deposit,
+      minNights: input.minNights,
+      checkInTime: input.checkInTime,
+      checkOutTime: input.checkOutTime,
+      rules: input.rules.trim(),
+      cancelPolicy: input.cancelPolicy,
+      instantBooking: input.instantBooking,
+      status,
+      ...(status === "PUBLISHED" ? { publishedAt: now, expiresAt: new Date(now.getTime() + validityDays * 86400000) } : {}),
+      images: { create: input.images.map((url, sort) => ({ url, sort })) },
+      ...(amenityRows.length ? { amenities: { create: amenityRows.map((a) => ({ amenityId: a.id })) } } : {}),
+    },
+    select: { id: true, code: true, title: true, status: true },
+  });
+
+  if (user.role === "CUSTOMER") await db.user.update({ where: { id: user.id }, data: { role: "OWNER" } });
+  await audit({ actorId: user.id, action: "STAY_CREATE", entity: "Property", entityId: created.id, meta: { code: created.code, title: created.title } });
+
+  if (status === "PENDING" && (await getSetting("notify.adminNewListing")) !== "false") {
+    const admins = await db.user.findMany({ where: { role: { in: ["ADMIN", "SUPER_ADMIN"] } }, select: { id: true } });
+    if (admins.length) {
+      await db.notification.createMany({
+        data: admins.map((admin) => ({
+          userId: admin.id,
+          type: "STAY",
+          title: "اقامتگاه جدید در انتظار بررسی",
+          body: `اقامتگاه «${created.title}» برای بررسی ثبت شد.`,
+          link: "/admin/listings",
+        })),
+      });
+    }
+  }
+  return getHostStay(user, created.id);
+}
+
+export async function updateHostStay(user: SafeUser, id: string, input: HostStayInput) {
+  const current = await db.property.findFirst({
+    where: { id, hostId: user.id, transactionType: "STAY" },
+    select: { id: true, status: true },
+  });
+  if (!current) throw notFound("اقامتگاه در حساب شما یافت نشد");
+  validateInput(input);
+  const location = await resolveStayLocation(input);
+  const amenityRows = await validAmenities(input.amenityKeys);
+
+  await db.$transaction(async (tx) => {
+    await tx.property.update({
+      where: { id },
+      data: {
+        title: input.title.trim(),
+        type: input.type,
+        description: input.description.trim(),
+        cityId: location.cityId,
+        regionId: location.regionId,
+        address: input.address.trim(),
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
+        buildArea: input.buildArea ?? null,
+        landArea: input.landArea ?? null,
+        bedrooms: input.bedrooms,
+        bathrooms: input.bathrooms,
+        floors: input.floors,
+        capacity: input.capacity,
+        beds: input.beds,
+        basePrice: input.basePrice,
+        weekendPrice: input.weekendPrice,
+        cleaningFee: input.cleaningFee,
+        deposit: input.deposit,
+        minNights: input.minNights,
+        checkInTime: input.checkInTime,
+        checkOutTime: input.checkOutTime,
+        rules: input.rules.trim(),
+        cancelPolicy: input.cancelPolicy,
+        instantBooking: input.instantBooking,
+        ...(current.status === "PUBLISHED" ? { status: "PENDING", publishedAt: null, expiresAt: null } : {}),
+      },
+    });
+    await tx.propertyImage.deleteMany({ where: { propertyId: id } });
+    await tx.propertyImage.createMany({ data: input.images.map((url, sort) => ({ propertyId: id, url, sort })) });
+    await tx.propertyAmenity.deleteMany({ where: { propertyId: id } });
+    if (amenityRows.length) {
+      await tx.propertyAmenity.createMany({ data: amenityRows.map((a) => ({ propertyId: id, amenityId: a.id })) });
+    }
+  });
+
+  await audit({ actorId: user.id, action: "STAY_UPDATE", entity: "Property", entityId: id });
+  return getHostStay(user, id);
+}
+
+async function assertStayOwnership(user: SafeUser, id: string) {
+  const property = await db.property.findFirst({
+    where: { id, hostId: user.id, transactionType: "STAY" },
+    select: { id: true },
+  });
+  if (!property) throw notFound("اقامتگاه در حساب شما یافت نشد");
+  return property;
+}
+
+function validCalendarDate(s: string) {
+  if (!isValidDateStr(s)) return false;
+  const parts = s.split("-").map(Number);
+  const check = new Date(parts[0], parts[1] - 1, parts[2]);
+  return check.getFullYear() === parts[0] && check.getMonth() === parts[1] - 1 && check.getDate() === parts[2];
+}
+
+export async function getHostStayCalendar(user: SafeUser, id: string, from?: string, to?: string) {
+  await assertStayOwnership(user, id);
+  const start = from || todayStr();
+  const end = to || addDays(start, 90);
+  if (!validCalendarDate(start) || !validCalendarDate(end) || end < start || end > addDays(start, 366)) {
+    throw badRequest("بازه تقویم معتبر نیست؛ حداکثر یک سال را انتخاب کنید");
+  }
+  const days = await db.calendarDay.findMany({
+    where: { propertyId: id, date: { gte: start, lte: end } },
+    orderBy: { date: "asc" },
+  });
+  return { propertyId: id, from: start, to: end, days };
+}
+
+export async function saveHostStayCalendar(user: SafeUser, id: string, items: CalendarDayInput[]) {
+  await assertStayOwnership(user, id);
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_CALENDAR_DAYS) {
+    throw badRequest(`در هر درخواست بین ۱ تا ${MAX_CALENDAR_DAYS} روز تقویم قابل ذخیره است`);
+  }
+  const today = todayStr();
+  const unique = new Set<string>();
+  const normalized = items.map((item) => {
+    if (!validCalendarDate(item.date) || item.date < today || item.date > addDays(today, 366)) {
+      throw badRequest("تاریخ تقویم باید از امروز تا حداکثر یک سال آینده باشد");
+    }
+    if (unique.has(item.date)) throw badRequest("تاریخ تکراری در اطلاعات تقویم وجود دارد");
+    unique.add(item.date);
+    if (item.price != null && (!Number.isInteger(item.price) || item.price <= 0)) {
+      throw badRequest("قیمت اختصاصی هر شب باید عدد صحیح و بیشتر از صفر باشد");
+    }
+    return {
+      propertyId: id,
+      date: item.date,
+      price: item.price,
+      isBlocked: Boolean(item.isBlocked),
+      note: item.note?.trim().slice(0, 250) || null,
+    };
+  });
+
+  await db.$transaction(
+    normalized.map((day) =>
+      db.calendarDay.upsert({
+        where: { propertyId_date: { propertyId: id, date: day.date } },
+        create: day,
+        update: { price: day.price, isBlocked: day.isBlocked, note: day.note },
+      }),
+    ),
+  );
+  await audit({ actorId: user.id, action: "STAY_CALENDAR_UPDATE", entity: "Property", entityId: id, meta: { days: normalized.length } });
+  return getHostStayCalendar(user, id, normalized.reduce((min, d) => d.date < min ? d.date : min, normalized[0].date), normalized.reduce((max, d) => d.date > max ? d.date : max, normalized[0].date));
+}
+
+export async function hostStayBookings(user: SafeUser, status?: string) {
+  await expireStaleHolds();
+  const properties = await db.property.findMany({
+    where: { hostId: user.id, transactionType: "STAY" },
+    select: { id: true },
+  });
+  const propertyIds = properties.map((p) => p.id);
+  if (!propertyIds.length) return { items: [], total: 0 };
+  const allowed = ["ALL", ...Object.values(BOOKING_STATUS)];
+  const filter = status && allowed.includes(status) && status !== "ALL" ? status : undefined;
+  const items = await db.booking.findMany({
+    where: { propertyId: { in: propertyIds }, ...(filter ? { status: filter } : {}) },
+    include: {
+      property: { select: { id: true, title: true, slug: true } },
+      user: { select: { fullName: true, phone: true } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  return { items, total: items.length };
+}

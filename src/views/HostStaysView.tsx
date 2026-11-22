@@ -144,7 +144,7 @@ export function HostStaysView() {
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
   });
-""  const bookingsQuery = useQuery({
+  const bookingsQuery = useQuery({
     queryKey: ["host-stay-bookings", me?.id, bookingStatus],
     queryFn: () => api.get<{ items: StayBooking[]; total: number }>(`/api/host/stays/bookings?status=${bookingStatus}`),
     enabled: !!me && tab === "bookings",

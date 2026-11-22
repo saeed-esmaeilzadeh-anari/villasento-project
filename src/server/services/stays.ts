@@ -2,14 +2,14 @@ import { db } from "@/lib/db";
 import { badRequest, notFound } from "../http";
 import { requireUser, type SafeUser } from "../session";
 import { todayStr, addDays, nightsOf, isWeekend, isValidDateStr } from "../dates";
-import { ACTIVE_STATUSES } from "./bookings";
+import { ACTIVE_STATUSES, expireStaleHolds } from "./bookings";
 import { regionWithDescendantsIds } from "./regions";
 import { propertyTypeEn } from "@/lib/placeSlug";
 
 // ───────────────────────── Domain constants ─────────────────────────
 
 /** A property becomes a bookable "stay" once nightly pricing is set */
-export const STAY_WHERE = { status: "PUBLISHED", basePrice: { gt: 0 } } as const;
+export const STAY_WHERE = { status: "PUBLISHED", transactionType: "STAY", basePrice: { gt: 0 } } as const;
 
 export const STAY_TYPES: Record<string, string> = {
   VILLA: "ویلا",
@@ -143,6 +143,7 @@ export type StayCard = {
 };
 
 export async function searchStays(p: StaySearchParams) {
+  if (p.checkIn && p.checkOut) await expireStaleHolds();
   const page = Math.max(1, p.page ?? 1);
   const pageSize = Math.min(36, Math.max(1, p.pageSize ?? 12));
 
@@ -536,6 +537,7 @@ function maskName(full: string): string {
 // ───────────────────────── Availability calendar ─────────────────────────
 
 export async function stayAvailability(idOrSlug: string, months = 6) {
+  await expireStaleHolds();
   const prop = await db.property.findFirst({
     where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }], ...STAY_WHERE },
     select: { id: true, basePrice: true, weekendPrice: true, minNights: true },

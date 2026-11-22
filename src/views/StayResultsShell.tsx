@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { StayResultsView } from "@/views/StayResultsView";
+import { StaySessionBootstrap } from "@/components/site/StaySessionBootstrap";
 import type { StayQueryState } from "@/lib/stayUrl";
 import type { StayPlaceMeta } from "@/components/site/StaySearchHeader";
 
@@ -21,6 +22,7 @@ export function StayResultsShell({
   );
   return (
     <QueryClientProvider client={client}>
+      <StaySessionBootstrap />
       <StayResultsView place={place} scope={scope} initialQuery={initialQuery} />
     </QueryClientProvider>
   );

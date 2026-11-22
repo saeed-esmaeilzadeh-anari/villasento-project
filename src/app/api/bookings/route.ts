@@ -18,8 +18,8 @@ const createSchema = z.object({
   checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   adults: z.number().int().min(0).max(30),
   children: z.number().int().min(0).max(30),
-  guestName: z.string().optional(),
-  guestPhone: z.string().optional(),
+  guestName: z.string().trim().min(2).max(100).optional(),
+  guestPhone: z.string().trim().regex(/^\+?\d{10,15}$/).optional(),
   note: z.string().max(500).optional(),
   couponCode: z.string().optional(),
 });

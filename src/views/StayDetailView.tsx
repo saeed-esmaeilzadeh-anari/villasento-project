@@ -126,7 +126,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 
   // ── محاسبه قیمت بازه انتخابی (همان قاعده موتور رزرو) ──
   const quote = useMemo(() => {
-    if (!availabilityReady || !dates.checkIn || !dates.checkOut) return null;
+    if (!availability || !dates.checkIn || !dates.checkOut) return null;
     if (dates.checkIn < availability.from || dates.checkOut > availability.to) return null;
     const nights = nightsBetween(dates.checkIn, dates.checkOut);
     if (nights <= 0) return null;

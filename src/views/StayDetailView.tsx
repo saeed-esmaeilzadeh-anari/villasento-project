@@ -160,7 +160,10 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       toast.error(`لطفاً تاریخ معتبر با حداقل ${faNum(minNights)} شب انتخاب کنید`);
       return;
     }
-    const normalizedPhone = guestPhone.replace(/[^+0-9]/g, "");
+    const normalizedPhone = guestPhone
+      .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+      .replace(/[^+0-9]/g, "");
     if (guestName.trim().length < 2) {
       toast.error("نام و نام خانوادگی مهمان را وارد کنید");
       return;

@@ -432,6 +432,8 @@ export function ListingForm({ editId }: { editId?: string }) {
     toast.success("ویدیو حذف شد");
   };
 
+  const currentStepTitle = STEPS[step] ?? "اطلاعات";
+
   if (!loading && !me) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
@@ -441,9 +443,12 @@ export function ListingForm({ editId }: { editId?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="mb-6">
-        <h1 className="text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
+    <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 pb-28 sm:pb-8">
+      <div className="mb-4 sm:mb-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
+            <p className="mt-1 text-xs font-bold text-primary sm:hidden">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}: {currentStepTitle}</p>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
           آگهی پس از ثبت، توسط کارشناسان {BRAND} بررسی و حداکثر ظرف ۲۴ ساعت منتشر می‌شود. اعتبار هر آگهی {faNum(60)} روز است.
         </p>
@@ -454,36 +459,36 @@ export function ListingForm({ editId }: { editId?: string }) {
       </div>
 
       {/* stepper */}
-      <ol className="flex items-center gap-1 overflow-x-auto pb-2 mb-6 text-[11px]" aria-label="مراحل ثبت آگهی">
+      <ol className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-1 mb-4 sm:mb-6 text-[10px] sm:text-[11px]" aria-label="مراحل ثبت آگهی">
         {STEPS.map((s, i) => (
-          <li key={s} className="flex items-center gap-1 shrink-0">
+          <li key={s} className="min-w-0">
             <button
+              type="button"
               onClick={() => i <= step && setStep(i)}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-3 py-1.5 font-bold transition-colors",
-                i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                "w-full min-h-11 sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl sm:rounded-full px-2 py-2 sm:px-3 sm:py-1.5 font-bold transition-colors text-center",
+                i === step ? "bg-primary text-primary-foreground shadow-sm" : i < step ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                 i <= step ? "cursor-pointer" : "cursor-default"
               )}
               aria-current={i === step ? "step" : undefined}
             >
-              <span className={cn("rounded-full w-5 h-5 grid place-items-center text-[10px]", i === step ? "bg-primary-foreground/20" : i < step ? "bg-primary/20" : "bg-background")}>
+              <span className={cn("shrink-0 rounded-full w-5 h-5 grid place-items-center text-[10px]", i === step ? "bg-primary-foreground/20" : i < step ? "bg-primary/20" : "bg-background")}>
                 {i < step ? <Check className="h-3 w-3" /> : faNum(i + 1)}
               </span>
-              {s}
+              <span className="truncate">{s}</span>
             </button>
-            {i < STEPS.length - 1 && <span className="w-3 h-px bg-border" />}
           </li>
         ))}
       </ol>
 
-      <div className="rounded-2xl border bg-card p-5 md:p-7">
+      <div className="rounded-2xl border bg-card p-3 sm:p-5 md:p-7">
         {/* STEP 0 — base */}
         {step === 0 && (
           <div className="space-y-4">
             <Field label="عنوان آگهی" required hint="حداقل ۸ نویسه؛ مثلاً «باغ‌ویلای ۵۰۰ متری لواسان با استخر»">
               <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="عنوان جذاب و دقیق بنویسید" maxLength={120} />
             </Field>
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <Field label="نوع ملک" required>
                 <Select value={form.type} onValueChange={(v) => set("type", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -510,7 +515,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 1 — specs */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
               <Field label="متراژ زمین (متر مربع)">
                 <Input inputMode="numeric" dir="ltr" className="text-left" value={form.landArea} onChange={(e) => set("landArea", digits(e.target.value))} />
               </Field>
@@ -603,7 +608,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 3 — location (hierarchical region system, real DB data) */}
         {step === 3 && (
           <div className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <Field label="استان" required>
                 <Select
                   value={regionProvince?.id || "all"}
@@ -703,7 +708,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {step === 4 && (
           <div className="space-y-4">
             <div
-              className="rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
+              className="min-h-32 sm:min-h-0 rounded-2xl border-2 border-dashed p-5 sm:p-8 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); }}
@@ -728,7 +733,7 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             {form.images.length > 0 && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 {form.images.map((url, i) => (
                   <div key={url} className={cn("relative rounded-xl overflow-hidden border-2 group", i === form.mainImage ? "border-primary" : "border-transparent")}>
                     { }
@@ -738,7 +743,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                         <Star className="h-3 w-3" /> تصویر اصلی
                       </Badge>
                     )}
-                    <div className="absolute bottom-0 inset-x-0 bg-black/55 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1.5">
+                    <div className="absolute bottom-0 inset-x-0 bg-black/60 opacity-100 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1.5">
                       <button className="text-white text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-white/25" onClick={() => setForm((f) => ({ ...f, mainImage: i, images: [f.images[i], ...f.images.filter((_, j) => j !== i)] }))} aria-label="انتخاب به‌عنوان اصلی">
                         <Star className="h-3.5 w-3.5 inline" /> اصلی
                       </button>
@@ -783,7 +788,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               ) : (
                 <button
                   type="button"
-                  className="w-full rounded-xl border bg-muted/40 py-6 hover:bg-muted/70 transition-colors"
+                  className="w-full min-h-28 rounded-xl border bg-muted/40 px-4 py-6 hover:bg-muted/70 transition-colors touch-manipulation"
                   onClick={() => videoRef.current?.click()}
                   role="button" tabIndex={0}
                   onKeyDown={(e) => { if (e.key === "Enter") videoRef.current?.click(); }}
@@ -836,7 +841,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 5 — contact + review */}
         {step === 5 && (
           <div className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <Field label="نام ثبت‌کننده" required>
                 <Input value={form.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder={me?.fullName ?? "نام شما"} />
               </Field>
@@ -879,16 +884,35 @@ export function ListingForm({ editId }: { editId?: string }) {
           </div>
         )}
 
-        {/* nav buttons */}
-        <div className="flex items-center justify-between mt-7 pt-5 border-t">
-          <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => Math.max(0, s - 1))}>
+        {/* Desktop navigation */}
+        <div className="hidden sm:flex items-center justify-between mt-7 pt-5 border-t">
+          <Button type="button" variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => Math.max(0, s - 1))}>
             <ChevronRight className="h-4 w-4" /> مرحله قبل
           </Button>
           {step < 5 && (
-            <Button disabled={!canNext} onClick={() => setStep((s) => Math.min(5, s + 1))}>
+            <Button type="button" disabled={!canNext} onClick={() => setStep((s) => Math.min(5, s + 1))}>
               مرحله بعد <ChevronLeft className="h-4 w-4" />
             </Button>
           )}
+        </div>
+
+        {/* Mobile sticky action bar — safe-area aware and keyboard-friendly */}
+        <div className="fixed inset-x-0 bottom-0 z-[70] border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 p-2 sm:hidden" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
+          <div className="mx-auto flex max-w-4xl items-center gap-2 px-1" dir="rtl">
+            <Button type="button" variant="outline" className="h-11 min-w-0 flex-1 text-xs" disabled={step === 0 || busy} onClick={() => setStep((s) => Math.max(0, s - 1))}>
+              <ChevronRight className="h-4 w-4 shrink-0" /> قبلی
+            </Button>
+            {step < 5 ? (
+              <Button type="button" className="h-11 min-w-0 flex-[1.7] text-xs" disabled={!canNext || busy} onClick={() => setStep((s) => Math.min(5, s + 1))}>
+                ادامه مرحله بعد <ChevronLeft className="h-4 w-4 shrink-0" />
+              </Button>
+            ) : (
+              <Button type="button" className="h-11 min-w-0 flex-[1.7] text-xs" disabled={busy || !canNext} onClick={() => persist(true)}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                ثبت و ارسال
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 

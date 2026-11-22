@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Clock3, MapPin, RefreshCcw, Receipt, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
-import { faDate, faDateTime, faNum, shortMoney } from "@/lib/fa";
+import { faDate, faDateTime, faNum, money } from "@/lib/fa";
 import { EmptyState } from "@/components/site/misc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -184,7 +184,7 @@ export function BookingsTab() {
                     </div>
 
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      <span>مبلغ: <b className="text-foreground">{shortMoney(booking.totalAmount)}</b></span>
+                      <span>مبلغ: <b className="text-foreground">{money(booking.totalAmount)} تومان</b></span>
                       <span className="text-muted-foreground">وضعیت پرداخت: {paymentLabel(booking)}</span>
                     </div>
 
@@ -208,7 +208,6 @@ export function BookingsTab() {
                     ) : (
                       <span className="text-[10px] text-muted-foreground">عملیات دیگری برای این رزرو در دسترس نیست</span>
                     )}
-                    <span className="text-[10px] text-muted-foreground">وضعیت پرداخت: {paid ? "موفق" : paymentLabel(booking)}</span>
                   </div>
                 </div>
 

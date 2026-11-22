@@ -251,24 +251,48 @@ export function ListingForm({ editId }: { editId?: string }) {
   const province = lookups?.provinces.find((p) => p.id === form.provinceId);
   const city = province?.cities.find((c) => c.id === form.cityId);
 
-  const canNext = useMemo(() => {
-    switch (step) {
-      case 0: return form.title.trim().length >= 3 && !!form.type && !!form.transactionType;
-      case 1: return true;
+  const validateStep = (stepIndex: number): string | null => {
+    switch (stepIndex) {
+      case 0:
+        if (form.title.trim().length < 8) return "عنوان آگهی باید حداقل ۸ نویسه باشد";
+        if (!form.type) return "نوع ملک را انتخاب کنید";
+        if (!form.transactionType) return "نوع معامله را انتخاب کنید";
+        if (form.description.trim().length < 30) return "توضیحات آگهی باید حداقل ۳۰ نویسه باشد";
+        return null;
       case 2:
-        if (tt === "SALE") return !!form.salePrice;
-        if (tt === "RAHN") return !!form.rahnAmount;
-        if (tt === "RAHN_RENT") return !!form.rahnAmount && !!form.rentAmount;
-        if (tt === "RENT") return !!form.rentAmount;
-        return true;
-      case 3: return !!form.regionId || !!form.cityId;
-      case 4: return form.images.length > 0;
-      case 5: return !!form.contactPhone || !!me?.phone;
-      default: return true;
+        if (tt === "SALE" && !(Number(form.salePrice) > 0)) return "قیمت فروش را وارد کنید";
+        if (tt === "RAHN" && !(Number(form.rahnAmount) > 0)) return "مبلغ رهن را وارد کنید";
+        if (tt === "RAHN_RENT" && (!(Number(form.rahnAmount) > 0) || !(Number(form.rentAmount) > 0))) return "مبلغ رهن و اجاره را وارد کنید";
+        if (tt === "RENT" && !(Number(form.rentAmount) > 0)) return "مبلغ اجاره ماهانه را وارد کنید";
+        return null;
+      case 3:
+        return form.regionId || form.cityId ? null : "استان، شهر یا منطقه آگهی را انتخاب کنید";
+      case 4:
+        if (uploadPct != null || videoPct != null) return "تا پایان بارگذاری رسانه‌ها صبر کنید";
+        return form.images.length > 0 ? null : "حداقل یک تصویر واقعی برای آگهی اضافه کنید";
+      case 5:
+        if (form.contactName.trim().length < 2) return "نام ثبت‌کننده را وارد کنید";
+        return form.contactPhone.trim() || me?.phone ? null : "شماره تماس را وارد کنید";
+      default:
+        return null;
     }
-  }, [step, form, tt, me]);
+  };
+
+  const stepValidationError = validateStep(step);
+  const canNext = !stepValidationError;
 
   const persist = async (submit: boolean) => {
+    if (busy) return;
+    if (submit) {
+      const invalid = [0, 2, 3, 4, 5]
+        .map((stepIndex) => ({ stepIndex, error: validateStep(stepIndex) }))
+        .find((item) => item.error);
+      if (invalid?.error) {
+        setStep(invalid.stepIndex);
+        toast.error(invalid.error);
+        return;
+      }
+    }
     setBusy(true);
     try {
       const payload = {
@@ -454,13 +478,15 @@ export function ListingForm({ editId }: { editId?: string }) {
       </div>
 
       {/* stepper */}
-      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex items-center gap-1 overflow-x-auto pb-2 mb-4 text-[10px] scrollbar-none" aria-label="مراحل ثبت آگهی">
+      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex min-w-0 items-center gap-1 overflow-x-auto pb-2 mb-4 text-xs sm:text-sm scrollbar-none" aria-label="مراحل ثبت آگهی">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => i <= step && setStep(i)}
+              type="button"
+              disabled={i > step || busy}
+              onClick={() => { if (i <= step && !busy) setStep(i); }}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-3 py-1.5 font-bold transition-colors",
+                "flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                 i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                 i <= step ? "cursor-pointer" : "cursor-default"
               )}
@@ -867,7 +893,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
                 <Save className="h-4 w-4" /> ذخیره پیش‌نویس
               </Button>
-              <Button disabled={busy || !canNext} onClick={() => persist(true)}>
+              <Button disabled={busy} onClick={() => persist(true)}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 ثبت و ارسال برای تأیید
               </Button>
@@ -877,6 +903,12 @@ export function ListingForm({ editId }: { editId?: string }) {
               با ثبت آگهی، صحت اطلاعات و تصاویر را تأیید می‌کنید. آگهی‌های نامعتبر حذف می‌شوند.
             </p>
           </div>
+        )}
+
+        {stepValidationError && (
+          <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-5 text-destructive">
+            {stepValidationError}
+          </p>
         )}
 
         {/* nav buttons */}

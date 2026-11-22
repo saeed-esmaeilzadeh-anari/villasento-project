@@ -136,6 +136,7 @@ export function HostStaysView() {
   const [calendarSaving, setCalendarSaving] = useState(false);
   const [bookingStatus, setBookingStatus] = useState("ALL");
   const [stayStep, setStayStep] = useState(0);
+  const [stayStepError, setStayStepError] = useState("");
 
   const staysQuery = useQuery({
     queryKey: ["host-stays", me?.id],
@@ -183,10 +184,12 @@ export function HostStaysView() {
 
   const set = <K extends keyof StayForm>(key: K, value: StayForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setStayStepError("");
   };
 
   const openCreate = () => {
     setStayStep(0);
+    setStayStepError("");
     setEditingId(null);
     setForm({ ...EMPTY, images: [], amenityKeys: [] });
     setFormOpen(true);
@@ -195,13 +198,82 @@ export function HostStaysView() {
 
   const openEdit = (stay: HostStay) => {
     setStayStep(0);
+    setStayStepError("");
     setEditingId(stay.id);
     setForm(fromStay(stay));
     setFormOpen(true);
     setTab("stays");
   };
 
+  const isIntegerInRange = (value: string, min: number, max: number) => {
+    if (!value.trim()) return false;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= min && number <= max;
+  };
+
+  const validateStayStep = (stepIndex: number): string | null => {
+    switch (stepIndex) {
+      case 0: {
+        if (form.title.trim().length < 5) return "عنوان اقامتگاه باید حداقل ۵ نویسه باشد";
+        if (form.description.trim().length < 30) return "توضیحات اقامتگاه باید حداقل ۳۰ نویسه باشد";
+        if (!form.cityId && !form.regionId) return "شهر یا منطقه اقامتگاه را انتخاب کنید";
+        if (form.address.trim().length < 5) return "نشانی یا محدوده اقامتگاه را حداقل در ۵ نویسه وارد کنید";
+        const lat = form.lat.trim() ? Number(form.lat) : null;
+        const lng = form.lng.trim() ? Number(form.lng) : null;
+        if ((lat == null) !== (lng == null)) return "برای ثبت مختصات، طول و عرض جغرافیایی را هر دو وارد کنید";
+        if (lat != null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) return "عرض جغرافیایی معتبر نیست";
+        if (lng != null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) return "طول جغرافیایی معتبر نیست";
+        return null;
+      }
+      case 1:
+        if (!isIntegerInRange(form.capacity, 1, 50)) return "ظرفیت باید بین ۱ تا ۵۰ نفر باشد";
+        if (!isIntegerInRange(form.bedrooms, 0, 30)) return "تعداد اتاق خواب باید بین صفر تا ۳۰ باشد";
+        if (!isIntegerInRange(form.beds, 0, 50)) return "تعداد تخت باید بین صفر تا ۵۰ باشد";
+        if (!isIntegerInRange(form.bathrooms, 0, 20)) return "تعداد سرویس بهداشتی باید بین صفر تا ۲۰ باشد";
+        if (!isIntegerInRange(form.floors, 1, 30)) return "تعداد طبقات باید بین ۱ تا ۳۰ باشد";
+        if (form.buildArea.trim() && !isIntegerInRange(form.buildArea, 0, 1000000)) return "زیربنا باید عدد صحیح و نامنفی باشد";
+        if (form.landArea.trim() && !isIntegerInRange(form.landArea, 0, 1000000)) return "مساحت زمین باید عدد صحیح و نامنفی باشد";
+        return null;
+      case 2:
+        if (!isIntegerInRange(form.basePrice, 1, Number.MAX_SAFE_INTEGER)) return "قیمت پایه هر شب باید عدد صحیح و بیشتر از صفر باشد";
+        if (form.weekendPrice.trim() && !isIntegerInRange(form.weekendPrice, 0, Number.MAX_SAFE_INTEGER)) return "قیمت آخر هفته باید عدد صحیح و نامنفی باشد";
+        if (form.cleaningFee.trim() && !isIntegerInRange(form.cleaningFee, 0, Number.MAX_SAFE_INTEGER)) return "هزینه نظافت باید عدد صحیح و نامنفی باشد";
+        if (form.deposit.trim() && !isIntegerInRange(form.deposit, 0, Number.MAX_SAFE_INTEGER)) return "مبلغ ودیعه باید عدد صحیح و نامنفی باشد";
+        if (!isIntegerInRange(form.minNights, 1, 30)) return "حداقل شب اقامت باید بین ۱ تا ۳۰ باشد";
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.checkInTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.checkOutTime)) return "ساعت ورود و خروج را بررسی کنید";
+        return null;
+      case 3:
+        if (uploading) return "تا پایان بارگذاری تصاویر صبر کنید";
+        return form.images.length > 0 ? null : "حداقل یک تصویر واقعی برای اقامتگاه اضافه کنید";
+      default:
+        return null;
+    }
+  };
+
+  const goNextStayStep = () => {
+    if (saving || uploading) return;
+    const error = validateStayStep(stayStep);
+    if (error) {
+      setStayStepError(error);
+      toast.error(error);
+      return;
+    }
+    setStayStepError("");
+    setStayStep((current) => Math.min(4, current + 1));
+  };
+
   const saveStay = async () => {
+    if (saving || uploading) return;
+    for (const stepIndex of [0, 1, 2, 3]) {
+      const error = validateStayStep(stepIndex);
+      if (error) {
+        setStayStep(stepIndex);
+        setStayStepError(error);
+        toast.error(error);
+        return;
+      }
+    }
+    setStayStepError("");
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
@@ -518,9 +590,9 @@ export function HostStaysView() {
             </div>
             <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
               <div className="rounded-2xl border bg-muted/30 p-3 sm:hidden">
-                <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۵</span><span className="text-[10px] text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","تصاویر","امکانات"][stayStep]}</span></div>
+                <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۵</span><span className="text-xs text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","تصاویر","امکانات"][stayStep]}</span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/5)*100}%`}} /></div>
-                <div className="mt-3 flex gap-1 overflow-x-auto">{["پایه","مشخصات","قیمت","تصاویر","امکانات"].map((label,i)=><button type="button" key={label} onClick={()=>setStayStep(i)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[10px] font-bold", i===stayStep ? "bg-primary text-primary-foreground" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
+                <div className="mt-3 flex max-w-full gap-1 overflow-x-auto pb-1" aria-label="مراحل ثبت اقامتگاه">{["پایه","مشخصات","قیمت","تصاویر","امکانات"].map((label,i)=><button type="button" key={label} disabled={i > stayStep || saving || uploading} aria-current={i === stayStep ? "step" : undefined} onClick={()=>{if(i <= stayStep){setStayStep(i);setStayStepError("");}}} className={cn("min-h-10 shrink-0 rounded-full px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50", i===stayStep ? "bg-primary text-primary-foreground" : i<stayStep ? "bg-primary/10 text-primary" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
               </div>
               <section className={cn("space-y-3", stayStep !== 0 && "hidden sm:block")}>
                 <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
@@ -590,7 +662,7 @@ export function HostStaysView() {
                 <label className="flex min-h-28 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50 active:bg-primary/5">
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
                   {uploading ? `در حال آپلود ${faNum(uploadProgress)}٪` : "انتخاب تصاویر JPG / PNG / WebP"}
-                  <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading || form.images.length >= 20} onChange={(e) => { void handleImages(e.target.files); e.currentTarget.value = ""; }} />
+                  <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="انتخاب تصاویر اقامتگاه از گالری یا دوربین" disabled={uploading || form.images.length >= 20} onChange={(e) => { void handleImages(e.target.files); e.currentTarget.value = ""; }} />
                 </label>
                 {form.images.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">{form.images.map((url, index) => (
                   <div key={url} className="relative aspect-square overflow-hidden rounded-xl border bg-muted">
@@ -613,9 +685,19 @@ export function HostStaysView() {
                   ))}</div>}
               </section>
 
+              {stayStepError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-5 text-destructive">{stayStepError}</p>}
               <div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
                 <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
-                <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto"><Button type="button" variant="outline" className="min-h-11" onClick={() => stayStep > 0 ? setStayStep(stayStep - 1) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>{stayStep < 4 ? <Button type="button" className="min-h-11" onClick={() => setStayStep(stayStep + 1)}>مرحله بعد</Button> : <Button type="button" className="min-h-11" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}</div>
+                <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  {stayStep < 4
+                    ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
+                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
+                </div>
+                <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => setFormOpen(false)}>انصراف</Button>
+                  <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
+                </div>
               </div>
             </div>
           </div>

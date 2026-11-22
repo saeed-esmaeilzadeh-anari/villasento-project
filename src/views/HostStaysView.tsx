@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, type Lookups, type RegionsTree, type RegionOption, type Me } from "@/lib/api";
+import { api, uploadImage, type Lookups, type RegionsTree } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { RegionCombobox } from "@/components/site/RegionCombobox";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { faNum, faDate, money, addDaysStr, todayStr } from "@/lib/fa";
 import { toast } from "sonner";
 import {
-  Building2, CalendarDays, ClipboardList, Plus, Pencil, Trash2, UploadCloud,
-  Loader2, RefreshCw, MapPin, Users, BedDouble, Clock, CheckCircle2, AlertCircle,
+  Building2, CalendarDays, ClipboardList, Plus, Pencil,
+  Loader2, RefreshCw, MapPin, Clock, CheckCircle2, AlertCircle,
   ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban,
 } from "lucide-react";
 import { cn } from "@/lib/utils";

@@ -240,7 +240,7 @@ export function HostStaysView() {
         if (form.cleaningFee.trim() && !isIntegerInRange(form.cleaningFee, 0, Number.MAX_SAFE_INTEGER)) return "هزینه نظافت باید عدد صحیح و نامنفی باشد";
         if (form.deposit.trim() && !isIntegerInRange(form.deposit, 0, Number.MAX_SAFE_INTEGER)) return "مبلغ ودیعه باید عدد صحیح و نامنفی باشد";
         if (!isIntegerInRange(form.minNights, 1, 30)) return "حداقل شب اقامت باید بین ۱ تا ۳۰ باشد";
-        if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(form.checkInTime) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(form.checkOutTime)) return "ساعت ورود و خروج را بررسی کنید";
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.checkInTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.checkOutTime)) return "ساعت ورود و خروج را بررسی کنید";
         return null;
       case 3:
         if (uploading) return "تا پایان بارگذاری تصاویر صبر کنید";
@@ -686,9 +686,18 @@ export function HostStaysView() {
               </section>
 
               {stayStepError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-5 text-destructive">{stayStepError}</p>}
-<div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
+              <div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
                 <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
-                <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto"><Button type="button" variant="outline" className="min-h-11" onClick={() => stayStep > 0 ? setStayStep(stayStep - 1) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>{stayStep < 4 ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button> : <Button type="button" className="min-h-11" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}</div>
+                <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  {stayStep < 4
+                    ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
+                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
+                </div>
+                <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => setFormOpen(false)}>انصراف</Button>
+                  <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
+                </div>
               </div>
             </div>
           </div>

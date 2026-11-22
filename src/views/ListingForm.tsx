@@ -212,7 +212,7 @@ export function ListingForm({ editId }: { editId?: string }) {
     } finally {
       setDraftReady(true);
     }
-  }, [loading, me, draftKey, editId, draftLoaded]);
+  }, [loading, me?.id, draftKey, editId, draftLoaded]);
 
   // Debounced local autosave plus a synchronous pagehide flush for refresh,
   // tab close, or accidental navigation. This stores form data and uploaded

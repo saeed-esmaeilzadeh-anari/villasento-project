@@ -126,6 +126,7 @@ export function HostStaysView() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [activeStayId, setActiveStayId] = useState("");
   const [calendarDate, setCalendarDate] = useState(todayStr());
+  const [calendarTo, setCalendarTo] = useState(todayStr());
   const [calendarPrice, setCalendarPrice] = useState("");
   const [calendarBlocked, setCalendarBlocked] = useState(false);
   const [calendarNote, setCalendarNote] = useState("");
@@ -282,8 +283,14 @@ export function HostStaysView() {
 
   const saveCalendarDay = async () => {
     if (!activeStay) return;
-    if (!calendarDate || calendarDate < todayStr()) {
-      toast.error("تاریخ باید امروز یا در آینده باشد");
+    if (!calendarDate || !calendarTo || calendarDate < todayStr() || calendarTo < calendarDate) {
+      toast.error("بازه تاریخ معتبر نیست؛ تاریخ پایان باید از تاریخ شروع کوچک‌تر نباشد");
+      return;
+    }
+    const dates: string[] = [];
+    for (let date = calendarDate; date <= calendarTo && dates.length <= 180; date = addDaysStr(date, 1)) dates.push(date);
+    if (dates.length > 180) {
+      toast.error("در هر بار ذخیره حداکثر ۱۸۰ روز قابل تنظیم است");
       return;
     }
     if (calendarPrice.trim() && (!Number.isInteger(Number(calendarPrice)) || Number(calendarPrice) <= 0)) {
@@ -293,12 +300,12 @@ export function HostStaysView() {
     setCalendarSaving(true);
     try {
       await api.put(`/api/host/stays/${activeStay.id}/calendar`, {
-        items: [{ date: calendarDate, price: calendarPrice.trim() ? Number(calendarPrice) : null, isBlocked: calendarBlocked, note: calendarNote }],
+        items: dates.map((date) => ({ date, price: calendarPrice.trim() ? Number(calendarPrice) : null, isBlocked: calendarBlocked, note: calendarNote })),
       });
       await qc.invalidateQueries({ queryKey: ["host-stay-calendar", activeStay.id] });
       await qc.invalidateQueries({ queryKey: ["stay-availability", activeStay.id] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
-      toast.success("تاریخ و تنظیمات قیمت ذخیره شد");
+      toast.success(`تنظیمات ${faNum(dates.length)} روز ذخیره شد`);
     } catch (error) {
       toast.error((error as Error).message);
     } finally {
@@ -422,9 +429,13 @@ export function HostStaysView() {
                   </Select>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
-                  <Field label="تاریخ (میلادی برای ذخیره‌سازی، نمایش شمسی در فهرست)">
-                    <Input type="date" min={todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarDate} onChange={(e) => setCalendarDate(e.target.value)} />
+                  <Field label="از تاریخ">
+                    <Input type="date" min={todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarDate} onChange={(e) => { setCalendarDate(e.target.value); if (calendarTo < e.target.value) setCalendarTo(e.target.value); }} />
                     <span className="block text-[10px] text-muted-foreground">{faDate(calendarDate)}</span>
+                  </Field>
+                  <Field label="تا تاریخ (برای ثبت گروهی)">
+                    <Input type="date" min={calendarDate || todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarTo} onChange={(e) => setCalendarTo(e.target.value)} />
+                    <span className="block text-[10px] text-muted-foreground">{faDate(calendarTo)}</span>
                   </Field>
                   <Field label="قیمت اختصاصی این شب (تومان)" hint="خالی بگذارید تا قیمت پایه یا قیمت آخر هفته اعمال شود.">
                     <Input inputMode="numeric" value={calendarPrice} onChange={(e) => setCalendarPrice(e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" />

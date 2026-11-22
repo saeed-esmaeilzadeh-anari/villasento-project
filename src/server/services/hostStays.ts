@@ -4,7 +4,7 @@ import { audit } from "../audit";
 import type { SafeUser } from "../session";
 import { getSetting } from "../settings";
 import { todayStr, addDays, isValidDateStr } from "../dates";
-import { BOOKING_STATUS, expireStaleHolds } from "./bookings";
+import { ACTIVE_STATUSES, BOOKING_STATUS, expireStaleHolds } from "./bookings";
 
 export const HOST_STAY_TYPES = ["VILLA", "GARDEN_VILLA", "GARDEN", "HOUSE", "APARTMENT"] as const;
 const CANCEL_POLICIES = ["FLEXIBLE", "MODERATE", "STRICT"] as const;
@@ -361,6 +361,24 @@ export async function saveHostStayCalendar(user: SafeUser, id: string, items: Ca
     };
   });
 
+  const firstDate = normalized.reduce((min, day) => day.date < min ? day.date : min, normalized[0].date);
+  const lastDate = normalized.reduce((max, day) => day.date > max ? day.date : max, normalized[0].date);
+  const activeBookings = await db.booking.findMany({
+    where: {
+      propertyId: id,
+      status: { in: ACTIVE_STATUSES },
+      checkIn: { lte: lastDate },
+      checkOut: { gt: firstDate },
+    },
+    select: { checkIn: true, checkOut: true },
+  });
+  const reservedDate = normalized.find((day) =>
+    activeBookings.some((booking) => day.date >= booking.checkIn && day.date < booking.checkOut),
+  );
+  if (reservedDate) {
+    throw badRequest(`تاریخ ${reservedDate.date} دارای رزرو فعال است و نمی‌توان نرخ یا وضعیت آن را تغییر داد`);
+  }
+
   await db.$transaction(
     normalized.map((day) =>
       db.calendarDay.upsert({
@@ -371,7 +389,7 @@ export async function saveHostStayCalendar(user: SafeUser, id: string, items: Ca
     ),
   );
   await audit({ actorId: user.id, action: "STAY_CALENDAR_UPDATE", entity: "Property", entityId: id, meta: { days: normalized.length } });
-  return getHostStayCalendar(user, id, normalized.reduce((min, d) => d.date < min ? d.date : min, normalized[0].date), normalized.reduce((max, d) => d.date > max ? d.date : max, normalized[0].date));
+  return getHostStayCalendar(user, id, firstDate, lastDate);
 }
 
 export async function hostStayBookings(user: SafeUser, status?: string) {

@@ -17,14 +17,14 @@ const standaloneDir = path.join(projectRoot, ".next", "standalone");
 const staticDir = path.join(projectRoot, ".next", "static");
 const publicDir = path.join(projectRoot, "public");
 const envFile = path.join(projectRoot, ".env");
-const dbDir = path.join(projectRoot, "db");
+// const dbDir = path.join(projectRoot, "db");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
   : projectRoot;
 
 // Never overwrite secrets, the live database, user uploads, or temporary data.
-const preservedNames = new Set([".env", "db", "uploads", "tmp"]);
+const preservedNames = new Set([".env", "uploads", "tmp"]); //, "db"
 
 async function exists(target) {
   try {
@@ -56,17 +56,21 @@ async function copyFile(source, destination) {
 
 async function main() {
   if (!(await exists(path.join(standaloneDir, "server.js")))) {
-    throw new Error(`standalone/server.js was not found: ${standaloneDir}. Run next build first.`);
+    throw new Error(
+      `standalone/server.js was not found: ${standaloneDir}. Run next build first.`
+    );
   }
   if (!(await exists(staticDir))) {
-    throw new Error(`Next static assets were not found: ${staticDir}. Build output is incomplete.`);
+    throw new Error(
+      `Next static assets were not found: ${staticDir}. Build output is incomplete.`
+    );
   }
 
   await copyDirectory(staticDir, path.join(standaloneDir, ".next", "static"));
   await copyDirectory(publicDir, path.join(standaloneDir, "public"));
 
   const standaloneEnv = path.join(standaloneDir, ".env");
-  const standaloneDb = path.join(standaloneDir, "db");
+  // const standaloneDb = path.join(standaloneDir, "db");
 
   if (await copyFile(envFile, standaloneEnv)) {
     console.log(`Environment file copied: ${standaloneEnv}`);
@@ -76,17 +80,18 @@ async function main() {
 
   // Include a local database in standalone output when present, but never
   // overwrite the live database at the deployment destination.
-  if (await copyDirectory(dbDir, standaloneDb)) {
-    console.log(`Database directory copied to standalone: ${standaloneDb}`);
-  } else {
-    console.warn(`WARNING: root db/ directory was not found: ${dbDir}`);
-  }
+  // if (await copyDirectory(dbDir, standaloneDb)) {
+  //   console.log(`Database directory copied to standalone: ${standaloneDb}`);
+  // } else {
+  //    console.warn(`WARNING: root db/ directory was not found: ${dbDir}`);
+  // }
 
   await fs.mkdir(deployDir, { recursive: true });
   const entries = await fs.readdir(standaloneDir, { withFileTypes: true });
 
   for (const entry of entries) {
-    if (preservedNames.has(entry.name) || entry.name.startsWith(".env.")) continue;
+    if (preservedNames.has(entry.name) || entry.name.startsWith(".env."))
+      continue;
 
     const source = path.join(standaloneDir, entry.name);
     const destination = path.join(deployDir, entry.name);
@@ -101,7 +106,7 @@ async function main() {
   // Seed a separate deployment directory only when persistent files are absent.
   if (path.resolve(deployDir) !== path.resolve(projectRoot)) {
     const deployEnv = path.join(deployDir, ".env");
-    const deployDb = path.join(deployDir, "db");
+    // const deployDb = path.join(deployDir, "db");
 
     if (!(await exists(deployEnv)) && (await copyFile(envFile, deployEnv))) {
       console.log(`Environment file seeded: ${deployEnv}`);
@@ -124,10 +129,18 @@ async function main() {
   console.log("VillaSento standalone deployment prepared successfully.");
   console.log(`Deployment root: ${deployDir}`);
   console.log(`Standalone folder: ${standaloneDir}`);
-  console.log(`Standalone .env: ${(await exists(standaloneEnv)) ? "included" : "MISSING"}`);
-  console.log(`Standalone db/: ${(await exists(standaloneDb)) ? "included" : "not present"}`);
+  console.log(
+    `Standalone .env: ${(await exists(standaloneEnv)) ? "included" : "MISSING"}`
+  );
+  // console.log(
+  //   `Standalone db/: ${
+  //     (await exists(standaloneDb)) ? "included" : "not present"
+  //   }`
+  // );
   console.log(`Build ID: ${buildId}`);
-  console.log("Existing deployment-root .env, db/, uploads/ and tmp/ were preserved.");
+  console.log(
+    "Existing deployment-root .env, db/, uploads/ and tmp/ were preserved."
+  );
 }
 
 main().catch((error) => {

@@ -20,9 +20,9 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  experimental: {
-    cpus: 8,
-  },
+  // experimental: {
+  //   cpus: 16,
+  // },
 
   turbopack: {
     root: process.cwd(),

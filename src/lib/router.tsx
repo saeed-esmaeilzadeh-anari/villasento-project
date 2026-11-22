@@ -8,7 +8,7 @@ import { useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
  *
  * Hydration contract:
  *   The URL fragment (#/...) is NEVER sent to the server, so the server always
- *   renders the \"/\" (home) route. `useSyncExternalStore` guarantees the first
+ *   renders the "/" (home) route. `useSyncExternalStore` guarantees the first
  *   client render uses the SAME server snapshot (home) — the real hash route is
  *   resolved by React right AFTER hydration completes. That kills the
  *   server-home vs client-property/account hydration mismatch, while deep
@@ -16,7 +16,7 @@ import { useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
  */
 
 export type Route = {
-  path: string; // e.g. \"/property/123\"
+  path: string; // e.g. "/property/123"
   params: URLSearchParams;
 };
 

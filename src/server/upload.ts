@@ -12,7 +12,7 @@ const HARD_IMAGE_MAX_MB = 25;
 const HARD_VIDEO_MAX_MB = 100;
 
 type ImageFormat = "jpeg" | "png" | "webp";
-type SharpFactory = typeof import("sharp").default;
+type SharpFactory = typeof import("sharp");
 
 export type UploadResult = { url: string; width: number; height: number; size: number };
 export type VideoUploadResult = { url: string; size: number; kind: "mp4" | "webm" };
@@ -96,7 +96,8 @@ function imageExtension(format: ImageFormat): string {
 async function loadSharp(): Promise<SharpFactory | null> {
   try {
     const sharpModule = await import("sharp");
-    return sharpModule.default;
+    const defaultExport = (sharpModule as unknown as { default?: SharpFactory }).default;
+    return defaultExport ?? (sharpModule as unknown as SharpFactory);
   } catch (error) {
     console.error("[UPLOAD_SHARP_UNAVAILABLE]", error);
     return null;

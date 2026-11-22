@@ -1,34 +1,90 @@
 import { NextResponse } from "next/server";
-import { handler, ok, badRequest, forbidden } from "@/server/http";
+import { randomUUID } from "node:crypto";
+import { handler, ok, badRequest, forbidden, ApiError } from "@/server/http";
 import { requireUser } from "@/server/session";
-import { saveImage, saveVideo, removeUpload } from "@/server/upload";
+import { getUploadLimits, saveImage, saveVideo, removeUpload } from "@/server/upload";
 import { limitOrThrow } from "@/server/rateLimit";
 import { db } from "@/lib/db";
 
-// Image processing uses sharp and uploaded files are persisted to the local filesystem.
+// Sharp is loaded lazily by the image service. Video uploads do not depend on
+// a native image-processing binary and this route always runs in Node.js.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Shared upload endpoint: image (optimized to WebP) or video (MP4/WebM, magic-byte validated). */
-export const POST = handler(async (req: Request) => {
+function isUploadedFile(value: FormDataEntryValue | null): value is File {
+  return value !== null &&
+    typeof value !== "string" &&
+    typeof value.arrayBuffer === "function" &&
+    typeof value.name === "string" &&
+    typeof value.size === "number";
+}
+
+async function handlePost(req: Request) {
   const user = await requireUser();
   await limitOrThrow(`upload:${user.id}`, 60, 3600 * 1000);
-  const form = await req.formData().catch(() => null);
-  if (!form) throw badRequest("بدنه فرم نامعتبر است");
-  const file = form.get("file");
-  if (!(file instanceof File)) throw badRequest("فایل ارسال نشده است");
-  const folder = String(form.get("folder") ?? "misc").replace(/[^a-z-]/gi, "") || "misc";
 
-  // Some browsers / proxies provide an empty MIME type for otherwise valid
-  // MP4/WebM files. The upload form accepts these extensions, so route them
-  // through the video validator as well; saveVideo still verifies magic bytes.
+  // Reject clearly oversized requests before buffering multipart data.
+  const { videoMaxMB } = await getUploadLimits();
+  const contentLength = Number(req.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > videoMaxMB * 1024 * 1024 + 1024 * 1024) {
+    throw new ApiError(413, `حجم درخواست از سقف مجاز آپلود ویدیو (${videoMaxMB} مگابایت) بیشتر است.`, "UPLOAD_REQUEST_TOO_LARGE");
+  }
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch (error) {
+    console.error("[UPLOAD_MULTIPART_PARSE_ERROR]", error);
+    throw new ApiError(400, "خواندن فرم آپلود ناموفق بود؛ حجم فایل و اتصال را بررسی و دوباره تلاش کنید.", "UPLOAD_FORM_INVALID");
+  }
+
+  const file = form.get("file");
+  if (!isUploadedFile(file)) throw badRequest("فایل ارسال نشده یا فرم آپلود نامعتبر است");
+
+  const rawFolder = form.get("folder");
+  const folder = (typeof rawFolder === "string" ? rawFolder : "misc")
+    .replace(/[^a-z-]/gi, "")
+    .slice(0, 40) || "misc";
+
   const declaredMime = (file.type || "").toLowerCase();
   const videoByExtension = /\.(mp4|webm)$/i.test(file.name || "");
   if (declaredMime.startsWith("video/") || videoByExtension) {
     return ok(await saveVideo(file, folder === "misc" ? "videos" : folder));
   }
   return ok(await saveImage(file, folder));
-});
+}
+
+/**
+ * POST /api/upload
+ * All unexpected failures are returned as structured JSON with a request ID.
+ * This makes hosting/proxy errors traceable instead of silently falling back
+ * to the generic client-side HTTP 500 message.
+ */
+export async function POST(req: Request) {
+  const requestId = randomUUID();
+  try {
+    const response = await handlePost(req);
+    response.headers.set("X-Request-Id", requestId);
+    return response;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code, requestId },
+        { status: error.status, headers: { "X-Request-Id": requestId } },
+      );
+    }
+
+    console.error("[UPLOAD_REQUEST_FAILED]", { requestId }, error);
+    return NextResponse.json(
+      {
+        error: "خطای داخلی هنگام دریافت یا ذخیره فایل رخ داد. لطفاً با کد پیگیری اعلام‌شده به پشتیبانی مراجعه کنید.",
+        code: "UPLOAD_INTERNAL_ERROR",
+        requestId,
+      },
+      { status: 500, headers: { "X-Request-Id": requestId } },
+    );
+  }
+}
 
 /**
  * DELETE /api/upload?url=/api/files/YYYY-MM/name.ext

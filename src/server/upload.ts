@@ -1,87 +1,186 @@
-import { mkdir, writeFile } from "fs/promises";
-import { join } from "path";
-import { randomBytes } from "crypto";
-import sharp from "sharp";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { dirname, relative, resolve, sep, isAbsolute } from "node:path";
+import { randomBytes } from "node:crypto";
 import { ApiError, badRequest } from "./http";
 import { getSetting } from "./settings";
+import { UPLOAD_ROOT } from "./uploadStorage";
 
-const UPLOAD_ROOT = join(process.cwd(), "uploads");
-const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+const DEFAULT_IMAGE_MAX_MB = 5;
+const DEFAULT_VIDEO_MAX_MB = 50;
+const HARD_IMAGE_MAX_MB = 25;
+const HARD_VIDEO_MAX_MB = 100;
 
-/** Convert filesystem permission / quota errors into an actionable API response. */
-async function persistUpload(dir: string, fullPath: string, data: Buffer): Promise<void> {
+type ImageFormat = "jpeg" | "png" | "webp";
+type SharpFactory = typeof import("sharp");
+
+export type UploadResult = { url: string; width: number; height: number; size: number };
+export type VideoUploadResult = { url: string; size: number; kind: "mp4" | "webm" };
+
+function errorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return String((error as { code?: unknown }).code ?? "");
+  }
+  return "";
+}
+
+/** Settings are optional for upload availability; DB hiccups use safe defaults. */
+async function getUploadLimit(key: string, fallback: number, hardMax: number): Promise<number> {
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(fullPath, data);
+    const raw = await getSetting(key);
+    const parsed = raw == null || raw.trim() === "" ? fallback : Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+    return Math.min(parsed, hardMax);
   } catch (error) {
-    console.error("[UPLOAD_STORAGE_ERROR]", error);
+    console.error("[UPLOAD_SETTINGS_FALLBACK]", { key, error });
+    return fallback;
+  }
+}
+
+/** Convert storage failures into actionable API responses without leaking paths. */
+async function persistUpload(fullPath: string, data: Buffer): Promise<void> {
+  try {
+    await mkdir(dirname(fullPath), { recursive: true });
+    await writeFile(fullPath, data, { flag: "wx" });
+  } catch (error) {
+    const code = errorCode(error);
+    console.error("[UPLOAD_STORAGE_ERROR]", { code, error });
+
+    if (code === "ENOSPC" || code === "EDQUOT") {
+      throw new ApiError(
+        507,
+        "فضای ذخیره‌سازی هاست یا سهمیه دیسک تکمیل شده است؛ فضای دیسک را آزاد کنید.",
+        "UPLOAD_STORAGE_FULL",
+      );
+    }
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+      throw new ApiError(
+        503,
+        "پوشه ذخیره فایل روی هاست قابل نوشتن نیست؛ مجوز پوشه uploads یا مقدار UPLOAD_DIR را بررسی کنید.",
+        "UPLOAD_STORAGE_PERMISSION",
+      );
+    }
     throw new ApiError(
       503,
-      "ذخیره فایل روی هاست انجام نشد؛ مجوز نوشتن پوشه uploads و فضای دیسک سرور را بررسی کنید.",
+      "ذخیره فایل روی هاست انجام نشد؛ مسیر ذخیره‌سازی و گزارش خطای سرور را بررسی کنید.",
       "UPLOAD_STORAGE_ERROR",
     );
   }
 }
 
-export type UploadResult = { url: string; width: number; height: number; size: number };
+function sniffImage(buf: Buffer): ImageFormat | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) return "png";
+  if (
+    buf.length >= 12 &&
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WEBP"
+  ) return "webp";
+  return null;
+}
+
+function imageExtension(format: ImageFormat): string {
+  return format === "jpeg" ? "jpg" : format;
+}
 
 /**
- * Validate + optimize + persist an uploaded image.
- * - Only jpg/png/webp allowed (MIME sniffed by sharp, not just header)
- * - Resized to max 1920px, converted to WebP for performance
- * - Stored under /uploads/YYYY-MM/ and served by /api/files route
+ * Load Sharp only when optimizing an image. A standalone deployment built on a
+ * different OS/CPU may not contain a compatible native Sharp binary. In that
+ * case uploads remain available: validated JPEG/PNG/WebP originals are stored
+ * unchanged instead of crashing the entire upload route (including videos).
  */
-export async function saveImage(file: File, folder = "misc"): Promise<UploadResult> {
+async function loadSharp(): Promise<SharpFactory | null> {
+  try {
+    const sharpModule = await import("sharp");
+    const defaultExport = (sharpModule as unknown as { default?: SharpFactory }).default;
+    return defaultExport ?? (sharpModule as unknown as SharpFactory);
+  } catch (error) {
+    console.error("[UPLOAD_SHARP_UNAVAILABLE]", error);
+    return null;
+  }
+}
+
+async function readFileBuffer(file: File): Promise<Buffer> {
+  try {
+    return Buffer.from(await file.arrayBuffer());
+  } catch (error) {
+    console.error("[UPLOAD_FILE_READ_ERROR]", error);
+    throw badRequest("خواندن فایل ارسالی ناموفق بود؛ فایل را دوباره انتخاب کنید.");
+  }
+}
+
+export async function getUploadLimits() {
+  const [imageMaxMB, videoMaxMB] = await Promise.all([
+    getUploadLimit("upload.maxSizeMB", DEFAULT_IMAGE_MAX_MB, HARD_IMAGE_MAX_MB),
+    getUploadLimit("upload.videoMaxSizeMB", DEFAULT_VIDEO_MAX_MB, HARD_VIDEO_MAX_MB),
+  ]);
+  return { imageMaxMB, videoMaxMB };
+}
+
+/**
+ * Validate + optimize + persist an image.
+ * Image formats are validated by their binary signatures, not the browser MIME
+ * header. Sharp is an optional optimization; original formats remain supported.
+ */
+export async function saveImage(file: File, _folder = "misc"): Promise<UploadResult> {
   if (!file || typeof file.arrayBuffer !== "function") throw badRequest("فایلی ارسال نشده است");
-  const configuredMaxMB = Number((await getSetting("upload.maxSizeMB")) ?? 5);
-  const maxMB = Number.isFinite(configuredMaxMB) && configuredMaxMB > 0 ? configuredMaxMB : 5;
-  const maxBytes = maxMB * 1024 * 1024;
-  if (file.size > maxBytes) throw badRequest(`حجم فایل باید کمتر از ${maxMB} مگابایت باشد`);
+  if (file.size <= 0) throw badRequest("فایل تصویر خالی است");
+
+  const { imageMaxMB } = await getUploadLimits();
+  const maxBytes = imageMaxMB * 1024 * 1024;
+  if (file.size > maxBytes) throw badRequest(`حجم تصویر باید کمتر از ${imageMaxMB} مگابایت باشد`);
+
   const declaredType = (file.type || "").toLowerCase();
-  if (declaredType && declaredType !== "application/octet-stream" && !ALLOWED.includes(declaredType)) {
+  if (declaredType && declaredType !== "application/octet-stream" && !IMAGE_MIME.includes(declaredType as (typeof IMAGE_MIME)[number])) {
     throw badRequest("فرمت تصویر باید JPG، PNG یا WebP باشد");
   }
 
-  const buf = Buffer.from(await file.arrayBuffer());
+  const buf = await readFileBuffer(file);
+  const format = sniffImage(buf);
+  if (!format) throw badRequest("محتوای فایل با تصویر JPG، PNG یا WebP مطابقت ندارد");
 
-  let img: sharp.Sharp;
-  try {
-    img = sharp(buf, { failOn: "error" });
-    const meta = await img.metadata();
-    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) {
-      throw badRequest("فایل ارسالی تصویر معتبر نیست");
+  let storedData = buf;
+  let storedExtension = imageExtension(format);
+  let width = 0;
+  let height = 0;
+
+  const sharp = await loadSharp();
+  if (sharp) {
+    try {
+      const optimized = await sharp(buf, { failOn: "error" })
+        .rotate()
+        .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toBuffer({ resolveWithObject: true });
+
+      storedData = optimized.data;
+      storedExtension = "webp";
+      width = optimized.info.width;
+      height = optimized.info.height;
+    } catch (error) {
+      // Do not turn a valid upload into HTTP 500 because optional optimization
+      // failed. Keep the original image and leave a server-side diagnostic.
+      console.error("[UPLOAD_IMAGE_OPTIMIZATION_FALLBACK]", error);
     }
-    if (meta.width && meta.height && meta.width < 200) {
-      throw badRequest("ابعاد تصویر بسیار کوچک است (حداقل ۲۰۰ پیکسل)");
-    }
-  } catch (e) {
-    if (e instanceof Error && "status" in e) throw e;
-    throw badRequest("پردازش تصویر ناموفق بود");
   }
 
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const dir = join(UPLOAD_ROOT, ym);
-  const name = `${randomBytes(8).toString("hex")}.webp`;
-  const outPath = join(dir, name);
-
-  const webp = await img
-    .rotate() // respect EXIF
-    .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 82 })
-    .toBuffer({ resolveWithObject: true });
-
-  await persistUpload(dir, outPath, webp.data);
+  const name = `${randomBytes(12).toString("hex")}.${storedExtension}`;
+  const fullPath = resolve(UPLOAD_ROOT, ym, name);
+  await persistUpload(fullPath, storedData);
 
   return {
     url: `/api/files/${ym}/${name}`,
-    width: webp.info.width,
-    height: webp.info.height,
-    size: webp.info.size,
+    width,
+    height,
+    size: storedData.length,
   };
 }
-
-export type VideoUploadResult = { url: string; size: number; kind: "mp4" | "webm" };
 
 /** MP4: "ftyp" at offset 4 — WebM/EBML: 1A 45 DF A3 */
 function sniffVideo(buf: Buffer): "mp4" | "webm" | null {
@@ -90,44 +189,52 @@ function sniffVideo(buf: Buffer): "mp4" | "webm" | null {
   return null;
 }
 
-/**
- * Validate + persist an uploaded video (no transcoding — stored as-is).
- * - Magic bytes sniffed server-side (declared MIME alone is never trusted)
- * - MP4 / WebM only
- * - Size cap from SystemSetting upload.videoMaxSizeMB (default 50MB)
- * - Stored under /uploads/YYYY-MM/ and served with Range support by /api/files
- */
-export async function saveVideo(file: File, folder = "videos"): Promise<VideoUploadResult> {
+/** Validate + persist a video without depending on Sharp or transcoding tools. */
+export async function saveVideo(file: File, _folder = "videos"): Promise<VideoUploadResult> {
   if (!file || typeof file.arrayBuffer !== "function") throw badRequest("فایلی ارسال نشده است");
-  const configuredMaxMB = Number((await getSetting("upload.videoMaxSizeMB")) ?? 50);
-  const maxMB = Number.isFinite(configuredMaxMB) && configuredMaxMB > 0 ? configuredMaxMB : 50;
-  const maxBytes = maxMB * 1024 * 1024;
-  if (file.size > maxBytes) throw badRequest(`حجم ویدیو باید کمتر از ${maxMB} مگابایت باشد`);
   if (file.size < 1024) throw badRequest("فایل ویدیو نامعتبر است");
 
-  const buf = Buffer.from(await file.arrayBuffer());
+  const { videoMaxMB } = await getUploadLimits();
+  const maxBytes = videoMaxMB * 1024 * 1024;
+  if (file.size > maxBytes) throw badRequest(`حجم ویدیو باید کمتر از ${videoMaxMB} مگابایت باشد`);
+
+  const buf = await readFileBuffer(file);
   const kind = sniffVideo(buf);
   if (!kind) throw badRequest("فرمت ویدیو باید MP4 یا WebM باشد (فایل ویدیوی معتبر نیست)");
 
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const dir = join(UPLOAD_ROOT, ym);
-  const name = `${randomBytes(8).toString("hex")}.${kind === "mp4" ? "mp4" : "webm"}`;
-  await persistUpload(dir, join(dir, name), buf);
+  const name = `${randomBytes(12).toString("hex")}.${kind}`;
+  const fullPath = resolve(UPLOAD_ROOT, ym, name);
+  await persistUpload(fullPath, buf);
 
   return { url: `/api/files/${ym}/${name}`, size: buf.length, kind };
 }
 
-/** Delete an uploaded media file under uploads/ (path-validated). */
+/** Delete only files below the configured upload root. */
 export async function removeUpload(url: string): Promise<boolean> {
-  const m = /^\/api\/files\/((\d{4}-\d{2})\/([a-z0-9]+\.(?:webp|jpg|png|mp4|webm)))$/i.exec(url);
-  if (!m) return false;
-  const full = join(UPLOAD_ROOT, m[1]);
-  if (!full.startsWith(UPLOAD_ROOT)) return false;
+  const match = /^\/api\/files\/(\d{4}-\d{2})\/([a-z0-9]+\.(?:webp|jpg|png|mp4|webm))$/i.exec(url);
+  if (!match) return false;
+
+  const fullPath = resolve(UPLOAD_ROOT, match[1], match[2]);
+  const pathFromRoot = relative(UPLOAD_ROOT, fullPath);
+  const segments = pathFromRoot.split(sep);
+  if (
+    !pathFromRoot ||
+    isAbsolute(pathFromRoot) ||
+    pathFromRoot === ".." ||
+    pathFromRoot.startsWith(`..${sep}`) ||
+    segments.length !== 2 ||
+    segments[0] !== match[1] ||
+    segments[1] !== match[2]
+  ) return false;
+
   try {
-    await (await import("fs/promises")).unlink(full);
+    await unlink(fullPath);
     return true;
-  } catch {
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    console.error("[UPLOAD_DELETE_ERROR]", error);
     return false;
   }
 }

@@ -69,7 +69,15 @@ export function ListingForm({ editId }: { editId?: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftRecovered, setDraftRecovered] = useState(false);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
+
+  // Keep drafts isolated per account and per listing. Uploaded media URLs are
+  // persisted with the form so a refresh does not lose completed uploads.
+  const draftKey = me?.id
+    ? `villasento:listing-draft:v1:${me.id}:${editId ?? "new"}`
+    : null;
 
   useSeo({ title: editId ? "ویرایش آگهی | ویلاسنتو" : `ثبت آگهی ملک | ${BRAND}`, path: "/new-listing", noIndex: true });
 
@@ -172,6 +180,66 @@ export function ListingForm({ editId }: { editId?: string }) {
      
   }, [editId, lookups]);
 
+  // Restore the locally saved draft only after the server listing has been
+  // loaded (when editing), so local unsaved changes take precedence.
+  useEffect(() => {
+    if (loading) return;
+    if (!me) {
+      setDraftReady(true);
+      return;
+    }
+    if (!draftKey || (editId && !draftLoaded)) return;
+
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as {
+          version?: number;
+          step?: number;
+          form?: Partial<FormState>;
+        };
+        if (saved.version === 1 && saved.form && typeof saved.form === "object") {
+          setForm((current) => ({ ...current, ...saved.form }));
+          if (Number.isInteger(saved.step)) {
+            setStep(Math.min(STEPS.length - 1, Math.max(0, saved.step as number)));
+          }
+          setDraftRecovered(true);
+        }
+      }
+    } catch {
+      // Storage can be disabled or contain an older/corrupt value. The form
+      // remains usable and server-loaded values are left intact.
+    } finally {
+      setDraftReady(true);
+    }
+  }, [loading, me?.id, draftKey, editId, draftLoaded]);
+
+  // Debounced local autosave plus a synchronous pagehide flush for refresh,
+  // tab close, or accidental navigation. This stores form data and uploaded
+  // file URLs, never the raw File bytes.
+  useEffect(() => {
+    if (!draftReady || !draftKey) return;
+
+    const saveDraft = () => {
+      try {
+        window.localStorage.setItem(
+          draftKey,
+          JSON.stringify({ version: 1, savedAt: Date.now(), step, form }),
+        );
+      } catch {
+        // Keep the listing workflow functional when browser storage is full
+        // or unavailable.
+      }
+    };
+
+    const timeout = window.setTimeout(saveDraft, 250);
+    window.addEventListener("pagehide", saveDraft);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("pagehide", saveDraft);
+    };
+  }, [draftReady, draftKey, step, form]);
+
   // auth guard
   useEffect(() => {
     if (!loading && !me) openAuth("برای ثبت آگهی ابتدا وارد حساب شوید");
@@ -247,6 +315,11 @@ export function ListingForm({ editId }: { editId?: string }) {
         await api.post("/api/properties", payload);
         toast.success("پیش‌نویس آگهی ذخیره شد؛ از پنل کاربری می‌توانید ادامه دهید");
       }
+      // The server now owns the saved draft/listing; remove the browser copy.
+      if (draftKey) {
+        try { window.localStorage.removeItem(draftKey); } catch { /* storage is optional */ }
+      }
+      setDraftRecovered(false);
       qc.invalidateQueries({ queryKey: ["my-listings"] });
       navigate("/account/listings");
     } catch (e) {
@@ -258,9 +331,15 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   const handleFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    const maxMB = 5;
+    const configuredImageMaxMB = Number(lookups?.uploadLimits?.imageMaxMB ?? 5);
+    const maxMB = Number.isFinite(configuredImageMaxMB) && configuredImageMaxMB > 0
+      ? configuredImageMaxMB
+      : 5;
     for (const f of Array.from(files).slice(0, 12 - form.images.length)) {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+      const supportedMime = ["image/jpeg", "image/png", "image/webp"].includes((f.type || "").toLowerCase());
+      const genericMime = !f.type || f.type === "application/octet-stream";
+      const supportedExtension = /\\.(jpe?g|png|webp)$/i.test(f.name);
+      if (!supportedMime && !(genericMime && supportedExtension)) {
         toast.error(`«${f.name}»: فرمت باید JPG، PNG یا WebP باشد`);
         continue;
       }
@@ -367,6 +446,10 @@ export function ListingForm({ editId }: { editId?: string }) {
         <h1 className="text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
           آگهی پس از ثبت، توسط کارشناسان {BRAND} بررسی و حداکثر ظرف ۲۴ ساعت منتشر می‌شود. اعتبار هر آگهی {faNum(60)} روز است.
+        </p>
+        <p className="text-[11px] text-muted-foreground mt-2">
+          اطلاعات فرم به‌صورت خودکار روی همین دستگاه ذخیره می‌شود و پس از تازه‌سازی صفحه قابل بازیابی است.
+          {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره‌شده قبلی بازیابی شد.</span>}
         </p>
       </div>
 

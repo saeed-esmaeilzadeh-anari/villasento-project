@@ -9,30 +9,22 @@
  * Existing runtime data in the deployment root is preserved.
  */
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import fs from "node:fs/promises";
+import path from "node:path";
 
 const projectRoot = process.cwd();
-const standaloneDir = path.join(projectRoot, '.next', 'standalone');
-const staticDir = path.join(projectRoot, '.next', 'static');
-const publicDir = path.join(projectRoot, 'public');
-
-// Use .env as the environment source.
-const envFile = path.join(projectRoot, '.env');
-
-// const dbDir = path.join(projectRoot, 'db');
+const standaloneDir = path.join(projectRoot, ".next", "standalone");
+const staticDir = path.join(projectRoot, ".next", "static");
+const publicDir = path.join(projectRoot, "public");
+const envFile = path.join(projectRoot, ".env");
+const dbDir = path.join(projectRoot, "db");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
   : projectRoot;
 
-// Keep persistent files already present in the cPanel application root.
-const preservedNames = new Set([
-  '.env',
-  // 'db',
-  // 'uploads',
-  'tmp',
-]);
+// Never overwrite secrets, the live database, user uploads, or temporary data.
+const preservedNames = new Set([".env", "db", "uploads", "tmp"]);
 
 async function exists(target) {
   try {
@@ -45,119 +37,59 @@ async function exists(target) {
 
 async function copyDirectory(source, destination) {
   if (!(await exists(source))) return false;
-
   await fs.mkdir(destination, { recursive: true });
-
   await fs.cp(source, destination, {
     recursive: true,
     force: true,
     preserveTimestamps: true,
     dereference: true,
   });
-
   return true;
 }
 
 async function copyFile(source, destination) {
   if (!(await exists(source))) return false;
-
   await fs.mkdir(path.dirname(destination), { recursive: true });
-
   await fs.copyFile(source, destination);
-
   return true;
 }
 
 async function main() {
-  if (!(await exists(path.join(standaloneDir, 'server.js')))) {
-    throw new Error(
-      `standalone/server.js was not found: ${path.join(
-        standaloneDir,
-        'server.js',
-      )}. Run next build first.`,
-    );
+  if (!(await exists(path.join(standaloneDir, "server.js")))) {
+    throw new Error(`standalone/server.js was not found: ${standaloneDir}. Run next build first.`);
   }
-
   if (!(await exists(staticDir))) {
-    throw new Error(
-      `Next static assets were not found: ${staticDir}. Build output is incomplete.`,
-    );
+    throw new Error(`Next static assets were not found: ${staticDir}. Build output is incomplete.`);
   }
 
-  // Next.js standalone does not include these assets automatically.
-  await copyDirectory(
-    staticDir,
-    path.join(standaloneDir, '.next', 'static'),
-  );
+  await copyDirectory(staticDir, path.join(standaloneDir, ".next", "static"));
+  await copyDirectory(publicDir, path.join(standaloneDir, "public"));
 
-  await copyDirectory(
-    publicDir,
-    path.join(standaloneDir, 'public'),
-  );
-
-  // Include environment configuration and SQLite data
-  // in the standalone folder.
-  //
-  // The environment configuration is copied from .env.
-  const standaloneEnv = path.join(
-    standaloneDir,
-    '.env',
-  );
-
-  // const standaloneDb = path.join(
-  //   standaloneDir,
-  //   'db',
-  // );
+  const standaloneEnv = path.join(standaloneDir, ".env");
+  const standaloneDb = path.join(standaloneDir, "db");
 
   if (await copyFile(envFile, standaloneEnv)) {
-    console.log(
-      `Environment file copied: ${standaloneEnv}`,
-    );
+    console.log(`Environment file copied: ${standaloneEnv}`);
   } else {
-    console.warn(
-      `WARNING: root .env was not found: ${envFile}`,
-    );
+    console.warn(`WARNING: root .env was not found: ${envFile}`);
   }
 
+  // Include a local database in standalone output when present, but never
+  // overwrite the live database at the deployment destination.
   if (await copyDirectory(dbDir, standaloneDb)) {
-    console.log(
-      `Database directory copied: ${standaloneDb}`,
-    );
+    console.log(`Database directory copied to standalone: ${standaloneDb}`);
   } else {
-    console.warn(
-      `WARNING: root db/ directory was not found: ${dbDir}`,
-    );
+    console.warn(`WARNING: root db/ directory was not found: ${dbDir}`);
   }
 
-  // Merge standalone runtime into the cPanel application root.
-  //
-  // .env, db/, uploads/ and tmp/
-  // already in the destination are not overwritten.
   await fs.mkdir(deployDir, { recursive: true });
-
-  const entries = await fs.readdir(
-    standaloneDir,
-    { withFileTypes: true },
-  );
+  const entries = await fs.readdir(standaloneDir, { withFileTypes: true });
 
   for (const entry of entries) {
-    if (
-      preservedNames.has(entry.name) ||
-      entry.name.startsWith('.env.')
-    ) {
-      continue;
-    }
+    if (preservedNames.has(entry.name) || entry.name.startsWith(".env.")) continue;
 
-    const source = path.join(
-      standaloneDir,
-      entry.name,
-    );
-
-    const destination = path.join(
-      deployDir,
-      entry.name,
-    );
-
+    const source = path.join(standaloneDir, entry.name);
+    const destination = path.join(deployDir, entry.name);
     await fs.cp(source, destination, {
       recursive: true,
       force: true,
@@ -166,132 +98,40 @@ async function main() {
     });
   }
 
-  // If a separate deployment directory is configured,
-  // seed missing env/db there without replacing files
-  // or a live database that already exists.
-  if (
-    path.resolve(deployDir) !==
-    path.resolve(projectRoot)
-  ) {
-    const deployEnv = path.join(
-      deployDir,
-      '.env',
-    );
+  // Seed a separate deployment directory only when persistent files are absent.
+  if (path.resolve(deployDir) !== path.resolve(projectRoot)) {
+    const deployEnv = path.join(deployDir, ".env");
+    const deployDb = path.join(deployDir, "db");
 
-    // const deployDb = path.join(
-    //   deployDir,
-    //   'db',
-    // );
-
-    if (
-      !(await exists(deployEnv)) &&
-      (await exists(envFile))
-    ) {
-      await copyFile(
-        envFile,
-        deployEnv,
-      );
-
-      console.log(
-        `Environment file seeded: ${deployEnv}`,
-      );
+    if (!(await exists(deployEnv)) && (await copyFile(envFile, deployEnv))) {
+      console.log(`Environment file seeded: ${deployEnv}`);
     }
-
-    if (
-      !(await exists(deployDb)) &&
-      (await exists(dbDir))
-    ) {
-      await copyDirectory(
-        dbDir,
-        deployDb,
-      );
-
-      console.log(
-        `Database directory seeded: ${deployDb}`,
-      );
+    if (!(await exists(deployDb)) && (await copyDirectory(dbDir, deployDb))) {
+      console.log(`Database directory seeded: ${deployDb}`);
     }
   }
 
-  const deployedStaticDir = path.join(
-    deployDir,
-    '.next',
-    'static',
-  );
-
+  const deployedStaticDir = path.join(deployDir, ".next", "static");
   if (!(await exists(deployedStaticDir))) {
-    throw new Error(
-      `Static assets were not copied to ${deployedStaticDir}`,
-    );
+    throw new Error(`Static assets were not copied to ${deployedStaticDir}`);
   }
 
-  const buildIdPath = path.join(
-    deployDir,
-    '.next',
-    'BUILD_ID',
-  );
-
+  const buildIdPath = path.join(deployDir, ".next", "BUILD_ID");
   const buildId = (await exists(buildIdPath))
-    ? (
-        await fs.readFile(
-          buildIdPath,
-          'utf8',
-        )
-      ).trim()
-    : 'BUILD_ID not found in deployment root';
+    ? (await fs.readFile(buildIdPath, "utf8")).trim()
+    : "BUILD_ID not found in deployment root";
 
-  console.log(
-    'VillaSento standalone deployment prepared successfully.',
-  );
-
-  console.log(
-    `Deployment root: ${deployDir}`,
-  );
-
-  console.log(
-    `Standalone folder: ${standaloneDir}`,
-  );
-
-  console.log(
-    `Static assets: ${path.join(
-      standaloneDir,
-      '.next',
-      'static',
-    )}`,
-  );
-
-  console.log(
-    `Standalone .env: ${
-      (await exists(standaloneEnv))
-        ? 'included'
-        : 'MISSING'
-    }`,
-  );
-
-  // console.log(
-  //   `Standalone db/: ${
-  //     (await exists(standaloneDb))
-  //       ? 'included'
-  //       : 'MISSING'
-  //   }`,
-  // );
-
-  console.log(
-    `Build ID: ${buildId}`,
-  );
-
-  console.log(
-    'Existing deployment-root .env, db/, uploads/ and tmp/ were preserved.',
-  );
+  console.log("VillaSento standalone deployment prepared successfully.");
+  console.log(`Deployment root: ${deployDir}`);
+  console.log(`Standalone folder: ${standaloneDir}`);
+  console.log(`Standalone .env: ${(await exists(standaloneEnv)) ? "included" : "MISSING"}`);
+  console.log(`Standalone db/: ${(await exists(standaloneDb)) ? "included" : "not present"}`);
+  console.log(`Build ID: ${buildId}`);
+  console.log("Existing deployment-root .env, db/, uploads/ and tmp/ were preserved.");
 }
 
 main().catch((error) => {
-  console.error(
-    'Standalone deployment preparation failed:',
-  );
-
-  console.error(
-    error?.stack || error,
-  );
-
+  console.error("Standalone deployment preparation failed:");
+  console.error(error?.stack || error);
   process.exitCode = 1;
 });

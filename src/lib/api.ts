@@ -43,59 +43,87 @@ export const api = {
   del: <T,>(url: string) => request<T>("DELETE", url),
 };
 
-/** Upload any file (video) with progress callback (XMLHttpRequest for progress events) */
-export function uploadVideo(file: File, onProgress?: (pct: number) => void, folder = "videos"): Promise<{ url: string; size: number; kind: string }> {
+/** Shared XHR uploader. Do not set Content-Type manually: the browser must add
+ * the multipart boundary. Includes useful errors for proxy/body-size failures. */
+function sendUpload<T>(
+  file: File,
+  folder: string,
+  onProgress: ((pct: number) => void) | undefined,
+  fallbackMessage: string,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", file, file.name);
     form.append("folder", folder);
+
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      try {
-        const data = JSON.parse(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new ApiClientError(data?.error ?? "خطا در بارگذاری فایل", xhr.status));
-      } catch {
-        reject(new ApiClientError("پاسخ نامعتبر از سرور", xhr.status));
+    xhr.open("POST", "/api/upload", true);
+    xhr.withCredentials = true;
+    xhr.timeout = 6 * 60 * 1000;
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
       }
     };
-    xhr.onerror = () => reject(new ApiClientError("خطای شبکه در بارگذاری", 0));
+
+    xhr.onload = () => {
+      let data: { error?: string } | null = null;
+      try {
+        data = JSON.parse(xhr.responseText) as { error?: string };
+      } catch {
+        // cPanel / Apache may return a plain-text or HTML 413/5xx response.
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && data) {
+        resolve(data as T);
+        return;
+      }
+
+      const message =
+        data?.error ??
+        (xhr.status === 413
+          ? "حجم فایل از محدودیت سرور یا هاست بیشتر است. حجم کمتری انتخاب کنید."
+          : xhr.status === 401
+            ? "نشست کاربری منقضی شده است؛ دوباره وارد حساب شوید."
+            : xhr.status === 403
+              ? "اجازه بارگذاری این فایل وجود ندارد."
+              : xhr.status === 429
+                ? "تعداد بارگذاری‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید."
+                : xhr.status >= 500
+                  ? "سرور هنگام ذخیره فایل با خطا روبه‌رو شد؛ گزارش خطای هاست را بررسی کنید."
+                  : fallbackMessage);
+      reject(new ApiClientError(message, xhr.status));
+    };
+
+    xhr.onerror = () => reject(new ApiClientError("ارتباط با سرور هنگام بارگذاری قطع شد.", 0));
+    xhr.ontimeout = () => reject(new ApiClientError("بارگذاری بیش از زمان مجاز طول کشید؛ اتصال اینترنت را بررسی و دوباره تلاش کنید.", 408));
+    xhr.onabort = () => reject(new ApiClientError("بارگذاری توسط مرورگر متوقف شد.", 0));
     xhr.send(form);
   });
 }
 
-/** Delete an uploaded media file (server checks ownership) */
+/** Upload video with progress callback. Server validates MP4/WebM magic bytes. */
+export function uploadVideo(
+  file: File,
+  onProgress?: (pct: number) => void,
+  folder = "videos",
+): Promise<{ url: string; size: number; kind: string }> {
+  return sendUpload(file, folder, onProgress, "خطا در بارگذاری ویدیو");
+}
+
+/** Delete an uploaded media file (server checks ownership). */
 export function deleteUpload(url: string): Promise<{ ok: boolean }> {
   return api.del(`/api/upload?url=${encodeURIComponent(url)}`);
 }
 
-/** Upload one image with progress callback (XMLHttpRequest for progress events) */
-export function uploadImage(file: File, onProgress?: (pct: number) => void, folder = "listings"): Promise<{ url: string; width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("folder", folder);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      try {
-        const data = JSON.parse(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new ApiClientError(data.error ?? "آپلود ناموفق بود", xhr.status));
-      } catch {
-        reject(new ApiClientError("پاسخ سرور نامعتبر است", xhr.status));
-      }
-    };
-    xhr.onerror = () => reject(new ApiClientError("خطای شبکه هنگام آپلود", 0));
-    xhr.send(form);
-  });
+/** Upload one image with progress callback. */
+export function uploadImage(
+  file: File,
+  onProgress?: (pct: number) => void,
+  folder = "listings",
+): Promise<{ url: string; width: number; height: number; size?: number }> {
+  return sendUpload(file, folder, onProgress, "خطا در بارگذاری تصویر");
 }
 
 // ── Shared types (mirror server payloads) ──

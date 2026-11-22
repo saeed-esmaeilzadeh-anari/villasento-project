@@ -529,7 +529,7 @@ export function HostStaysView() {
                   <Field label="منطقه / محدوده (اختیاری)">
                     <RegionCombobox
                       value={form.regionId ? { id: form.regionId, name: form.regionName, nameEn: "", typeLabel: "منطقه", path: "", lat: null, lng: null, geoStatus: "UNVERIFIED" } : null}
-                      onChange={(region) => { set("regionId", region?.id ?? ""); set("regionName", region?.name ?? ""); if (region?.legacyCityId && !form.cityId) set("cityId", region.legacyCityId); }}
+                      onChange={(region) => { set("regionId", region?.id ?? ""); set("regionName", region?.name ?? ""); if (region?.legacyCityId) set("cityId", region.legacyCityId); }}
                       placeholder="جستجوی منطقه واقعی از پایگاه داده"
                     />
                   </Field>

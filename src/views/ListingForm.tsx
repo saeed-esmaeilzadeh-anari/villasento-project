@@ -331,9 +331,15 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   const handleFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    const maxMB = 5;
+    const configuredImageMaxMB = Number(lookups?.uploadLimits?.imageMaxMB ?? 5);
+    const maxMB = Number.isFinite(configuredImageMaxMB) && configuredImageMaxMB > 0
+      ? configuredImageMaxMB
+      : 5;
     for (const f of Array.from(files).slice(0, 12 - form.images.length)) {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+      const supportedMime = ["image/jpeg", "image/png", "image/webp"].includes((f.type || "").toLowerCase());
+      const genericMime = !f.type || f.type === "application/octet-stream";
+      const supportedExtension = /\\.(jpe?g|png|webp)$/i.test(f.name);
+      if (!supportedMime && !(genericMime && supportedExtension)) {
         toast.error(`«${f.name}»: فرمت باید JPG، PNG یا WebP باشد`);
         continue;
       }

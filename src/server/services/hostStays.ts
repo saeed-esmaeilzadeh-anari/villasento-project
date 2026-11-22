@@ -125,7 +125,22 @@ const stayInclude = {
   _count: { select: { bookings: true } },
 };
 
-function mapHostStay(p: any) {
+type HostStayRow = {
+  id: string; code: string; slug: string | null; title: string; description: string;
+  type: string; status: string; cityId: string | null;
+  city: { name: string; province: { name: string } | null } | null;
+  regionId: string | null; region: { id: string; name: string; nameEn: string } | null;
+  address: string; lat: number | null; lng: number | null; buildArea: number | null; landArea: number | null;
+  bedrooms: number; bathrooms: number; floors: number; capacity: number; beds: number;
+  basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number; minNights: number;
+  checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string; instantBooking: boolean;
+  images: { url: string }[];
+  amenities: { amenity: { key: string; name: string; icon: string } }[];
+  _count: { bookings: number };
+  createdAt: Date; updatedAt: Date;
+};
+
+function mapHostStay(p: HostStayRow) {
   return {
     id: p.id,
     code: p.code,
@@ -303,6 +318,20 @@ export async function updateHostStay(user: SafeUser, id: string, input: HostStay
   });
 
   await audit({ actorId: user.id, action: "STAY_UPDATE", entity: "Property", entityId: id });
+  if (current.status === "PUBLISHED" && (await getSetting("notify.adminNewListing")) !== "false") {
+    const admins = await db.user.findMany({ where: { role: { in: ["ADMIN", "SUPER_ADMIN"] } }, select: { id: true } });
+    if (admins.length) {
+      await db.notification.createMany({
+        data: admins.map((admin) => ({
+          userId: admin.id,
+          type: "STAY",
+          title: "اقامتگاه ویرایش‌شده نیازمند بررسی",
+          body: "اطلاعات یک اقامتگاه منتشرشده ویرایش شد و برای بررسی مجدد به صف تأیید بازگشت.",
+          link: "/admin/listings",
+        })),
+      });
+    }
+  }
   return getHostStay(user, id);
 }
 

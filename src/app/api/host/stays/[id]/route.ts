@@ -1,4 +1,4 @@
-import { handler, ok, parseBody, notFound } from "@/server/http";
+import { handler, ok, parseBody } from "@/server/http";
 import { requireUser } from "@/server/session";
 import * as HostStays from "@/server/services/hostStays";
 import { z } from "zod";

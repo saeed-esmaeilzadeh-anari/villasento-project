@@ -150,7 +150,6 @@ export function BookingsTab() {
         <div className="space-y-3">
           {bookings.map((booking) => {
             const image = booking.property.images?.[0]?.url;
-            const paid = booking.payments?.some((payment) => payment.status === "PAID") ?? false;
             const href = `/stay/${encodeURIComponent(booking.property.slug || booking.property.id)}`;
 
             return (

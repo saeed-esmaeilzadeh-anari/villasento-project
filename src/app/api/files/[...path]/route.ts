@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { readFile, stat, open } from "fs/promises";
-import { join, normalize, extname } from "path";
+import { readFile, stat, open } from "node:fs/promises";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { UPLOAD_ROOT } from "@/server/uploadStorage";
 
-const UPLOAD_ROOT = join(process.cwd(), "uploads");
+export const runtime = "nodejs";
+
 const MIME: Record<string, string> = {
   ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
   ".mp4": "video/mp4", ".webm": "video/webm",
@@ -18,16 +20,25 @@ function parseRange(header: string | null, size: number): { start: number; end: 
   if (Number.isNaN(start)) { start = size - end; end = size - 1; }
   if (Number.isNaN(end)) end = size - 1;
   if (start < 0 || end >= size || start > end) return null;
-  return { start, end: Math.min(end, start + 4 * 1024 * 1024 - 1) }; // cap chunk at 4MB
+  return { start, end: Math.min(end, start + 4 * 1024 * 1024 - 1) };
 }
 
-/** GET /api/files/YYYY-MM/name.ext — serve uploaded media with HTTP Range support (video seeking) */
+/** GET /api/files/YYYY-MM/name.ext — serve uploaded media with HTTP Range support. */
 export async function GET(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
-  const rel = normalize(path.join("/")).replace(/^(\.\.[/\\])+/, "");
-  if (rel.includes("..")) return new NextResponse("Not found", { status: 404 });
-  const full = join(UPLOAD_ROOT, rel);
-  if (!full.startsWith(UPLOAD_ROOT)) return new NextResponse("Not found", { status: 404 });
+  const rel = path.join("/");
+  const full = resolve(UPLOAD_ROOT, rel);
+  const relativePath = relative(UPLOAD_ROOT, full);
+
+  if (
+    !relativePath ||
+    relativePath === ".." ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath)
+  ) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
   try {
     const st = await stat(full);
     if (!st.isFile()) throw new Error("not file");
@@ -36,6 +47,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
       "Content-Type": type,
       "Cache-Control": "public, max-age=31536000, immutable",
       "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
     };
 
     const range = parseRange(req.headers.get("range"), st.size);
@@ -62,7 +74,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
     return new NextResponse(new Uint8Array(data), {
       headers: { ...base, "Content-Length": String(st.size) },
     });
-  } catch {
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+    if (code !== "ENOENT") console.error("[UPLOAD_FILE_SERVE_ERROR]", { path: rel, code, error });
     return new NextResponse("Not found", { status: 404 });
   }
 }

@@ -12,6 +12,7 @@ import {
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { PropertyStatusBadge, EmptyState, StatCard } from "@/components/site/misc";
+import { BookingsTab } from "@/views/BookingsTab";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
-  KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone,
+  KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ type MyListing = {
 
 const TABS = [
   { key: "overview", label: "نمای کلی", icon: LayoutDashboard },
+  { key: "bookings", label: "رزروهای من", icon: Receipt },
   { key: "listings", label: "آگهی‌های من", icon: ListChecks },
   { key: "visits", label: "درخواست‌های بازدید", icon: CalendarClock },
   { key: "messages", label: "پیام‌ها", icon: MessagesSquare },
@@ -95,6 +97,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
         </TabsList>
 
         <TabsContent value="overview" className="mt-5"><OverviewTab me={me} onGo={setTab} /></TabsContent>
+        <TabsContent value="bookings" className="mt-5"><BookingsTab /></TabsContent>
         <TabsContent value="listings" className="mt-5"><ListingsTab /></TabsContent>
         <TabsContent value="visits" className="mt-5"><VisitsTab /></TabsContent>
         <TabsContent value="messages" className="mt-5"><MessagesTab /></TabsContent>

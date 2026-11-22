@@ -135,6 +135,7 @@ export function HostStaysView() {
   const [calendarNote, setCalendarNote] = useState("");
   const [calendarSaving, setCalendarSaving] = useState(false);
   const [bookingStatus, setBookingStatus] = useState("ALL");
+  const [stayStep, setStayStep] = useState(0);
 
   const staysQuery = useQuery({
     queryKey: ["host-stays", me?.id],
@@ -185,6 +186,7 @@ export function HostStaysView() {
   };
 
   const openCreate = () => {
+    setStayStep(0);
     setEditingId(null);
     setForm({ ...EMPTY, images: [], amenityKeys: [] });
     setFormOpen(true);
@@ -192,6 +194,7 @@ export function HostStaysView() {
   };
 
   const openEdit = (stay: HostStay) => {
+    setStayStep(0);
     setEditingId(stay.id);
     setForm(fromStay(stay));
     setFormOpen(true);
@@ -336,7 +339,7 @@ export function HostStaysView() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-7 space-y-5" dir="rtl">
+    <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-7 space-y-4 sm:space-y-5 overflow-x-clip" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground"><Building2 className="h-4 w-4 text-primary" /> پنل اختصاصی میزبان</div>
@@ -346,21 +349,21 @@ export function HostStaysView() {
         <Button onClick={openCreate}><Plus className="h-4 w-4" /> ثبت اقامتگاه جدید</Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
         <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><Building2 className="h-5 w-5 text-primary" /><div><div className="text-[10px] text-muted-foreground">اقامتگاه‌های من</div><div className="text-xl font-black tabular-nums">{faNum(stays.length)}</div></div></div>
         <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><CalendarCheck className="h-5 w-5 text-primary" /><div><div className="text-[10px] text-muted-foreground">رزروهای ثبت‌شده</div><div className="text-xl font-black tabular-nums">{faNum(stays.reduce((sum, stay) => sum + stay.bookingCount, 0))}</div></div></div>
         <div className="rounded-2xl border bg-card p-4 flex items-center gap-3"><UserRoundIcon /><div><div className="text-[10px] text-muted-foreground">حساب میزبان</div><div className="text-sm font-black">{me.fullName || faNum(me.phone)}</div></div></div>
       </div>
 
       <div className="rounded-2xl border bg-card p-2">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           {[
             { key: "stays" as const, label: "اقامتگاه‌های من", icon: Building2 },
             { key: "calendar" as const, label: "تقویم و قیمت", icon: CalendarDays },
             { key: "bookings" as const, label: "رزروها", icon: ClipboardList },
           ].map((item) => (
             <button key={item.key} type="button" onClick={() => setTab(item.key)}
-              className={cn("flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-black transition-colors",
+              className={cn("flex min-h-11 items-center justify-center gap-1.5 rounded-xl py-3 px-1 text-[11px] sm:text-xs font-black transition-colors",
                 tab === item.key ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground")}>
               <item.icon className="h-4 w-4" /> {item.label}
             </button>
@@ -507,13 +510,18 @@ export function HostStaysView() {
       )}
 
       {formOpen && (
-        <div className="fixed inset-0 z-[80] bg-black/50 p-2 sm:p-6 overflow-y-auto" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
-          <div className="mx-auto my-4 max-w-4xl rounded-2xl bg-background shadow-2xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-t-2xl border-b bg-background/95 backdrop-blur p-4">
+        <div className="fixed inset-0 z-[80] bg-black/50 p-0 sm:p-6 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
+          <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
+            <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
               <div><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p></div>
               <button type="button" onClick={() => setFormOpen(false)} className="rounded-lg p-2 hover:bg-muted" aria-label="بستن"><X className="h-5 w-5" /></button>
             </div>
-            <div className="p-4 sm:p-6 space-y-6">
+            <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
+              <div className="rounded-2xl border bg-muted/30 p-3 sm:hidden">
+                <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۵</span><span className="text-[10px] text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","تصاویر","امکانات"][stayStep]}</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/5)*100}%`}} /></div>
+                <div className="mt-3 flex gap-1 overflow-x-auto">{["پایه","مشخصات","قیمت","تصاویر","امکانات"].map((label,i)=><button type="button" key={label} onClick={()=>setStayStep(i)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-[10px] font-bold", i===stayStep ? "bg-primary text-primary-foreground" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
+              </div>
               <section className="space-y-3">
                 <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
                 <div className="grid gap-3 md:grid-cols-2">
@@ -544,7 +552,7 @@ export function HostStaysView() {
 
               <section className="space-y-3">
                 <h3 className="font-black text-sm">ظرفیت و مشخصات فیزیکی</h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <Field label="ظرفیت نفر"><Input type="number" min="1" max="50" value={form.capacity} onChange={(e) => set("capacity", e.target.value)} /></Field>
                   <Field label="تعداد اتاق"><Input type="number" min="0" max="30" value={form.bedrooms} onChange={(e) => set("bedrooms", e.target.value)} /></Field>
                   <Field label="تعداد تخت"><Input type="number" min="0" max="50" value={form.beds} onChange={(e) => set("beds", e.target.value)} /></Field>
@@ -558,7 +566,7 @@ export function HostStaysView() {
 
               <section className="space-y-3">
                 <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
                   <Field label="قیمت پنجشنبه و جمعه"><Input inputMode="numeric" value={form.weekendPrice} onChange={(e) => set("weekendPrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="خالی یا صفر = قیمت پایه" /></Field>
                   <Field label="هزینه نظافت (تومان)"><Input inputMode="numeric" value={form.cleaningFee} onChange={(e) => set("cleaningFee", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
@@ -579,12 +587,12 @@ export function HostStaysView() {
 
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">تصاویر واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50">
+                <label className="flex min-h-28 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50 active:bg-primary/5">
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
                   {uploading ? `در حال آپلود ${faNum(uploadProgress)}٪` : "انتخاب تصاویر JPG / PNG / WebP"}
                   <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading || form.images.length >= 20} onChange={(e) => { void handleImages(e.target.files); e.currentTarget.value = ""; }} />
                 </label>
-                {form.images.length > 0 && <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">{form.images.map((url, index) => (
+                {form.images.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">{form.images.map((url, index) => (
                   <div key={url} className="relative aspect-square overflow-hidden rounded-xl border bg-muted">
                     <img src={url} alt={`تصویر ${index+1}`} className="h-full w-full object-cover" />
                     <button type="button" onClick={() => set("images", form.images.filter((_, i) => i !== index))} className="absolute left-1 top-1 rounded-full bg-black/70 p-1 text-white" aria-label="حذف تصویر"><X className="h-3.5 w-3.5" /></button>
@@ -605,9 +613,9 @@ export function HostStaysView() {
                   ))}</div>}
               </section>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
                 <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
-                <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>انصراف</Button><Button type="button" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button></div>
+                <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto"><Button type="button" variant="outline" className="min-h-11" onClick={() => stayStep > 0 ? setStayStep(stayStep - 1) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>{stayStep < 4 ? <Button type="button" className="min-h-11" onClick={() => setStayStep(stayStep + 1)}>مرحله بعد</Button> : <Button type="button" className="min-h-11" disabled={saving || uploading || form.images.length === 0} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}</div>
               </div>
             </div>
           </div>

@@ -20,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell,
+  LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
   KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone,
 } from "lucide-react";
@@ -75,9 +75,14 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
             {me.fullName ?? faNum(me.phone)} · {ROLE_LABELS[me.role] ?? me.role} {me.isHostVerified && "· تأییدشده"}
           </p>
         </div>
-        <Button asChild>
-          <Link to="/new-listing"><PlusCircle className="h-4 w-4" /> ثبت آگهی جدید</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <a href="/host/stays" className="inline-flex h-9 items-center gap-2 rounded-lg border border-primary/30 px-3 text-xs font-bold text-primary hover:bg-primary/5">
+            <Building2 className="h-4 w-4" /> مدیریت اقامتگاه‌ها
+          </a>
+          <Button asChild>
+            <Link to="/new-listing"><PlusCircle className="h-4 w-4" /> ثبت آگهی جدید</Link>
+          </Button>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl">

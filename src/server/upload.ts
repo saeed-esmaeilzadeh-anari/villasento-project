@@ -1,5 +1,5 @@
 import { mkdir, writeFile, unlink } from "node:fs/promises";
-import { extname, relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep, isAbsolute } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ApiError, badRequest } from "./http";
 import { getSetting } from "./settings";
@@ -24,10 +24,6 @@ function errorCode(error: unknown): string {
   return "";
 }
 
-function safeErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Settings are optional for upload availability; DB hiccups use safe defaults. */
 async function getUploadLimit(key: string, fallback: number, hardMax: number): Promise<number> {
   try {
@@ -44,7 +40,7 @@ async function getUploadLimit(key: string, fallback: number, hardMax: number): P
 /** Convert storage failures into actionable API responses without leaking paths. */
 async function persistUpload(fullPath: string, data: Buffer): Promise<void> {
   try {
-    await mkdir(resolve(fullPath, ".."), { recursive: true });
+    await mkdir(dirname(fullPath), { recursive: true });
     await writeFile(fullPath, data, { flag: "wx" });
   } catch (error) {
     const code = errorCode(error);
@@ -221,10 +217,16 @@ export async function removeUpload(url: string): Promise<boolean> {
 
   const fullPath = resolve(UPLOAD_ROOT, match[1], match[2]);
   const pathFromRoot = relative(UPLOAD_ROOT, fullPath);
-  if (!pathFromRoot || pathFromRoot.startsWith("..") || pathFromRoot.includes(sep)) {
-    // The generated relative path must be exactly month/filename.
-    if (!/^[0-9]{4}-[0-9]{2}[\\/][a-z0-9]+\.(?:webp|jpg|png|mp4|webm)$/i.test(pathFromRoot)) return false;
-  }
+  const segments = pathFromRoot.split(sep);
+  if (
+    !pathFromRoot ||
+    isAbsolute(pathFromRoot) ||
+    pathFromRoot === ".." ||
+    pathFromRoot.startsWith(`..${sep}`) ||
+    segments.length !== 2 ||
+    segments[0] !== match[1] ||
+    segments[1] !== match[2]
+  ) return false;
 
   try {
     await unlink(fullPath);

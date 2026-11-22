@@ -1,11 +1,11 @@
 import { handler, ok } from "@/server/http";
 import { db } from "@/lib/db";
-import { getSetting } from "@/server/settings";
+import { getUploadLimits } from "@/server/upload";
 import { PROPERTY_TYPES, TRANSACTION_TYPES, DOCUMENT_STATUS, LISTING_STATUS, CONTACT_PREFS } from "@/server/services/properties";
 
 /** GET /api/lookups — provinces/cities/areas, amenities, domain enums */
 export const GET = handler(async () => {
-  const [provinces, amenities] = await Promise.all([
+  const [provinces, amenities, uploadLimits] = await Promise.all([
     db.province.findMany({
       include: {
         cities: {
@@ -16,6 +16,7 @@ export const GET = handler(async () => {
       orderBy: { name: "asc" },
     }),
     db.amenity.findMany({ orderBy: { name: "asc" } }),
+    getUploadLimits(),
   ]);
   return ok({
     provinces,
@@ -25,9 +26,6 @@ export const GET = handler(async () => {
     documentStatus: Object.entries(DOCUMENT_STATUS).map(([key, name]) => ({ key, name })),
     listingStatus: Object.entries(LISTING_STATUS).map(([key, name]) => ({ key, name })),
     contactPrefs: Object.entries(CONTACT_PREFS).map(([key, name]) => ({ key, name })),
-    uploadLimits: {
-      imageMaxMB: Number((await getSetting("upload.maxSizeMB")) ?? 5),
-      videoMaxMB: Number((await getSetting("upload.videoMaxSizeMB")) ?? 50),
-    },
+    uploadLimits,
   });
 });

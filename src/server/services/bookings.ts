@@ -137,6 +137,7 @@ export type CreateBookingInput = {
 };
 
 export async function createBooking(user: SafeUser, input: CreateBookingInput) {
+  await expireStaleHolds();
   if (!isValidDateStr(input.checkIn) || !isValidDateStr(input.checkOut))
     throw badRequest("تاریخ ورود یا خروج نامعتبر است");
   if (input.checkIn < todayStr()) throw badRequest("تاریخ ورود نمی‌تواند در گذشته باشد");

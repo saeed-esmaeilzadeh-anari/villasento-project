@@ -117,7 +117,10 @@ function StatusChip({ status }: { status: string }) {
 export function HostStaysView() {
   const { me, loading, openAuth } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"stays" | "calendar" | "bookings">("stays");
+  const [tab, setTab] = useState<"stays" | "calendar" | "bookings">(() => {
+    if (typeof window === "undefined") return "stays";
+    return new URLSearchParams(window.location.search).get("tab") === "bookings" ? "bookings" : "stays";
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<StayForm>(EMPTY);

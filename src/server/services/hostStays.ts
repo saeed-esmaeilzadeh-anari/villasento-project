@@ -99,6 +99,9 @@ async function resolveStayLocation(input: HostStayInput) {
       select: { id: true, legacyCityId: true },
     });
     if (!region) throw badRequest("منطقه انتخابی یافت نشد یا غیرفعال است");
+    if (cityId && region.legacyCityId && cityId !== region.legacyCityId) {
+      throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
+    }
     regionId = region.id;
     if (!cityId && region.legacyCityId) cityId = region.legacyCityId;
   }

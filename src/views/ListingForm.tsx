@@ -818,28 +818,63 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             {form.images.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {form.images.map((url, i) => (
-                  <div key={url} className={cn("relative rounded-xl overflow-hidden border-2 group", i === form.mainImage ? "border-primary" : "border-transparent")}>
-                    { }
-                    <img src={url} alt={`تصویر ${faNum(i + 1)} از آگهی`} loading="lazy" className="aspect-[4/3] w-full object-cover bg-muted" />
-                    {i === form.mainImage && (
-                      <Badge className="absolute top-1.5 right-1.5 bg-primary text-primary-foreground text-[10px] gap-1">
-                        <Star className="h-3 w-3" /> تصویر اصلی
-                      </Badge>
-                    )}
-                    <div className="absolute bottom-0 inset-x-0 bg-black/55 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1.5">
-                      <button className="text-white text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-white/25" onClick={() => setForm((f) => ({ ...f, mainImage: i, images: [f.images[i], ...f.images.filter((_, j) => j !== i)] }))} aria-label="انتخاب به‌عنوان اصلی">
-                        <Star className="h-3.5 w-3.5 inline" /> اصلی
-                      </button>
-                      {i > 0 && (
-                        <button className="text-white text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-white/25" onClick={() => setForm((f) => { const imgs = [...f.images]; [imgs[i - 1], imgs[i]] = [imgs[i], imgs[i - 1]]; return { ...f, images: imgs, mainImage: f.mainImage === i ? i - 1 : f.mainImage === i - 1 ? i : f.mainImage }; })} aria-label="انتقال به عقب">
-                          <GripVertical className="h-3.5 w-3.5 inline rotate-90" /> جابجایی
-                        </button>
+                  <div key={url} className={cn("rounded-xl overflow-hidden border-2 bg-card", i === 0 ? "border-primary" : "border-border")}>
+                    <div className="relative">
+                      <img src={url} alt={`تصویر ${faNum(i + 1)} از آگهی`} loading="lazy" className="aspect-[4/3] w-full object-cover bg-muted" />
+                      {i === 0 && (
+                        <Badge className="absolute top-2 right-2 bg-primary text-primary-foreground text-[10px] gap-1">
+                          <Star className="h-3 w-3" /> کاور اصلی
+                        </Badge>
                       )}
-                      <button className="text-red-300 text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-red-500/40" onClick={() => setConfirmDeleteIdx(i)} aria-label="حذف تصویر">
-                        <Trash2 className="h-3.5 w-3.5 inline" /> حذف
-                      </button>
+                      <Badge variant="secondary" className="absolute top-2 left-2 text-[10px]">
+                        تصویر {faNum(i + 1)}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 p-2">
+                      <Button
+                        type="button" size="sm" variant={i === 0 ? "default" : "outline"}
+                        className="h-9 flex-1 text-xs" disabled={i === 0}
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          images: [current.images[i], ...current.images.filter((_, index) => index !== i)],
+                          mainImage: 0,
+                        }))}
+                      >
+                        <Star className="h-3.5 w-3.5" /> {i === 0 ? "کاور اصلی" : "انتخاب کاور"}
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9"
+                        disabled={i === 0}
+                        aria-label={`انتقال تصویر ${faNum(i + 1)} به بالا`}
+                        onClick={() => setForm((current) => {
+                          const images = [...current.images];
+                          [images[i - 1], images[i]] = [images[i], images[i - 1]];
+                          return { ...current, images, mainImage: 0 };
+                        })}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9"
+                        disabled={i === form.images.length - 1}
+                        aria-label={`انتقال تصویر ${faNum(i + 1)} به پایین`}
+                        onClick={() => setForm((current) => {
+                          const images = [...current.images];
+                          [images[i], images[i + 1]] = [images[i + 1], images[i]];
+                          return { ...current, images, mainImage: 0 };
+                        })}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9 text-destructive"
+                        aria-label={`حذف تصویر ${faNum(i + 1)}`}
+                        onClick={() => setConfirmDeleteIdx(i)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -847,54 +882,63 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             <div className="rounded-2xl border border-dashed p-4 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold">
-                <Film className="h-4 w-4 text-primary" /> ویدیوی ملک (اختیاری — از دستگاه: MP4 یا WebM، حداکثر {faNum(videoMaxMB)} مگابایت)
-              </div>
-
-              {form.videoUrl ? (
-                <div className="space-y-3">
-                  <video
-                    src={form.videoUrl}
-                    poster={form.videoPosterUrl || undefined}
-                    controls
-                    preload="metadata"
-                    className="w-full max-h-72 rounded-xl bg-black"
-                    aria-label="پیش‌نمایش ویدیوی ملک"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => (videoRef.current as HTMLInputElement | null)?.click()} disabled={!!videoPct}>
-                      <UploadCloud className="h-4 w-4" /> جایگزینی ویدیو
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" className="text-red-600 hover:bg-red-50" onClick={removeVideo}>
-                      <Trash2 className="h-4 w-4" /> حذف ویدیو
-                    </Button>
-                  </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <Film className="h-4 w-4 text-primary" /> ویدیوهای معرفی ملک
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className="w-full rounded-xl border bg-muted/40 py-6 hover:bg-muted/70 transition-colors"
-                  onClick={() => videoRef.current?.click()}
-                  role="button" tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter") videoRef.current?.click(); }}
-                  aria-label="بارگذاری ویدیو"
-                >
-                  <UploadCloud className="h-8 w-8 mx-auto text-primary/60" />
-                  <p className="text-sm font-bold mt-2">انتخاب ویدیو از دستگاه</p>
-                  <p className="text-xs text-muted-foreground mt-1">MP4 یا WebM · یک فایل · تصویر کاور خودکار از فریم ویدیو ساخته می‌شود</p>
-                </button>
+                <Badge variant="secondary">{faNum(form.videos.length)} از {faNum(MAX_PROPERTY_VIDEOS)}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground leading-5">
+                حداکثر {faNum(MAX_PROPERTY_VIDEOS)} ویدیو؛ MP4 یا WebM و حداکثر {faNum(videoMaxMB)} مگابایت برای هر فایل. کاور هر ویدیو در صورت امکان خودکار ساخته می‌شود.
+              </p>
+
+              {form.videos.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {form.videos.map((video, index) => (
+                    <div key={video.url} className="rounded-xl border bg-card p-2.5 space-y-2">
+                      <video
+                        src={video.url}
+                        poster={video.posterUrl || undefined}
+                        controls
+                        preload="metadata"
+                        playsInline
+                        className="w-full max-h-64 rounded-lg bg-black"
+                        aria-label={`پیش‌نمایش ویدیوی ${faNum(index + 1)} آگهی`}
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">ویدیوی {faNum(index + 1)}</span>
+                        <Button
+                          type="button" size="sm" variant="outline"
+                          className="h-8 text-xs text-destructive hover:text-destructive"
+                          disabled={!!videoPct}
+                          onClick={() => removeVideo(index)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> حذف
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
 
               <input
-                ref={videoRef} type="file" accept="video/mp4,video/webm" className="hidden"
-                onChange={(e) => { handleVideoFile(e.target.files); e.target.value = ""; }}
+                ref={videoRef} type="file" accept="video/mp4,video/webm" multiple className="hidden"
+                onChange={(e) => { void handleVideoFiles(e.target.files); e.target.value = ""; }}
                 aria-hidden="true"
               />
+              <Button
+                type="button" variant="outline" className="w-full min-h-11"
+                onClick={() => videoRef.current?.click()}
+                disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS}
+              >
+                <UploadCloud className="h-4 w-4" />
+                {form.videos.length >= MAX_PROPERTY_VIDEOS ? "ظرفیت ویدیو تکمیل است" : "افزودن یک یا چند ویدیو از دستگاه"}
+              </Button>
 
               {videoPct != null && (
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>در حال بارگذاری ویدیو… {videoFile ? `(${faNum(Math.round(videoFile.size / 1048576))} مگابایت)` : ""}</span>
+                    <span>در حال بارگذاری {videoFile?.name ?? "ویدیو"}…</span>
                     <span>{faNum(videoPct)}٪</span>
                   </div>
                   <Progress value={videoPct} />
@@ -902,19 +946,26 @@ export function ListingForm({ editId }: { editId?: string }) {
               )}
 
               {videoError && (
-                <div className="flex items-center justify-between rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
                   <span>{videoError}</span>
                   {videoFile && (
-                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => uploadVideoFile(videoFile)}>
+                    <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-xs" onClick={() => void uploadVideoFile(videoFile)} disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS}>
                       <RotateCcw className="h-3 w-3" /> تلاش مجدد
                     </Button>
                   )}
                 </div>
               )}
 
-              <Field label="یا لینک خارجی ویدیو (اختیاری)">
-                <Input dir="ltr" className="text-left" value={form.videoUrl && !form.videoUrl.startsWith("/api/files/") ? form.videoUrl : ""} onChange={(e) => { set("videoUrl", e.target.value); if (form.videoPosterUrl) set("videoPosterUrl", ""); }} placeholder="https://…" />
-              </Field>
+              <div className="space-y-2 border-t pt-3">
+                <Field label="افزودن ویدیو با لینک مستقیم (اختیاری)" hint="لینک مستقیم فایل ویدیو با پسوند MP4 یا WebM؛ لینک صفحه‌های YouTube و Aparat قابل پخش مستقیم نیست.">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Input dir="ltr" className="text-left" value={externalVideoUrl} onChange={(e) => setExternalVideoUrl(e.target.value)} placeholder="https://example.com/video.mp4" disabled={form.videos.length >= MAX_PROPERTY_VIDEOS} />
+                    <Button type="button" variant="secondary" onClick={addExternalVideo} disabled={!externalVideoUrl.trim() || form.videos.length >= MAX_PROPERTY_VIDEOS}>
+                      افزودن لینک
+                    </Button>
+                  </div>
+                </Field>
+              </div>
             </div>
 
             <Field label="لینک تور مجازی ۳۶۰° (اختیاری)">
@@ -951,6 +1002,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               <ReviewRow label="موقعیت" value={form.regionName ? `${form.regionName}${form.regionSlug ? ` (منطقه تأییدشده ویلاسنتو)` : ""}` : `${province?.name ?? "—"} / ${city?.name ?? "—"}`} />
               <ReviewRow label="قیمت" value={priceLine(tt, form.salePrice ? Number(form.salePrice) : null, form.rahnAmount ? Number(form.rahnAmount) : null, form.rentAmount ? Number(form.rentAmount) : null)} />
               <ReviewRow label="تصاویر" value={`${faNum(form.images.length)} تصویر`} />
+              <ReviewRow label="ویدیوها" value={`${faNum(form.videos.length)} ویدیو`} />
             </div>
 
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">

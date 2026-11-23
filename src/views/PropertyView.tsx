@@ -108,6 +108,11 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     );
   }
 
+  const propertyVideos = p.videos?.length
+    ? p.videos
+    : p.videoUrl
+      ? [{ url: p.videoUrl, posterUrl: p.videoPosterUrl ?? null }]
+      : [];
   const shareUrl = typeof window !== "undefined" ? window.location.origin + "/property/" + encodeURIComponent(p?.slug || p?.id || id) : "";
   const shareText = `${p.title} — ${priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}`;
 
@@ -195,20 +200,27 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
         <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* gallery (built-in lightbox: keyboard / fullscreen / zoom / swipe) */}
           <ImageGallery images={p.images} title={p.title} />
-          {p.videoUrl && (
-            <div className="space-y-2">
-              <video
-                src={p.videoUrl}
-                poster={(p as typeof p & { videoPosterUrl?: string | null }).videoPosterUrl || undefined}
-                controls
-                preload="metadata"
-                playsInline
-                className="w-full rounded-2xl bg-black aspect-video"
-                controlsList="nodownload"
-                aria-label={`ویدیوی ملک: ${p.title}`}
-              />
-              <p className="text-[11px] text-muted-foreground">ویدیوی معرفی ملک — پخش با کنترل‌های خود مرورگر</p>
-            </div>
+          {propertyVideos.length > 0 && (
+            <section className="space-y-3" aria-label="ویدیوهای معرفی ملک">
+              <h2 className="font-black text-sm">ویدیوهای معرفی ملک</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {propertyVideos.map((video, index) => (
+                  <div key={video.url} className="space-y-1.5 min-w-0">
+                    <video
+                      src={video.url}
+                      poster={video.posterUrl || undefined}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      className="w-full rounded-2xl bg-black aspect-video"
+                      controlsList="nodownload"
+                      aria-label={`ویدیوی ${index + 1} ملک: ${p.title}`}
+                    />
+                    <p className="text-[11px] text-muted-foreground">ویدیوی {faNum(index + 1)} از {faNum(propertyVideos.length)} — پخش با کنترل‌های خود مرورگر</p>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
           {p.tourUrl && (
             <div className="flex flex-wrap gap-2">

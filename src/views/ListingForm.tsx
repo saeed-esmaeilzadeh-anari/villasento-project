@@ -352,7 +352,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       };
       if (editId) {
         await api.patch(`/api/properties/${editId}`, payload);
-        toast.success(submit ? "آگهی برای بررسی مجدد ارسال شد" : "تغییرات ذخیره شد");
+        toast.success(submit ? "آگهی برای بررسی مجدد ارسال شد" : editStatus === "PUBLISHED" ? "تغییرات آگهی منتشرشده ذخیره شد" : "تغییرات ذخیره شد");
       } else if (submit) {
         await api.post("/api/properties", payload);
         toast.success("آگهی ثبت شد و پس از تأیید کارشناسان منتشر می‌شود", { duration: 6000 });
@@ -530,6 +530,24 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 overflow-x-clip pb-28 sm:pb-8">
+      {editId && editLoadFailed ? (
+        <div className="py-16">
+          <EmptyState
+            icon={<Save className="h-10 w-10" />}
+            title="آگهی برای ویرایش در دسترس نیست"
+            desc="ممکن است آگهی حذف شده باشد یا دسترسی ویرایش آن برای حساب شما وجود نداشته باشد."
+            action={<Button variant="outline" onClick={() => navigate("/account/listings")}>بازگشت به آگهی‌های من</Button>}
+          />
+        </div>
+      ) : editId && !draftLoaded ? (
+        <div className="space-y-4 py-10" aria-live="polite">
+          <div className="h-6 w-40 rounded bg-muted animate-pulse" />
+          <div className="h-24 rounded-2xl bg-muted animate-pulse" />
+          <div className="h-72 rounded-2xl bg-muted animate-pulse" />
+          <p className="text-center text-xs text-muted-foreground">در حال دریافت اطلاعات آگهی…</p>
+        </div>
+      ) : (
+      <>
       <div className="mb-4 sm:mb-6">
         <h1 className="text-lg sm:text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
@@ -1005,15 +1023,25 @@ export function ListingForm({ editId }: { editId?: string }) {
               <ReviewRow label="ویدیوها" value={`${faNum(form.videos.length)} ویدیو`} />
             </div>
 
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">
-              <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
-                <Save className="h-4 w-4" /> ذخیره پیش‌نویس
-              </Button>
-              <Button disabled={busy} onClick={() => persist(true)}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                ثبت و ارسال برای تأیید
-              </Button>
-            </div>
+            {editId && editStatus === "PUBLISHED" ? (
+              <div className="space-y-2 pt-2">
+                <Button className="w-full sm:w-auto" disabled={busy} onClick={() => persist(false)}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  ذخیره تغییرات آگهی منتشرشده
+                </Button>
+                <p className="text-[11px] text-muted-foreground">با ذخیره، تغییرات روی همین آگهی اعمال می‌شود و وضعیت انتشار آن حفظ خواهد شد.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">
+                <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
+                  <Save className="h-4 w-4" /> ذخیره پیش‌نویس / تغییرات
+                </Button>
+                <Button disabled={busy} onClick={() => persist(true)}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  ثبت و ارسال برای تأیید
+                </Button>
+              </div>
+            )}
             <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 text-teal-600" />
               با ثبت آگهی، صحت اطلاعات و تصاویر را تأیید می‌کنید. آگهی‌های نامعتبر حذف می‌شوند.
@@ -1060,7 +1088,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 setForm((f) => ({
                   ...f,
                   images: f.images.filter((_, j) => j !== i),
-                  mainImage: f.mainImage >= i ? Math.max(0, f.mainImage - (f.mainImage === i ? 1 : 0)) : f.mainImage,
+                  mainImage: 0,
                 }));
               }}
             >
@@ -1069,6 +1097,8 @@ export function ListingForm({ editId }: { editId?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </>
+      )}
     </div>
   );
 }

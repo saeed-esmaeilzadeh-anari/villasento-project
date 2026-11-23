@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, uploadVideo, deleteUpload, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
+import { api, uploadImage, uploadVideo, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
+import { MAX_PROPERTY_VIDEOS, parseStoredPropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { Link, navigate } from "@/lib/router";
 import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
@@ -25,7 +26,7 @@ import { EmptyState } from "@/components/site/misc";
 import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, Check, Save, Send, Loader2, ImagePlus,
-  Star, Trash2, GripVertical, MapPin, CheckCircle2,
+  Star, Trash2, ArrowUp, ArrowDown, MapPin, CheckCircle2,
   Film, UploadCloud, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ type FormState = {
   provinceId: string; countyId: string; cityId: string; areaId: string;
   regionId: string; regionName: string; regionSlug: string; regionLat: number | null; regionLng: number | null;
   address: string; lat: number | null; lng: number | null;
-  images: string[]; mainImage: number; videoUrl: string; videoPosterUrl: string; tourUrl: string;
+  images: string[]; mainImage: number; videos: PropertyVideo[]; tourUrl: string;
   contactName: string; contactPhone: string; contactPreference: string;
 };
 
@@ -52,7 +53,7 @@ const initialForm: FormState = {
   provinceId: "", countyId: "", cityId: "", areaId: "",
   regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null,
   address: "", lat: null, lng: null,
-  images: [], mainImage: 0, videoUrl: "", videoPosterUrl: "", tourUrl: "",
+  images: [], mainImage: 0, videos: [], tourUrl: "",
   contactName: "", contactPhone: "", contactPreference: "BOTH",
 };
 
@@ -66,6 +67,9 @@ export function ListingForm({ editId }: { editId?: string }) {
   const [videoPct, setVideoPct] = useState<number | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [externalVideoUrl, setExternalVideoUrl] = useState("");
+  const [editStatus, setEditStatus] = useState<string | null>(null);
+  const [editLoadFailed, setEditLoadFailed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
@@ -143,42 +147,50 @@ export function ListingForm({ editId }: { editId?: string }) {
     }
   };
 
-  // load existing listing for edit
-  useQuery({
+  // Fetch the existing listing once, after authentication is ready.
+  const editQuery = useQuery({
     queryKey: ["property-edit", editId],
     queryFn: () => api.get<PropertyDetailT>(`/api/properties/${editId}`),
-    enabled: !!editId,
+    enabled: !!editId && !!me && !loading,
+    staleTime: 30_000,
   });
 
   useEffect(() => {
-    if (!editId || draftLoaded) return;
-    let cancelled = false;
-    api.get<PropertyDetailT>(`/api/properties/${editId}`).then((p) => {
-      if (cancelled) return;
-      const province = lookups?.provinces.find((x) => x.cities.some((c) => c.name === p.city));
-      const city = province?.cities.find((c) => c.name === p.city);
-      setForm((f) => ({
-        ...f,
-        title: p.title, type: p.type, transactionType: p.transactionType, description: p.description,
-        landArea: p.landArea?.toString() ?? "", buildArea: p.buildArea?.toString() ?? "",
-        bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
-        buildYear: p.buildYear?.toString() ?? "", documentStatus: p.documentStatus,
-        amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
-        salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
-        negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
-        provinceId: province?.id ?? "", cityId: city?.id ?? "",
-        regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
-        regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
-        address: p.address ?? "",
-        lat: p.lat, lng: p.lng, images: p.images, mainImage: 0,
-        videoUrl: p.videoUrl ?? "", videoPosterUrl: (p as PropertyDetailT & { videoPosterUrl?: string | null }).videoPosterUrl ?? "", tourUrl: p.tourUrl ?? "",
-        contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
-      }));
+    if (!editId || !me || loading || draftLoaded) return;
+    if (editQuery.isError) {
+      setEditLoadFailed(true);
       setDraftLoaded(true);
-    }).catch(() => setDraftLoaded(true));
-    return () => { cancelled = true; };
-     
-  }, [editId, lookups]);
+      return;
+    }
+    const p = editQuery.data;
+    if (!p) return;
+    if (!lookups) return;
+
+    const province = lookups.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
+    const city = province?.cities.find((cityItem) => cityItem.name === p.city);
+    setEditStatus(p.status);
+    setForm((f) => ({
+      ...f,
+      title: p.title, type: p.type, transactionType: p.transactionType, description: p.description,
+      landArea: p.landArea?.toString() ?? "", buildArea: p.buildArea?.toString() ?? "",
+      bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
+      buildYear: p.buildYear?.toString() ?? "", documentStatus: p.documentStatus,
+      amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
+      salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
+      negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
+      provinceId: province?.id ?? "", cityId: city?.id ?? "",
+      regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
+      regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
+      address: p.address ?? "",
+      lat: p.lat, lng: p.lng, images: p.images, mainImage: 0,
+      videos: p.videos?.length
+        ? p.videos
+        : parseStoredPropertyVideos(p.videoUrl, p.videoPosterUrl),
+      tourUrl: p.tourUrl ?? "",
+      contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
+    }));
+    setDraftLoaded(true);
+  }, [editId, me?.id, loading, draftLoaded, editQuery.data, editQuery.isError, lookups]);
 
   // Restore the locally saved draft only after the server listing has been
   // loaded (when editing), so local unsaved changes take precedence.
@@ -196,10 +208,20 @@ export function ListingForm({ editId }: { editId?: string }) {
         const saved = JSON.parse(raw) as {
           version?: number;
           step?: number;
-          form?: Partial<FormState>;
+          form?: Partial<FormState> & { videoUrl?: string; videoPosterUrl?: string };
         };
         if (saved.version === 1 && saved.form && typeof saved.form === "object") {
-          setForm((current) => ({ ...current, ...saved.form }));
+          const {
+            videoUrl: legacyVideoUrl,
+            videoPosterUrl: legacyVideoPosterUrl,
+            ...savedForm
+          } = saved.form;
+          const restoredVideos = Array.isArray(savedForm.videos)
+            ? savedForm.videos
+            : legacyVideoUrl
+              ? [{ url: legacyVideoUrl, posterUrl: legacyVideoPosterUrl || null }]
+              : [];
+          setForm((current) => ({ ...current, ...savedForm, videos: restoredVideos }));
           if (Number.isInteger(saved.step)) {
             setStep(Math.min(STEPS.length - 1, Math.max(0, saved.step as number)));
           }
@@ -319,8 +341,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         rentAmount: form.rentAmount ? Number(form.rentAmount) : undefined,
         negotiable: form.negotiable,
         paymentTerms: form.paymentTerms || undefined,
-        videoUrl: form.videoUrl || undefined,
-        videoPosterUrl: form.videoPosterUrl || undefined,
+        videos: form.videos,
         tourUrl: form.tourUrl || undefined,
         contactName: form.contactName || undefined,
         contactPhone: form.contactPhone || me?.phone,
@@ -416,44 +437,87 @@ export function ListingForm({ editId }: { editId?: string }) {
       } catch { resolve(null); }
     });
 
-  const uploadVideoFile = async (file: File) => {
-    setVideoError(null); setVideoPct(1);
+  const uploadVideoFile = async (file: File): Promise<boolean> => {
+    setVideoError(null);
+    setVideoFile(file);
+    setVideoPct(1);
     try {
-      const poster = await capturePoster(file);
-      if (poster) set("videoPosterUrl", poster);
+      const posterUrl = await capturePoster(file);
       const res = await uploadVideo(file, (pct) => setVideoPct(Math.max(1, pct)), "videos");
-      setForm((fr) => ({ ...fr, videoUrl: res.url }));
-      setVideoPct(null); setVideoFile(null);
+      setForm((current) => {
+        if (current.videos.length >= MAX_PROPERTY_VIDEOS) return current;
+        return { ...current, videos: [...current.videos, { url: res.url, posterUrl }] };
+      });
+      setVideoPct(null);
+      setVideoFile(null);
       toast.success("ویدیو با موفقیت بارگذاری شد");
+      return true;
     } catch (e) {
       setVideoPct(null);
       setVideoError((e as Error).message || "آپلود ویدیو ناموفق بود");
+      return false;
     }
   };
 
-  const handleVideoFile = (files: FileList | null) => {
-    setVideoError(null);
-    const f = files?.[0];
-    if (!f) return;
-    if (!["video/mp4", "video/webm"].includes(f.type) && !f.name.match(/\.(mp4|webm)$/i)) {
-      toast.error("فرمت ویدیو باید MP4 یا WebM باشد");
+  const handleVideoFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files);
+    let remaining = MAX_PROPERTY_VIDEOS - form.videos.length;
+    if (remaining <= 0) {
+      toast.error(`حداکثر ${faNum(MAX_PROPERTY_VIDEOS)} ویدیو برای هر آگهی مجاز است`);
       return;
     }
-    if (f.size > videoMaxMB * 1024 * 1024) {
-      toast.error(`حجم ویدیو باید کمتر از ${faNum(videoMaxMB)} مگابایت باشد`);
-      return;
+    if (selected.length > remaining) {
+      toast.warning(`فقط ${faNum(remaining)} ویدیو از فایل‌های انتخابی قابل افزودن است`);
     }
-    setVideoFile(f);
-    void uploadVideoFile(f);
+    for (const file of selected) {
+      if (remaining <= 0) break;
+      const supportedMime = ["video/mp4", "video/webm"].includes((file.type || "").toLowerCase());
+      const supportedExtension = /\.(mp4|webm)$/i.test(file.name);
+      if (!supportedMime && !supportedExtension) {
+        toast.error(`«${file.name}»: فرمت ویدیو باید MP4 یا WebM باشد`);
+        continue;
+      }
+      if (file.size < 1024 || file.size > videoMaxMB * 1024 * 1024) {
+        toast.error(`«${file.name}»: حجم ویدیو باید بین ۱ کیلوبایت و ${faNum(videoMaxMB)} مگابایت باشد`);
+        continue;
+      }
+      const uploaded = await uploadVideoFile(file);
+      if (uploaded) remaining -= 1;
+      else break;
+    }
   };
 
-  const removeVideo = async () => {
-    const url = form.videoUrl;
-    setForm((f) => ({ ...f, videoUrl: "", videoPosterUrl: "" }));
-    if (url && url.startsWith("/api/files/")) {
-      try { await deleteUpload(url); } catch { /* file may already be gone */ }
+  const removeVideo = (index: number) => {
+    setForm((current) => ({
+      ...current,
+      videos: current.videos.filter((_, videoIndex) => videoIndex !== index),
+    }));
+    toast.success("ویدیو از فهرست آگهی حذف شد؛ پس از ذخیره تغییرات اعمال می‌شود");
+  };
+
+  const addExternalVideo = () => {
+    const value = externalVideoUrl.trim();
+    if (!value) return;
+    if (form.videos.length >= MAX_PROPERTY_VIDEOS) {
+      toast.error(`حداکثر ${faNum(MAX_PROPERTY_VIDEOS)} ویدیو برای هر آگهی مجاز است`);
+      return;
     }
-    toast.success("ویدیو حذف شد");
+    try {
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid protocol");
+      if (form.videos.some((video) => video.url === value)) {
+        toast.info("این ویدیو قبلاً اضافه شده است");
+        return;
+      }
+      setForm((current) => ({
+        ...current,
+        videos: [...current.videos, { url: value, posterUrl: null }],
+      }));
+      setExternalVideoUrl("");
+    } catch {
+      toast.error("لطفاً نشانی کامل و معتبر با https:// وارد کنید");
+    }
   };
 
   if (!loading && !me) {

@@ -14,7 +14,8 @@
     "db:seed": "bun scripts/seed.ts",
     "sitemap": "bun scripts/sitemap.ts",
     "typecheck": "prisma generate && tsc --noEmit",
-    "admin:bootstrap": "bun scripts/bootstrap-admin.ts"
+    "admin:bootstrap": "bun scripts/bootstrap-admin.ts",
+    "test:property-videos": "node --experimental-strip-types --experimental-default-type=module scripts/test-property-videos.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -36,6 +36,8 @@ jobs:
         run: |
           mkdir -p prisma/db
           npx prisma db push --skip-generate
+      - name: Run property video compatibility tests
+        run: npm run test:property-videos
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

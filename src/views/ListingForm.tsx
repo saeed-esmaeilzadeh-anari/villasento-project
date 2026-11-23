@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, uploadVideo, deleteUpload, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
+import { api, uploadImage, uploadVideo, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
+import { MAX_PROPERTY_VIDEOS, parseStoredPropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { Link, navigate } from "@/lib/router";
 import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
@@ -25,7 +26,7 @@ import { EmptyState } from "@/components/site/misc";
 import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, Check, Save, Send, Loader2, ImagePlus,
-  Star, Trash2, GripVertical, MapPin, CheckCircle2,
+  Star, Trash2, ArrowUp, ArrowDown, MapPin, CheckCircle2,
   Film, UploadCloud, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ type FormState = {
   provinceId: string; countyId: string; cityId: string; areaId: string;
   regionId: string; regionName: string; regionSlug: string; regionLat: number | null; regionLng: number | null;
   address: string; lat: number | null; lng: number | null;
-  images: string[]; mainImage: number; videoUrl: string; videoPosterUrl: string; tourUrl: string;
+  images: string[]; mainImage: number; videos: PropertyVideo[]; tourUrl: string;
   contactName: string; contactPhone: string; contactPreference: string;
 };
 
@@ -52,7 +53,7 @@ const initialForm: FormState = {
   provinceId: "", countyId: "", cityId: "", areaId: "",
   regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null,
   address: "", lat: null, lng: null,
-  images: [], mainImage: 0, videoUrl: "", videoPosterUrl: "", tourUrl: "",
+  images: [], mainImage: 0, videos: [], tourUrl: "",
   contactName: "", contactPhone: "", contactPreference: "BOTH",
 };
 
@@ -66,6 +67,9 @@ export function ListingForm({ editId }: { editId?: string }) {
   const [videoPct, setVideoPct] = useState<number | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [externalVideoUrl, setExternalVideoUrl] = useState("");
+  const [editStatus, setEditStatus] = useState<string | null>(null);
+  const [editLoadFailed, setEditLoadFailed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const [draftLoaded, setDraftLoaded] = useState(false);
@@ -81,7 +85,7 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   useSeo({ title: editId ? "ویرایش آگهی | ویلاسنتو" : `ثبت آگهی ملک | ${BRAND}`, path: "/new-listing", noIndex: true });
 
-  const { data: lookups } = useQuery({
+  const { data: lookups, isError: lookupsError } = useQuery({
     queryKey: ["lookups"],
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
@@ -143,42 +147,50 @@ export function ListingForm({ editId }: { editId?: string }) {
     }
   };
 
-  // load existing listing for edit
-  useQuery({
+  // Fetch the existing listing once, after authentication is ready.
+  const editQuery = useQuery({
     queryKey: ["property-edit", editId],
     queryFn: () => api.get<PropertyDetailT>(`/api/properties/${editId}`),
-    enabled: !!editId,
+    enabled: !!editId && !!me && !loading,
+    staleTime: 30_000,
   });
 
   useEffect(() => {
-    if (!editId || draftLoaded) return;
-    let cancelled = false;
-    api.get<PropertyDetailT>(`/api/properties/${editId}`).then((p) => {
-      if (cancelled) return;
-      const province = lookups?.provinces.find((x) => x.cities.some((c) => c.name === p.city));
-      const city = province?.cities.find((c) => c.name === p.city);
-      setForm((f) => ({
-        ...f,
-        title: p.title, type: p.type, transactionType: p.transactionType, description: p.description,
-        landArea: p.landArea?.toString() ?? "", buildArea: p.buildArea?.toString() ?? "",
-        bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
-        buildYear: p.buildYear?.toString() ?? "", documentStatus: p.documentStatus,
-        amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
-        salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
-        negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
-        provinceId: province?.id ?? "", cityId: city?.id ?? "",
-        regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
-        regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
-        address: p.address ?? "",
-        lat: p.lat, lng: p.lng, images: p.images, mainImage: 0,
-        videoUrl: p.videoUrl ?? "", videoPosterUrl: (p as PropertyDetailT & { videoPosterUrl?: string | null }).videoPosterUrl ?? "", tourUrl: p.tourUrl ?? "",
-        contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
-      }));
+    if (!editId || !me || loading || draftLoaded) return;
+    if (editQuery.isError) {
+      setEditLoadFailed(true);
       setDraftLoaded(true);
-    }).catch(() => setDraftLoaded(true));
-    return () => { cancelled = true; };
-     
-  }, [editId, lookups]);
+      return;
+    }
+    const p = editQuery.data;
+    if (!p) return;
+    if (!lookups && !lookupsError) return;
+
+    const province = lookups?.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
+    const city = province?.cities.find((cityItem) => cityItem.name === p.city);
+    setEditStatus(p.status);
+    setForm((f) => ({
+      ...f,
+      title: p.title, type: p.type, transactionType: p.transactionType, description: p.description,
+      landArea: p.landArea?.toString() ?? "", buildArea: p.buildArea?.toString() ?? "",
+      bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
+      buildYear: p.buildYear?.toString() ?? "", documentStatus: p.documentStatus,
+      amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
+      salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
+      negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
+      provinceId: province?.id ?? "", cityId: city?.id ?? "",
+      regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
+      regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
+      address: p.address ?? "",
+      lat: p.lat, lng: p.lng, images: p.images, mainImage: 0,
+      videos: p.videos?.length
+        ? p.videos
+        : parseStoredPropertyVideos(p.videoUrl, p.videoPosterUrl),
+      tourUrl: p.tourUrl ?? "",
+      contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
+    }));
+    setDraftLoaded(true);
+  }, [editId, me?.id, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError]);
 
   // Restore the locally saved draft only after the server listing has been
   // loaded (when editing), so local unsaved changes take precedence.
@@ -196,10 +208,20 @@ export function ListingForm({ editId }: { editId?: string }) {
         const saved = JSON.parse(raw) as {
           version?: number;
           step?: number;
-          form?: Partial<FormState>;
+          form?: Partial<FormState> & { videoUrl?: string; videoPosterUrl?: string };
         };
         if (saved.version === 1 && saved.form && typeof saved.form === "object") {
-          setForm((current) => ({ ...current, ...saved.form }));
+          const {
+            videoUrl: legacyVideoUrl,
+            videoPosterUrl: legacyVideoPosterUrl,
+            ...savedForm
+          } = saved.form;
+          const restoredVideos = Array.isArray(savedForm.videos)
+            ? savedForm.videos
+            : legacyVideoUrl
+              ? [{ url: legacyVideoUrl, posterUrl: legacyVideoPosterUrl || null }]
+              : [];
+          setForm((current) => ({ ...current, ...savedForm, videos: restoredVideos }));
           if (Number.isInteger(saved.step)) {
             setStep(Math.min(STEPS.length - 1, Math.max(0, saved.step as number)));
           }
@@ -319,8 +341,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         rentAmount: form.rentAmount ? Number(form.rentAmount) : undefined,
         negotiable: form.negotiable,
         paymentTerms: form.paymentTerms || undefined,
-        videoUrl: form.videoUrl || undefined,
-        videoPosterUrl: form.videoPosterUrl || undefined,
+        videos: form.videos,
         tourUrl: form.tourUrl || undefined,
         contactName: form.contactName || undefined,
         contactPhone: form.contactPhone || me?.phone,
@@ -331,7 +352,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       };
       if (editId) {
         await api.patch(`/api/properties/${editId}`, payload);
-        toast.success(submit ? "آگهی برای بررسی مجدد ارسال شد" : "تغییرات ذخیره شد");
+        toast.success(submit ? "آگهی برای بررسی مجدد ارسال شد" : editStatus === "PUBLISHED" ? "تغییرات آگهی منتشرشده ذخیره شد" : "تغییرات ذخیره شد");
       } else if (submit) {
         await api.post("/api/properties", payload);
         toast.success("آگهی ثبت شد و پس از تأیید کارشناسان منتشر می‌شود", { duration: 6000 });
@@ -416,44 +437,87 @@ export function ListingForm({ editId }: { editId?: string }) {
       } catch { resolve(null); }
     });
 
-  const uploadVideoFile = async (file: File) => {
-    setVideoError(null); setVideoPct(1);
+  const uploadVideoFile = async (file: File): Promise<boolean> => {
+    setVideoError(null);
+    setVideoFile(file);
+    setVideoPct(1);
     try {
-      const poster = await capturePoster(file);
-      if (poster) set("videoPosterUrl", poster);
+      const posterUrl = await capturePoster(file);
       const res = await uploadVideo(file, (pct) => setVideoPct(Math.max(1, pct)), "videos");
-      setForm((fr) => ({ ...fr, videoUrl: res.url }));
-      setVideoPct(null); setVideoFile(null);
+      setForm((current) => {
+        if (current.videos.length >= MAX_PROPERTY_VIDEOS) return current;
+        return { ...current, videos: [...current.videos, { url: res.url, posterUrl }] };
+      });
+      setVideoPct(null);
+      setVideoFile(null);
       toast.success("ویدیو با موفقیت بارگذاری شد");
+      return true;
     } catch (e) {
       setVideoPct(null);
       setVideoError((e as Error).message || "آپلود ویدیو ناموفق بود");
+      return false;
     }
   };
 
-  const handleVideoFile = (files: FileList | null) => {
-    setVideoError(null);
-    const f = files?.[0];
-    if (!f) return;
-    if (!["video/mp4", "video/webm"].includes(f.type) && !f.name.match(/\.(mp4|webm)$/i)) {
-      toast.error("فرمت ویدیو باید MP4 یا WebM باشد");
+  const handleVideoFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files);
+    let remaining = MAX_PROPERTY_VIDEOS - form.videos.length;
+    if (remaining <= 0) {
+      toast.error(`حداکثر ${faNum(MAX_PROPERTY_VIDEOS)} ویدیو برای هر آگهی مجاز است`);
       return;
     }
-    if (f.size > videoMaxMB * 1024 * 1024) {
-      toast.error(`حجم ویدیو باید کمتر از ${faNum(videoMaxMB)} مگابایت باشد`);
-      return;
+    if (selected.length > remaining) {
+      toast.warning(`فقط ${faNum(remaining)} ویدیو از فایل‌های انتخابی قابل افزودن است`);
     }
-    setVideoFile(f);
-    void uploadVideoFile(f);
+    for (const file of selected) {
+      if (remaining <= 0) break;
+      const supportedMime = ["video/mp4", "video/webm"].includes((file.type || "").toLowerCase());
+      const supportedExtension = /\.(mp4|webm)$/i.test(file.name);
+      if (!supportedMime && !supportedExtension) {
+        toast.error(`«${file.name}»: فرمت ویدیو باید MP4 یا WebM باشد`);
+        continue;
+      }
+      if (file.size < 1024 || file.size > videoMaxMB * 1024 * 1024) {
+        toast.error(`«${file.name}»: حجم ویدیو باید بین ۱ کیلوبایت و ${faNum(videoMaxMB)} مگابایت باشد`);
+        continue;
+      }
+      const uploaded = await uploadVideoFile(file);
+      if (uploaded) remaining -= 1;
+      else break;
+    }
   };
 
-  const removeVideo = async () => {
-    const url = form.videoUrl;
-    setForm((f) => ({ ...f, videoUrl: "", videoPosterUrl: "" }));
-    if (url && url.startsWith("/api/files/")) {
-      try { await deleteUpload(url); } catch { /* file may already be gone */ }
+  const removeVideo = (index: number) => {
+    setForm((current) => ({
+      ...current,
+      videos: current.videos.filter((_, videoIndex) => videoIndex !== index),
+    }));
+    toast.success("ویدیو از فهرست آگهی حذف شد؛ پس از ذخیره تغییرات اعمال می‌شود");
+  };
+
+  const addExternalVideo = () => {
+    const value = externalVideoUrl.trim();
+    if (!value) return;
+    if (form.videos.length >= MAX_PROPERTY_VIDEOS) {
+      toast.error(`حداکثر ${faNum(MAX_PROPERTY_VIDEOS)} ویدیو برای هر آگهی مجاز است`);
+      return;
     }
-    toast.success("ویدیو حذف شد");
+    try {
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid protocol");
+      if (form.videos.some((video) => video.url === value)) {
+        toast.info("این ویدیو قبلاً اضافه شده است");
+        return;
+      }
+      setForm((current) => ({
+        ...current,
+        videos: [...current.videos, { url: value, posterUrl: null }],
+      }));
+      setExternalVideoUrl("");
+    } catch {
+      toast.error("لطفاً نشانی کامل و معتبر با https:// وارد کنید");
+    }
   };
 
   if (!loading && !me) {
@@ -466,6 +530,24 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 overflow-x-clip pb-28 sm:pb-8">
+      {editId && editLoadFailed ? (
+        <div className="py-16">
+          <EmptyState
+            icon={<Save className="h-10 w-10" />}
+            title="آگهی برای ویرایش در دسترس نیست"
+            desc="ممکن است آگهی حذف شده باشد یا دسترسی ویرایش آن برای حساب شما وجود نداشته باشد."
+            action={<Button variant="outline" onClick={() => navigate("/account/listings")}>بازگشت به آگهی‌های من</Button>}
+          />
+        </div>
+      ) : editId && !draftLoaded ? (
+        <div className="space-y-4 py-10" aria-live="polite">
+          <div className="h-6 w-40 rounded bg-muted animate-pulse" />
+          <div className="h-24 rounded-2xl bg-muted animate-pulse" />
+          <div className="h-72 rounded-2xl bg-muted animate-pulse" />
+          <p className="text-center text-xs text-muted-foreground">در حال دریافت اطلاعات آگهی…</p>
+        </div>
+      ) : (
+      <>
       <div className="mb-4 sm:mb-6">
         <h1 className="text-lg sm:text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
@@ -754,28 +836,63 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             {form.images.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {form.images.map((url, i) => (
-                  <div key={url} className={cn("relative rounded-xl overflow-hidden border-2 group", i === form.mainImage ? "border-primary" : "border-transparent")}>
-                    { }
-                    <img src={url} alt={`تصویر ${faNum(i + 1)} از آگهی`} loading="lazy" className="aspect-[4/3] w-full object-cover bg-muted" />
-                    {i === form.mainImage && (
-                      <Badge className="absolute top-1.5 right-1.5 bg-primary text-primary-foreground text-[10px] gap-1">
-                        <Star className="h-3 w-3" /> تصویر اصلی
-                      </Badge>
-                    )}
-                    <div className="absolute bottom-0 inset-x-0 bg-black/55 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1.5">
-                      <button className="text-white text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-white/25" onClick={() => setForm((f) => ({ ...f, mainImage: i, images: [f.images[i], ...f.images.filter((_, j) => j !== i)] }))} aria-label="انتخاب به‌عنوان اصلی">
-                        <Star className="h-3.5 w-3.5 inline" /> اصلی
-                      </button>
-                      {i > 0 && (
-                        <button className="text-white text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-white/25" onClick={() => setForm((f) => { const imgs = [...f.images]; [imgs[i - 1], imgs[i]] = [imgs[i], imgs[i - 1]]; return { ...f, images: imgs, mainImage: f.mainImage === i ? i - 1 : f.mainImage === i - 1 ? i : f.mainImage }; })} aria-label="انتقال به عقب">
-                          <GripVertical className="h-3.5 w-3.5 inline rotate-90" /> جابجایی
-                        </button>
+                  <div key={url} className={cn("rounded-xl overflow-hidden border-2 bg-card", i === 0 ? "border-primary" : "border-border")}>
+                    <div className="relative">
+                      <img src={url} alt={`تصویر ${faNum(i + 1)} از آگهی`} loading="lazy" className="aspect-[4/3] w-full object-cover bg-muted" />
+                      {i === 0 && (
+                        <Badge className="absolute top-2 right-2 bg-primary text-primary-foreground text-[10px] gap-1">
+                          <Star className="h-3 w-3" /> کاور اصلی
+                        </Badge>
                       )}
-                      <button className="text-red-300 text-[10px] px-1.5 py-1 rounded bg-white/15 hover:bg-red-500/40" onClick={() => setConfirmDeleteIdx(i)} aria-label="حذف تصویر">
-                        <Trash2 className="h-3.5 w-3.5 inline" /> حذف
-                      </button>
+                      <Badge variant="secondary" className="absolute top-2 left-2 text-[10px]">
+                        تصویر {faNum(i + 1)}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 p-2">
+                      <Button
+                        type="button" size="sm" variant={i === 0 ? "default" : "outline"}
+                        className="h-9 flex-1 text-xs" disabled={i === 0}
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          images: [current.images[i], ...current.images.filter((_, index) => index !== i)],
+                          mainImage: 0,
+                        }))}
+                      >
+                        <Star className="h-3.5 w-3.5" /> {i === 0 ? "کاور اصلی" : "انتخاب کاور"}
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9"
+                        disabled={i === 0}
+                        aria-label={`انتقال تصویر ${faNum(i + 1)} به بالا`}
+                        onClick={() => setForm((current) => {
+                          const images = [...current.images];
+                          [images[i - 1], images[i]] = [images[i], images[i - 1]];
+                          return { ...current, images, mainImage: 0 };
+                        })}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9"
+                        disabled={i === form.images.length - 1}
+                        aria-label={`انتقال تصویر ${faNum(i + 1)} به پایین`}
+                        onClick={() => setForm((current) => {
+                          const images = [...current.images];
+                          [images[i], images[i + 1]] = [images[i + 1], images[i]];
+                          return { ...current, images, mainImage: 0 };
+                        })}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button" size="icon" variant="outline" className="h-9 w-9 text-destructive"
+                        aria-label={`حذف تصویر ${faNum(i + 1)}`}
+                        onClick={() => setConfirmDeleteIdx(i)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -783,54 +900,63 @@ export function ListingForm({ editId }: { editId?: string }) {
             )}
 
             <div className="rounded-2xl border border-dashed p-4 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold">
-                <Film className="h-4 w-4 text-primary" /> ویدیوی ملک (اختیاری — از دستگاه: MP4 یا WebM، حداکثر {faNum(videoMaxMB)} مگابایت)
-              </div>
-
-              {form.videoUrl ? (
-                <div className="space-y-3">
-                  <video
-                    src={form.videoUrl}
-                    poster={form.videoPosterUrl || undefined}
-                    controls
-                    preload="metadata"
-                    className="w-full max-h-72 rounded-xl bg-black"
-                    aria-label="پیش‌نمایش ویدیوی ملک"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => (videoRef.current as HTMLInputElement | null)?.click()} disabled={!!videoPct}>
-                      <UploadCloud className="h-4 w-4" /> جایگزینی ویدیو
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" className="text-red-600 hover:bg-red-50" onClick={removeVideo}>
-                      <Trash2 className="h-4 w-4" /> حذف ویدیو
-                    </Button>
-                  </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <Film className="h-4 w-4 text-primary" /> ویدیوهای معرفی ملک
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className="w-full rounded-xl border bg-muted/40 py-6 hover:bg-muted/70 transition-colors"
-                  onClick={() => videoRef.current?.click()}
-                  role="button" tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter") videoRef.current?.click(); }}
-                  aria-label="بارگذاری ویدیو"
-                >
-                  <UploadCloud className="h-8 w-8 mx-auto text-primary/60" />
-                  <p className="text-sm font-bold mt-2">انتخاب ویدیو از دستگاه</p>
-                  <p className="text-xs text-muted-foreground mt-1">MP4 یا WebM · یک فایل · تصویر کاور خودکار از فریم ویدیو ساخته می‌شود</p>
-                </button>
+                <Badge variant="secondary">{faNum(form.videos.length)} از {faNum(MAX_PROPERTY_VIDEOS)}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground leading-5">
+                حداکثر {faNum(MAX_PROPERTY_VIDEOS)} ویدیو؛ MP4 یا WebM و حداکثر {faNum(videoMaxMB)} مگابایت برای هر فایل. کاور هر ویدیو در صورت امکان خودکار ساخته می‌شود.
+              </p>
+
+              {form.videos.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {form.videos.map((video, index) => (
+                    <div key={video.url} className="rounded-xl border bg-card p-2.5 space-y-2">
+                      <video
+                        src={video.url}
+                        poster={video.posterUrl || undefined}
+                        controls
+                        preload="metadata"
+                        playsInline
+                        className="w-full max-h-64 rounded-lg bg-black"
+                        aria-label={`پیش‌نمایش ویدیوی ${faNum(index + 1)} آگهی`}
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">ویدیوی {faNum(index + 1)}</span>
+                        <Button
+                          type="button" size="sm" variant="outline"
+                          className="h-8 text-xs text-destructive hover:text-destructive"
+                          disabled={!!videoPct}
+                          onClick={() => removeVideo(index)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> حذف
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
 
               <input
-                ref={videoRef} type="file" accept="video/mp4,video/webm" className="hidden"
-                onChange={(e) => { handleVideoFile(e.target.files); e.target.value = ""; }}
+                ref={videoRef} type="file" accept="video/mp4,video/webm" multiple disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS} className="hidden"
+                onChange={(e) => { void handleVideoFiles(e.target.files); e.target.value = ""; }}
                 aria-hidden="true"
               />
+              <Button
+                type="button" variant="outline" className="w-full min-h-11"
+                onClick={() => videoRef.current?.click()}
+                disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS}
+              >
+                <UploadCloud className="h-4 w-4" />
+                {form.videos.length >= MAX_PROPERTY_VIDEOS ? "ظرفیت ویدیو تکمیل است" : "افزودن یک یا چند ویدیو از دستگاه"}
+              </Button>
 
               {videoPct != null && (
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>در حال بارگذاری ویدیو… {videoFile ? `(${faNum(Math.round(videoFile.size / 1048576))} مگابایت)` : ""}</span>
+                    <span>در حال بارگذاری {videoFile?.name ?? "ویدیو"}…</span>
                     <span>{faNum(videoPct)}٪</span>
                   </div>
                   <Progress value={videoPct} />
@@ -838,19 +964,26 @@ export function ListingForm({ editId }: { editId?: string }) {
               )}
 
               {videoError && (
-                <div className="flex items-center justify-between rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
                   <span>{videoError}</span>
                   {videoFile && (
-                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => uploadVideoFile(videoFile)}>
+                    <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-xs" onClick={() => void uploadVideoFile(videoFile)} disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS}>
                       <RotateCcw className="h-3 w-3" /> تلاش مجدد
                     </Button>
                   )}
                 </div>
               )}
 
-              <Field label="یا لینک خارجی ویدیو (اختیاری)">
-                <Input dir="ltr" className="text-left" value={form.videoUrl && !form.videoUrl.startsWith("/api/files/") ? form.videoUrl : ""} onChange={(e) => { set("videoUrl", e.target.value); if (form.videoPosterUrl) set("videoPosterUrl", ""); }} placeholder="https://…" />
-              </Field>
+              <div className="space-y-2 border-t pt-3">
+                <Field label="افزودن ویدیو با لینک مستقیم (اختیاری)" hint="لینک مستقیم فایل ویدیو با پسوند MP4 یا WebM؛ لینک صفحه‌های YouTube و Aparat قابل پخش مستقیم نیست.">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Input dir="ltr" className="text-left" value={externalVideoUrl} onChange={(e) => setExternalVideoUrl(e.target.value)} placeholder="https://example.com/video.mp4" disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS} />
+                    <Button type="button" variant="secondary" onClick={addExternalVideo} disabled={!!videoPct || !externalVideoUrl.trim() || form.videos.length >= MAX_PROPERTY_VIDEOS}>
+                      افزودن لینک
+                    </Button>
+                  </div>
+                </Field>
+              </div>
             </div>
 
             <Field label="لینک تور مجازی ۳۶۰° (اختیاری)">
@@ -887,17 +1020,28 @@ export function ListingForm({ editId }: { editId?: string }) {
               <ReviewRow label="موقعیت" value={form.regionName ? `${form.regionName}${form.regionSlug ? ` (منطقه تأییدشده ویلاسنتو)` : ""}` : `${province?.name ?? "—"} / ${city?.name ?? "—"}`} />
               <ReviewRow label="قیمت" value={priceLine(tt, form.salePrice ? Number(form.salePrice) : null, form.rahnAmount ? Number(form.rahnAmount) : null, form.rentAmount ? Number(form.rentAmount) : null)} />
               <ReviewRow label="تصاویر" value={`${faNum(form.images.length)} تصویر`} />
+              <ReviewRow label="ویدیوها" value={`${faNum(form.videos.length)} ویدیو`} />
             </div>
 
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">
-              <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
-                <Save className="h-4 w-4" /> ذخیره پیش‌نویس
-              </Button>
-              <Button disabled={busy} onClick={() => persist(true)}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                ثبت و ارسال برای تأیید
-              </Button>
-            </div>
+            {editId && editStatus === "PUBLISHED" ? (
+              <div className="space-y-2 pt-2">
+                <Button className="w-full sm:w-auto" disabled={busy} onClick={() => persist(false)}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  ذخیره تغییرات آگهی منتشرشده
+                </Button>
+                <p className="text-[11px] text-muted-foreground">با ذخیره، تغییرات روی همین آگهی اعمال می‌شود و وضعیت انتشار آن حفظ خواهد شد.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2">
+                <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
+                  <Save className="h-4 w-4" /> ذخیره پیش‌نویس / تغییرات
+                </Button>
+                <Button disabled={busy} onClick={() => persist(true)}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  ثبت و ارسال برای تأیید
+                </Button>
+              </div>
+            )}
             <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 text-teal-600" />
               با ثبت آگهی، صحت اطلاعات و تصاویر را تأیید می‌کنید. آگهی‌های نامعتبر حذف می‌شوند.
@@ -944,7 +1088,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 setForm((f) => ({
                   ...f,
                   images: f.images.filter((_, j) => j !== i),
-                  mainImage: f.mainImage >= i ? Math.max(0, f.mainImage - (f.mainImage === i ? 1 : 0)) : f.mainImage,
+                  mainImage: 0,
                 }));
               }}
             >
@@ -953,6 +1097,8 @@ export function ListingForm({ editId }: { editId?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </>
+      )}
     </div>
   );
 }

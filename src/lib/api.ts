@@ -1,5 +1,7 @@
 "use client";
 
+import type { PropertyVideo } from "@/lib/propertyVideos";
+
 /** Tiny typed fetch wrapper — same-origin, JSON, unified error surface */
 
 export class ApiClientError extends Error {
@@ -175,7 +177,7 @@ export type PropertyDetailT = PropertyCardT & {
   paymentTerms: string | null;
   amenitiesExtra: string[];
   videoUrl: string | null;
-  videoPosterUrl?: string | null; tourUrl: string | null;
+  videoPosterUrl?: string | null; videos?: PropertyVideo[]; tourUrl: string | null;
   status: string; rejectionReason: string | null; expiresAt: string | Date | null;
   allAmenities: AmenityT[];
   images: string[];

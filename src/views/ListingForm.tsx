@@ -166,7 +166,7 @@ export function ListingForm({ editId }: { editId?: string }) {
     if (!p) return;
     if (!lookups && !lookupsError) return;
 
-    const province = lookups.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
+    const province = lookups?.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
     const city = province?.cities.find((cityItem) => cityItem.name === p.city);
     setEditStatus(p.status);
     setForm((f) => ({
@@ -977,8 +977,8 @@ export function ListingForm({ editId }: { editId?: string }) {
               <div className="space-y-2 border-t pt-3">
                 <Field label="افزودن ویدیو با لینک مستقیم (اختیاری)" hint="لینک مستقیم فایل ویدیو با پسوند MP4 یا WebM؛ لینک صفحه‌های YouTube و Aparat قابل پخش مستقیم نیست.">
                   <div className="flex flex-col sm:flex-row gap-2">
-                    <Input dir="ltr" className="text-left" value={externalVideoUrl} onChange={(e) => setExternalVideoUrl(e.target.value)} placeholder="https://example.com/video.mp4" disabled={form.videos.length >= MAX_PROPERTY_VIDEOS} />
-                    <Button type="button" variant="secondary" onClick={addExternalVideo} disabled={!externalVideoUrl.trim() || form.videos.length >= MAX_PROPERTY_VIDEOS}>
+                    <Input dir="ltr" className="text-left" value={externalVideoUrl} onChange={(e) => setExternalVideoUrl(e.target.value)} placeholder="https://example.com/video.mp4" disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS} />
+                    <Button type="button" variant="secondary" onClick={addExternalVideo} disabled={!!videoPct || !externalVideoUrl.trim() || form.videos.length >= MAX_PROPERTY_VIDEOS}>
                       افزودن لینک
                     </Button>
                   </div>

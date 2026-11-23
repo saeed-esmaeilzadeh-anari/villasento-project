@@ -676,9 +676,11 @@ async function assertOwnership(user: SafeUser, propertyId: string) {
 }
 
 export async function updateProperty(user: SafeUser, id: string, input: ListingInput) {
-  await assertOwnership(user, id);
+  const existing = await assertOwnership(user, id);
   const forSubmit = !!input.submit;
-  if (forSubmit) validateListing(input, true);
+  // Published ads are edited in place (without resubmission), but their required
+  // publication fields must remain valid on the server as well as in the UI.
+  if (forSubmit || existing.status === "PUBLISHED") validateListing(input, true);
 
   const data: Record<string, unknown> = {};
   const strFields = ["title", "description", "address", "type", "transactionType", "documentStatus", "amenitiesExtra", "paymentTerms", "tourUrl", "contactName", "contactPhone", "contactPreference"] as const;

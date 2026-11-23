@@ -940,7 +940,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               )}
 
               <input
-                ref={videoRef} type="file" accept="video/mp4,video/webm" multiple className="hidden"
+                ref={videoRef} type="file" accept="video/mp4,video/webm" multiple disabled={!!videoPct || form.videos.length >= MAX_PROPERTY_VIDEOS} className="hidden"
                 onChange={(e) => { void handleVideoFiles(e.target.files); e.target.value = ""; }}
                 aria-hidden="true"
               />

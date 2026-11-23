@@ -85,7 +85,7 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   useSeo({ title: editId ? "ویرایش آگهی | ویلاسنتو" : `ثبت آگهی ملک | ${BRAND}`, path: "/new-listing", noIndex: true });
 
-  const { data: lookups } = useQuery({
+  const { data: lookups, isError: lookupsError } = useQuery({
     queryKey: ["lookups"],
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
@@ -164,7 +164,7 @@ export function ListingForm({ editId }: { editId?: string }) {
     }
     const p = editQuery.data;
     if (!p) return;
-    if (!lookups) return;
+    if (!lookups && !lookupsError) return;
 
     const province = lookups.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
     const city = province?.cities.find((cityItem) => cityItem.name === p.city);
@@ -190,7 +190,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
     }));
     setDraftLoaded(true);
-  }, [editId, me?.id, loading, draftLoaded, editQuery.data, editQuery.isError, lookups]);
+  }, [editId, me?.id, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError]);
 
   // Restore the locally saved draft only after the server listing has been
   // loaded (when editing), so local unsaved changes take precedence.

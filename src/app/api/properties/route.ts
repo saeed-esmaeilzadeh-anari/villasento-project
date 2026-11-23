@@ -90,6 +90,11 @@ const createSchema = z.object({
   negotiable: z.boolean().optional(),
   paymentTerms: z.string().optional(),
   videoUrl: z.string().optional(),
+  videoPosterUrl: z.string().optional(),
+  videos: z.array(z.object({
+    url: z.string().trim().min(1).max(2048),
+    posterUrl: z.string().trim().max(2048).nullable().optional(),
+  })).max(5).optional(),
   tourUrl: z.string().optional(),
   contactName: z.string().optional(),
   contactPhone: z.string().optional(),

@@ -9,16 +9,22 @@ import { audit } from "../audit";
 import type { SafeUser } from "../session";
 import type { SupportConversation, SupportMessage } from "@prisma/client";
 import {
-  connectedAgentUserIds,
   connectedVisitorCount,
   hasConnectionFor,
   pushToAgents,
   pushToUserAndAgents,
 } from "../realtime";
+import {
+  SUPPORT_AGENT_ROLES,
+  isSupportAgentRole,
+  resolveSupportAgentPresence,
+} from "@/lib/supportPresence";
+
+export { SUPPORT_AGENT_ROLES };
 
 // ───────────────────────── constants ─────────────────────────
 
-export const SUPPORT_AGENT_ROLES = ["ADMIN", "SUPER_ADMIN", "AGENT"];
+
 
 export const SUPPORT_CATEGORIES: { key: string; label: string }[] = [
   { key: "LISTING_CREATE", label: "مشکل ثبت آگهی ملک" },
@@ -73,7 +79,7 @@ export type SupportIdentity =
   | { kind: "guest"; token: string };
 
 export function isSupportAgent(user: { role: string }): boolean {
-  return SUPPORT_AGENT_ROLES.includes(user.role);
+  return isSupportAgentRole(user.role);
 }
 
 /** Resolve visitor identity: logged-in user wins, otherwise a stable signed
@@ -618,39 +624,48 @@ export type AgentPresenceT = {
 };
 
 export async function onlineAgents(): Promise<AgentPresenceT[]> {
+  // The database heartbeat is authoritative. Do not trust a process-local SSE
+  // socket by itself: on cPanel/proxy restarts, stale sockets can linger and
+  // falsely keep an agent online indefinitely.
   const rows = await db.supportAgent.findMany({
+    where: { user: { isBlocked: false, role: { in: [...SUPPORT_AGENT_ROLES] } } },
     include: { user: { select: { id: true, fullName: true, avatarUrl: true, isBlocked: true, role: true } } },
+    orderBy: { lastSeenAt: "desc" },
     take: 30,
   });
-  const connected = new Set(connectedAgentUserIds());
   const now = Date.now();
-  return rows
-    .filter((r) => !r.user.isBlocked && SUPPORT_AGENT_ROLES.includes(r.user.role))
-    .map((r) => {
-      const live = connected.has(r.userId) || now - r.lastSeenAt.getTime() < 90_000;
-      const status = !live ? "OFFLINE" : (r.availabilityStatus === "BUSY" ? "BUSY" : "AVAILABLE");
-      return {
-        id: r.userId,
-        name: r.user.fullName,
-        avatarUrl: r.user.avatarUrl,
-        status: status as AgentPresenceT["status"],
-        online: live,
-      };
-    })
-    .sort((a, b) => Number(b.online) - Number(a.online));
+  return rows.map((row) => {
+    const presence = resolveSupportAgentPresence({
+      role: row.user.role,
+      isBlocked: row.user.isBlocked,
+      availabilityStatus: row.availabilityStatus,
+      lastSeenAt: row.lastSeenAt,
+    }, now);
+    return {
+      id: row.userId,
+      name: row.user.fullName,
+      avatarUrl: row.user.avatarUrl,
+      ...presence,
+    };
+  }).sort((a, b) => Number(b.online) - Number(a.online));
 }
 
 export async function agentHeartbeat(user: SafeUser, availability?: "AVAILABLE" | "BUSY" | "OFFLINE") {
   if (!isSupportAgent(user)) throw forbidden("این عملیات فقط برای کارشناسان پشتیبانی است");
   const now = new Date();
-  const data: Record<string, unknown> = { lastSeenAt: now };
-  if (availability) data.availabilityStatus = availability;
-  const existing = await db.supportAgent.findUnique({ where: { userId: user.id } });
-  if (existing) {
-    await db.supportAgent.update({ where: { userId: user.id }, data });
-  } else {
-    await db.supportAgent.create({ data: { userId: user.id, availabilityStatus: availability ?? "AVAILABLE", lastSeenAt: now } });
-  }
+  // Upsert avoids duplicate-row races when the same account opens multiple tabs.
+  await db.supportAgent.upsert({
+    where: { userId: user.id },
+    create: {
+      userId: user.id,
+      availabilityStatus: availability ?? "AVAILABLE",
+      lastSeenAt: now,
+    },
+    update: {
+      lastSeenAt: now,
+      ...(availability ? { availabilityStatus: availability } : {}),
+    },
+  });
   const agents = await onlineAgents();
   const { broadcastPresenceIfChanged } = await import("../realtime");
   broadcastPresenceIfChanged(agents);

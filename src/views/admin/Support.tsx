@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/store";
 import { toast } from "sonner";
 import { faNum, faDateTime } from "@/lib/fa";
 import { cn } from "@/lib/utils";
@@ -106,6 +107,8 @@ const AGENT_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
 };
 
 export function SupportSection() {
+  const { me } = useAuth();
+  const canManageKnowledge = !!me && ["ADMIN", "SUPER_ADMIN"].includes(me.role);
   const [tab, setTab] = useState<"dashboard" | "conversations">("dashboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [autoOpenId] = useState<string | null>(() => {
@@ -133,9 +136,11 @@ export function SupportSection() {
         >
           گفتگوها
         </button>
-        <a href="/#/admin/cms" className="rounded-xl border bg-card px-4 py-2 text-xs font-black hover:bg-muted">
-          پایگاه دانش و سؤالات متداول
-        </a>
+        {canManageKnowledge && (
+          <a href="/#/admin/cms" className="rounded-xl border bg-card px-4 py-2 text-xs font-black hover:bg-muted">
+            پایگاه دانش و سؤالات متداول
+          </a>
+        )}
       </div>
 
       {tab === "dashboard" ? (

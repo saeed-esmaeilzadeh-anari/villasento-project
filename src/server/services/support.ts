@@ -362,7 +362,7 @@ export async function createConversation(
 
   // Real notifications for support agents on a brand-new conversation.
   const agents = await db.user.findMany({
-    where: { role: { in: SUPPORT_AGENT_ROLES }, isBlocked: false },
+    where: { role: { in: [...SUPPORT_AGENT_ROLES] }, isBlocked: false },
     select: { id: true },
     take: 20,
   });
@@ -523,7 +523,7 @@ async function notifyAgentsOfMessage(
     targets.push(conv.assignedAgentId);
   } else {
     const agents = await db.user.findMany({
-      where: { role: { in: SUPPORT_AGENT_ROLES }, isBlocked: false },
+      where: { role: { in: [...SUPPORT_AGENT_ROLES] }, isBlocked: false },
       select: { id: true },
       take: 20,
     });
@@ -911,7 +911,7 @@ export async function setConversationStatus(user: SafeUser, conversationId: stri
 
 export async function assignableAgents() {
   const users = await db.user.findMany({
-    where: { role: { in: SUPPORT_AGENT_ROLES }, isBlocked: false },
+    where: { role: { in: [...SUPPORT_AGENT_ROLES] }, isBlocked: false },
     select: { id: true, fullName: true, phone: true, role: true, avatarUrl: true },
     orderBy: { role: "asc" },
     take: 30,

@@ -204,7 +204,7 @@ export async function createBooking(user: SafeUser, input: CreateBookingInput) {
   });
 
   await audit({ actorId: user.id, action: "BOOKING_CREATE", entity: "Booking", entityId: created.id, meta: { code: created.code } });
-  const hostLink = prop.transactionType === "STAY" ? "/host/stays?tab=bookings" : "/host/bookings";
+  const hostLink = "/host/stays?tab=bookings";
   await notify(prop.hostId, "BOOKING", "درخواست رزرو جدید", `رزرو ${created.code} برای «${prop.title}» ثبت شد و در انتظار پرداخت است.`, hostLink);
   return created;
 }

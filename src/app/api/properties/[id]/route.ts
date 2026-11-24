@@ -51,7 +51,7 @@ const updateSchema = z.object({
   submit: z.boolean().optional(),
 });
 
-/** PATCH /api/properties/[id] — owner/agent updates listing */
+/** PATCH /api/properties/[id] — owner, assigned agent, or administrator updates listing */
 export const PATCH = handler(async (req: Request, ctx: Ctx) => {
   const { id } = await ctx.params;
   const user = await requireUser();

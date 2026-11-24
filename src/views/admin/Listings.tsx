@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Link } from "@/lib/router";
+import { Link, navigate, useRoute } from "@/lib/router";
 import { faNum, faDateTime, shortMoney, TRANSACTION_TYPE_LABELS, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
-import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck } from "lucide-react";
+import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,23 @@ type AdminListing = {
 
 export function ListingsSection() {
   const qc = useQueryClient();
-  const [status, setStatus] = useState("ALL");
+  const route = useRoute();
+  const requestedStatus = route.params.get("status");
+  const [status, setStatus] = useState(
+    () => requestedStatus && requestedStatus in LISTING_STATUS_LABELS ? requestedStatus : "ALL",
+  );
+  useEffect(() => {
+    const nextStatus = route.params.get("status");
+    setStatus(nextStatus && nextStatus in LISTING_STATUS_LABELS ? nextStatus : "ALL");
+  }, [route.params]);
+
+  const changeStatusFilter = (nextStatus: string) => {
+    setStatus(nextStatus);
+    navigate(
+      nextStatus === "ALL" ? "/admin/listings" : `/admin/listings?status=${encodeURIComponent(nextStatus)}`,
+      { replace: true, keepScroll: true },
+    );
+  };
   const [tt, setTt] = useState("ALL");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
@@ -75,7 +91,7 @@ export function ListingsSection() {
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pr-9" placeholder="جستجوی عنوان / کد آگهی…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={changeStatusFilter}>
           <SelectTrigger size="sm" className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">همه وضعیت‌ها</SelectItem>
@@ -142,6 +158,11 @@ export function ListingsSection() {
                 <Button size="sm" variant={l.isFeatured ? "secondary" : "outline"} onClick={() => act.mutate({ action: "toggle-featured", id: l.id })} aria-label="ویژه کردن">
                   <Star className={cn("h-3.5 w-3.5", l.isFeatured && "fill-amber-500 text-amber-500")} />
                 </Button>
+                {l.transactionType !== "STAY" && (
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
+                    <Pencil className="h-3.5 w-3.5" /> ویرایش
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => setDetail(l)} aria-label="جزئیات"><Eye className="h-3.5 w-3.5" /></Button>
                 <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => { if (window.confirm("حذف قطعی آگهی؟")) act.mutate({ action: "delete", id: l.id }); }} aria-label="حذف">
                   <Trash2 className="h-3.5 w-3.5" />

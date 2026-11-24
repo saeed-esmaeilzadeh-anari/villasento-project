@@ -59,6 +59,7 @@ const initialForm: FormState = {
 
 export function ListingForm({ editId }: { editId?: string }) {
   const { me, loading, openAuth } = useAuth();
+  const isAdminEditor = !!me && (me.role === "ADMIN" || me.role === "SUPER_ADMIN");
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(initialForm);
@@ -187,10 +188,12 @@ export function ListingForm({ editId }: { editId?: string }) {
         ? p.videos
         : parseStoredPropertyVideos(p.videoUrl, p.videoPosterUrl),
       tourUrl: p.tourUrl ?? "",
-      contactName: p.owner.name, contactPhone: "", contactPreference: p.contactPreference ?? "BOTH",
+      contactName: isAdminEditor ? (p.adminEditableContactName ?? "") : p.owner.name,
+      contactPhone: isAdminEditor ? (p.adminEditableContactPhone ?? "") : "",
+      contactPreference: p.contactPreference ?? "BOTH",
     }));
     setDraftLoaded(true);
-  }, [editId, me?.id, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError]);
+  }, [editId, me?.id, isAdminEditor, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError]);
 
   // Restore the locally saved draft only after the server listing has been
   // loaded (when editing), so local unsaved changes take precedence.
@@ -344,7 +347,9 @@ export function ListingForm({ editId }: { editId?: string }) {
         videos: form.videos,
         tourUrl: form.tourUrl || undefined,
         contactName: form.contactName || undefined,
-        contactPhone: form.contactPhone || me?.phone,
+        // Admin edit mode must preserve or intentionally edit the listing's saved
+        // contact phone; never substitute the administrator's account phone.
+        contactPhone: isAdminEditor ? form.contactPhone : form.contactPhone || me?.phone,
         contactPreference: form.contactPreference,
         images: form.images,
         amenityKeys: form.amenities,
@@ -366,7 +371,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       }
       setDraftRecovered(false);
       qc.invalidateQueries({ queryKey: ["my-listings"] });
-      navigate("/account/listings");
+      navigate(isAdminEditor ? "/admin/listings" : "/account/listings");
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -536,7 +541,7 @@ export function ListingForm({ editId }: { editId?: string }) {
             icon={<Save className="h-10 w-10" />}
             title="آگهی برای ویرایش در دسترس نیست"
             desc="ممکن است آگهی حذف شده باشد یا دسترسی ویرایش آن برای حساب شما وجود نداشته باشد."
-            action={<Button variant="outline" onClick={() => navigate("/account/listings")}>بازگشت به آگهی‌های من</Button>}
+            action={<Button variant="outline" onClick={() => navigate(isAdminEditor ? "/admin/listings" : "/account/listings")}>{isAdminEditor ? "بازگشت به مدیریت آگهی‌ها" : "بازگشت به آگهی‌های من"}</Button>}
           />
         </div>
       ) : editId && !draftLoaded ? (
@@ -553,6 +558,11 @@ export function ListingForm({ editId }: { editId?: string }) {
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
           آگهی پس از ثبت، توسط کارشناسان {BRAND} بررسی و حداکثر ظرف ۲۴ ساعت منتشر می‌شود. اعتبار هر آگهی {faNum(60)} روز است.
         </p>
+        {isAdminEditor && editId && (
+          <p className="mt-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-6 text-primary">
+            ویرایش مدیریتی: امکان اصلاح اطلاعات، تصاویر، ویدیوها و اطلاعات تماس وجود دارد. وضعیت فعلی آگهی هنگام ذخیره حفظ می‌شود؛ مگر اینکه آن را برای بررسی مجدد ارسال کنید.
+          </p>
+        )}
         <p className="text-[11px] text-muted-foreground mt-2">
           اطلاعات فرم به‌صورت خودکار روی همین دستگاه ذخیره می‌شود و پس از تازه‌سازی صفحه قابل بازیابی است.
           {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره‌شده قبلی بازیابی شد.</span>}

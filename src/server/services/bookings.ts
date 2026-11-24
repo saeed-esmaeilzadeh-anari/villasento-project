@@ -204,7 +204,7 @@ export async function createBooking(user: SafeUser, input: CreateBookingInput) {
   });
 
   await audit({ actorId: user.id, action: "BOOKING_CREATE", entity: "Booking", entityId: created.id, meta: { code: created.code } });
-  const hostLink = prop.transactionType === "STAY" ? "/host/stays?tab=bookings" : "/host/bookings";
+  const hostLink = "/host/stays?tab=bookings";
   await notify(prop.hostId, "BOOKING", "درخواست رزرو جدید", `رزرو ${created.code} برای «${prop.title}» ثبت شد و در انتظار پرداخت است.`, hostLink);
   return created;
 }
@@ -340,7 +340,7 @@ export async function cancelBooking(user: SafeUser, id: string, reason?: string)
     }
   }
 
-  await notify(booking.property.hostId, "BOOKING", "رزرو لغو شد", `رزرو ${booking.code} ${isOwner ? "توسط مهمان" : "توسط میزبان"} لغو شد.`, "/host/bookings");
+  await notify(booking.property.hostId, "BOOKING", "رزرو لغو شد", `رزرو ${booking.code} ${isOwner ? "توسط مهمان" : "توسط میزبان"} لغو شد.`, "/host/stays?tab=bookings");
   await notify(booking.userId, "BOOKING", "رزرو لغو شد", `رزرو ${booking.code} لغو شد.`, "/account?tab=bookings");
   await audit({ actorId: user.id, action: "BOOKING_CANCEL", entity: "Booking", entityId: id, meta: { penaltyPercent, penalty } });
   return updated;

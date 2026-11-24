@@ -181,6 +181,9 @@ export type PropertyDetailT = PropertyCardT & {
   status: string; rejectionReason: string | null; expiresAt: string | Date | null;
   allAmenities: AmenityT[];
   images: string[];
+  /** Present only for ADMIN/SUPER_ADMIN edit sessions; never exposed to public visitors. */
+  adminEditableContactName?: string | null;
+  adminEditableContactPhone?: string | null;
   owner: OwnerT;
   similar: {
     id: string; slug?: string | null; code: string; title: string; type: string; transactionType: string;

@@ -108,7 +108,7 @@ export async function settlePayment(authority: string, result: "success" | "fail
     return { payment: p, booking: b };
   });
 
-  await notify(payment.booking.property.hostId, "PAYMENT", "پرداخت موفق", `پرداخت رزرو ${payment.booking.code} با موفقیت انجام شد.`, "/host/stays?tab=bookings");
+  await notify(payment.booking.property.hostId, "PAYMENT", "پرداخت موفق", `پرداخت رزرو ${payment.booking.code} با موفقیت انجام شد.`, "/host/bookings");
   await notify(payment.booking.userId, "PAYMENT", "پرداخت موفق", `پرداخت شما برای رزرو ${payment.booking.code} ثبت شد.`, "/account?tab=bookings");
   await audit({ actorId: user?.id, action: "PAYMENT_SUCCESS", entity: "Payment", entityId: payment.id, meta: { refId: verified.refId, amount: payment.amount } });
   return { ...updated, alreadyPaid: false };

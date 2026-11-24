@@ -214,7 +214,7 @@ export class BookingsService {
     });
     await this.notifySrv.notify(
       prop.hostId, "BOOKING", "درخواست رزرو جدید",
-      `رزرو ${created.code} برای «${prop.title}» ثبت شد و در انتظار پرداخت است.`, "/host/stays?tab=bookings",
+      `رزرو ${created.code} برای «${prop.title}» ثبت شد و در انتظار پرداخت است.`, "/host/bookings",
     );
     return created;
   }
@@ -376,7 +376,7 @@ export class BookingsService {
 
     await this.notifySrv.notify(
       booking.property.hostId, "BOOKING", "رزرو لغو شد",
-      `رزرو ${booking.code} ${isOwner ? "توسط مهمان" : "توسط میزبان"} لغو شد.`, "/host/stays?tab=bookings",
+      `رزرو ${booking.code} ${isOwner ? "توسط مهمان" : "توسط میزبان"} لغو شد.`, "/host/bookings",
     );
     await this.notifySrv.notify(
       booking.userId, "BOOKING", "رزرو لغو شد",

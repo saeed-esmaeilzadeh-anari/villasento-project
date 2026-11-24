@@ -42,6 +42,10 @@ model User {
   reviews            Review[]
   assignedVisits     VisitRequest[] @relation("visitAssignee")
   visitRequests      VisitRequest[] @relation("visitRequester")
+  supportAgent       SupportAgent?
+  supportConversations SupportConversation[] @relation("supportConversationUser")
+  supportAssigned      SupportConversation[] @relation("supportConversationAgent")
+  supportMessages      SupportMessage[]
 }
 
 model OtpCode {
@@ -591,8 +595,81 @@ model Faq {
   id       String  @id @default(cuid())
   question String
   answer   String
+  category String  @default("GENERAL")
   sort     Int     @default(0)
   isActive Boolean @default(true)
+}
+
+// ───────────────────────── Support / Online Chat ─────────────────────────
+// پشتیبانی آنلاین ویلاسنتو — گفتگوهای کاربران/مهمان‌ها با کارشناسان.
+// جدول‌های مستقل از Conversation (گفتگوی ملک/میزبان) تا آن فرآیند دست‌نخورده بماند.
+
+model SupportConversation {
+  id                 String             @id @default(cuid())
+  userId             String?
+  guestToken         String?
+  guestName          String?
+  guestPhone         String?
+  assignedAgentId    String?
+  subject            String             @default("")
+  category           String             @default("OTHER")
+  status             String             @default("NEW")
+  priority           String             @default("NORMAL")
+  relatedEntityType  String?
+  relatedEntityId    String?
+  contextJson        String             @default("")
+  unreadForAgent     Int                @default(0)
+  unreadForUser      Int                @default(0)
+  lastMessageAt      DateTime           @default(now())
+  firstResponseAt    DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User?              @relation("supportConversationUser", fields: [userId], references: [id], onDelete: SetNull)
+  assignedAgent      User?              @relation("supportConversationAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  messages           SupportMessage[]
+
+  @@index([userId, status])
+  @@index([guestToken, status])
+  @@index([assignedAgentId, status])
+  @@index([status, lastMessageAt])
+  @@index([relatedEntityType, relatedEntityId])
+  @@index([category, status])
+}
+
+model SupportMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  senderId       String?
+  senderType     String              @default("USER")
+  messageType    String              @default("TEXT")
+  content        String              @default("")
+  fileUrl        String?
+  fileName       String?
+  fileSize       Int?
+  fileMime       String?
+  status         String              @default("SENT")
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  createdAt      DateTime            @default(now())
+  conversation   SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User?               @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([senderType, status])
+  @@index([conversationId, senderType, status])
+}
+
+model SupportAgent {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  availabilityStatus String   @default("OFFLINE")
+  lastSeenAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([availabilityStatus])
+  @@index([lastSeenAt])
 }
 
 model Region {

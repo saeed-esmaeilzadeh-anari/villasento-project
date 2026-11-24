@@ -298,7 +298,7 @@ function ListingsTab() {
             )}
           </div>
           <div className="flex md:flex-col lg:flex-row flex-wrap gap-2 shrink-0">
-            <Button size="sm" variant="outline" asChild><Link to={`/new-listing/${l.id}`}><Pencil className="h-3.5 w-3.5" /> ویرایش آگهی</Link></Button>
+            <Button size="sm" variant="outline" asChild><Link to={`/new-listing/${l.id}`}><Pencil className="h-3.5 w-3.5" /> ویرایش</Link></Button>
             {(l.status === "DRAFT" || l.status === "REJECTED" || l.status === "APPROVED") && (
               <Button size="sm" disabled={submitM.isPending} onClick={() => submitM.mutate(l.id)}><Send className="h-3.5 w-3.5" /> ارسال برای تأیید</Button>
             )}

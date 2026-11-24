@@ -12,6 +12,6 @@ export const GET = handler(async () => {
 /** POST /api/notifications — mark read { ids?: string[] } */
 export const POST = handler(async (req: Request) => {
   const user = await requireUser();
-  const body = await parseBody(req, z.object({ ids: z.array(z.string().min(1)).max(50).optional() }));
+  const body = await parseBody(req, z.object({ ids: z.array(z.string()).optional() }));
   return ok(await Social.markNotificationsRead(user, body.ids));
 });

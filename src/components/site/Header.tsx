@@ -5,7 +5,6 @@ import { useAuth, useCompare } from "@/lib/store";
 import { ThemeSettingsPanel } from "@/components/theme/ThemeSettingsPanel";
 import { Palette as PaletteIcon } from "lucide-react";
 import { Link, navigate } from "@/lib/router";
-import { resolveNotificationRoute } from "@/lib/notificationLinks";
 import { faNum, ROLE_LABELS, BRAND } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -15,11 +14,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Heart, LogOut, Menu, Bell, Home, Search, Building2, ShieldCheck,
   LayoutDashboard, UserRound, KeyRound, Phone, X, UserPlus, GitCompareArrows,
-  Newspaper, PlusCircle, Scale, CheckCheck,
+  Newspaper, PlusCircle, Scale,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -27,30 +26,6 @@ import { useEffect, useState } from "react";
 import { AuthDialog } from "./AuthDialog";
 
 export type MenuItem = { label: string; to: string };
-
-type HeaderNotification = {
-  id: string;
-  title: string;
-  body: string;
-  readAt: string | null;
-  createdAt: string;
-  link?: string | null;
-};
-
-type NotificationResponse = {
-  items: HeaderNotification[];
-  unread: number;
-};
-
-function openNotificationDestination(link: string | null | undefined) {
-  const destination = resolveNotificationRoute(link);
-  if (!destination) return;
-  if (destination.kind === "page") {
-    window.location.assign(destination.href);
-    return;
-  }
-  navigate(destination.href);
-}
 
 export const DEFAULT_MENU: MenuItem[] = [
   { label: "صفحه اصلی", to: "/" },
@@ -82,8 +57,6 @@ function NavLink({ item, className, onClick }: { item: MenuItem; className?: str
 export function Header({ static: isStatic = false }: { static?: boolean } = {}) {
   const { me, loading, openAuth, logout } = useAuth();
   const compareCount = useCompare((s) => s.ids.length);
-  const queryClient = useQueryClient();
-  const notificationQueryKey = ["notifications", me?.id] as const;
   const [themeOpen, setThemeOpen] = useState(false);
   const { data: site } = useQuery({
     queryKey: ["home"],
@@ -91,9 +64,9 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
     staleTime: 5 * 60 * 1000,
     select: (d) => d.site,
   });
-  const { data: notif, isLoading: notificationsLoading } = useQuery<NotificationResponse>({
-    queryKey: notificationQueryKey,
-    queryFn: () => api.get<NotificationResponse>("/api/notifications"),
+  const { data: notif } = useQuery({
+    queryKey: ["notifications", me?.id],
+    queryFn: () => api.get<{ items: { id: string; title: string; body: string; readAt: string | null; createdAt: string; link?: string | null }[]; unread: number }>("/api/notifications"),
     enabled: !!me,
     refetchInterval: 30000,
   });
@@ -103,53 +76,6 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
 
   const canPanel = me && me.role !== "CUSTOMER";
   const isAdmin = me && (me.role === "ADMIN" || me.role === "SUPER_ADMIN");
-
-  const markNotificationRead = async (notification: HeaderNotification) => {
-    if (!notification.readAt) {
-      queryClient.setQueryData<NotificationResponse>(notificationQueryKey, (current) => {
-        if (!current) return current;
-        const wasUnread = current.items.some((item) => item.id === notification.id && !item.readAt);
-        return {
-          ...current,
-          unread: Math.max(0, current.unread - (wasUnread ? 1 : 0)),
-          items: current.items.map((item) =>
-            item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item
-          ),
-        };
-      });
-
-      try {
-        await api.post("/api/notifications", { ids: [notification.id] });
-      } catch {
-        toast.error("وضعیت خوانده‌شدن اعلان ذخیره نشد");
-        void queryClient.invalidateQueries({ queryKey: notificationQueryKey });
-      }
-    }
-
-    if (notification.link) {
-      if (!resolveNotificationRoute(notification.link)) {
-        toast.error("پیوند این اعلان معتبر نیست");
-        return;
-      }
-      openNotificationDestination(notification.link);
-    }
-  };
-
-  const markAllNotificationsRead = async () => {
-    if (!notif?.unread) return;
-    const readAt = new Date().toISOString();
-    queryClient.setQueryData<NotificationResponse>(notificationQueryKey, (current) =>
-      current
-        ? { ...current, unread: 0, items: current.items.map((item) => ({ ...item, readAt: item.readAt ?? readAt })) }
-        : current
-    );
-    try {
-      await api.post("/api/notifications", {});
-    } catch {
-      toast.error("خوانده‌شدن همه اعلان‌ها ذخیره نشد");
-      void queryClient.invalidateQueries({ queryKey: notificationQueryKey });
-    }
-  };
 
   return (
     <>
@@ -274,31 +200,14 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
                   <DropdownMenuContent align="start" className="w-80 max-h-96 overflow-y-auto scrollbar-thin">
                     <DropdownMenuLabel>اعلان‌ها</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {!!notif?.unread && (
-                      <>
-                        <DropdownMenuItem
-                          className="flex items-center gap-2 py-2 text-xs font-semibold text-primary"
-                          onSelect={() => { void markAllNotificationsRead(); }}
-                        >
-                          <CheckCheck className="h-4 w-4" />
-                          همه اعلان‌ها خوانده‌شده علامت‌گذاری شوند
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    )}
-                    {notificationsLoading ? (
-                      <div className="text-center text-sm text-muted-foreground py-6">در حال دریافت اعلان‌ها…</div>
-                    ) : notif?.items?.length ? (
+                    {notif?.items?.length ? (
                       notif.items.map((n) => (
                         <DropdownMenuItem
                           key={n.id}
-                          className={cn("flex-col items-start gap-0.5 py-2.5 cursor-pointer", !n.readAt && "bg-primary/5")}
-                          onSelect={() => { void markNotificationRead(n); }}
+                          className={cn("flex-col items-start gap-0.5 py-2.5", !n.readAt && "bg-primary/5")}
+                          onClick={() => { if (n.link) navigate(n.link); }}
                         >
-                          <span className="flex w-full items-center justify-between gap-2">
-                            <span className="text-sm font-semibold">{n.title}</span>
-                            {!n.readAt && <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-label="خوانده‌نشده" />}
-                          </span>
+                          <span className="text-sm font-semibold">{n.title}</span>
                           <span className="text-xs text-muted-foreground line-clamp-2">{n.body}</span>
                         </DropdownMenuItem>
                       ))

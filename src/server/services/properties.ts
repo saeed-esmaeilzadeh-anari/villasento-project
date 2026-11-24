@@ -7,7 +7,6 @@ import { todayStr, addDays } from "../dates";
 import { getSetting, getSettingNumber } from "../settings";
 import { placeSlug, propertyTypeEn, cityNameToSlug, citySlugToName } from "@/lib/placeSlug";
 import { regionWithDescendantsIds } from "./regions";
-import { parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 
 export { cityNameToSlug, citySlugToName };
 
@@ -436,27 +435,20 @@ export async function propertyDetail(
     take: 6,
   });
 
-  const videos = parseStoredPropertyVideos(prop.videoUrl, prop.videoPosterUrl);
   const detail = {
     ...mapCard(prop as unknown as PropertyRow),
     description: prop.description,
     floors: prop.floors,
     paymentTerms: prop.paymentTerms,
     amenitiesExtra: prop.amenitiesExtra ? prop.amenitiesExtra.split(",").map((s) => s.trim()).filter(Boolean) : [],
-    videoUrl: videos[0]?.url ?? null,
-    videoPosterUrl: videos[0]?.posterUrl ?? null,
-    videos,
+    videoUrl: prop.videoUrl,
+    videoPosterUrl: prop.videoPosterUrl,
     tourUrl: prop.tourUrl,
     status: prop.status,
     rejectionReason: prop.rejectionReason,
     expiresAt: prop.expiresAt,
     allAmenities: prop.amenities.map((a) => a.amenity),
     images: prop.images.map((i) => i.url),
-    // Raw contact fields are returned only to admins so admin edits never replace
-    // the owner's contact details with the administrator's own profile values.
-    ...(viewer && isAdmin(viewer)
-      ? { adminEditableContactName: prop.contactName, adminEditableContactPhone: prop.contactPhone }
-      : {}),
     // contact info: phone revealed only when preference allows CALL/BOTH; message allowed when MESSAGE/BOTH
     owner: prop.agent
       ? {
@@ -522,7 +514,6 @@ export type ListingInput = {
   paymentTerms?: string;
   videoUrl?: string;
   videoPosterUrl?: string;
-  videos?: PropertyVideo[];
   tourUrl?: string;
   contactName?: string;
   contactPhone?: string;
@@ -581,9 +572,6 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
   // submitted listings then go live immediately
   const autoPublish = forSubmit && (await getSetting("listing.requireApproval")) === "false";
   const location = await resolveLocation(input);
-  const storedVideoFields = input.videos !== undefined
-    ? serializePropertyVideos(input.videos)
-    : { videoUrl: input.videoUrl ?? null, videoPosterUrl: input.videoPosterUrl ?? null };
   if (input.transactionType && !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله نامعتبر است");
   if (input.type && !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک نامعتبر است");
 
@@ -612,7 +600,8 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
       rentAmount: input.rentAmount ?? null,
       negotiable: !!input.negotiable,
       paymentTerms: input.paymentTerms ?? null,
-      ...storedVideoFields,
+      videoUrl: input.videoUrl ?? null,
+      videoPosterUrl: input.videoPosterUrl ?? null,
       tourUrl: input.tourUrl ?? null,
       contactName: input.contactName ?? user.fullName ?? null,
       contactPhone: input.contactPhone ?? user.phone,
@@ -681,24 +670,13 @@ async function assertOwnership(user: SafeUser, propertyId: string) {
 }
 
 export async function updateProperty(user: SafeUser, id: string, input: ListingInput) {
-  const existing = await assertOwnership(user, id);
-  const adminEdit = isAdmin(user);
+  await assertOwnership(user, id);
   const forSubmit = !!input.submit;
-  // Published ads are edited in place (without resubmission), but their required
-  // publication fields must remain valid on the server as well as in the UI.
-  if (forSubmit || existing.status === "PUBLISHED") validateListing(input, true);
+  if (forSubmit) validateListing(input, true);
 
   const data: Record<string, unknown> = {};
-  const strFields = ["title", "description", "address", "type", "transactionType", "documentStatus", "amenitiesExtra", "paymentTerms", "tourUrl", "contactName", "contactPhone", "contactPreference"] as const;
+  const strFields = ["title", "description", "address", "type", "transactionType", "documentStatus", "amenitiesExtra", "paymentTerms", "videoUrl", "videoPosterUrl", "tourUrl", "contactName", "contactPhone", "contactPreference"] as const;
   for (const f of strFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
-  if (input.contactName !== undefined) data.contactName = input.contactName.trim() || null;
-  if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim() || null;
-  if (input.videos !== undefined) {
-    Object.assign(data, serializePropertyVideos(input.videos));
-  } else {
-    if (input.videoUrl !== undefined) data.videoUrl = input.videoUrl || null;
-    if (input.videoPosterUrl !== undefined) data.videoPosterUrl = input.videoPosterUrl || null;
-  }
   const numFields = ["bedrooms", "bathrooms", "floors", "landArea", "buildArea", "buildYear"] as const;
   for (const f of numFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
   const moneyFields = ["salePrice", "rahnAmount", "rentAmount"] as const;
@@ -745,35 +723,7 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
     }
   }
 
-  await audit({
-    actorId: user.id,
-    action: adminEdit ? "LISTING_ADMIN_UPDATE" : forSubmit ? "LISTING_RESUBMIT" : "LISTING_UPDATE",
-    entity: "Property",
-    entityId: id,
-    meta: adminEdit ? { status: existing.status, changedBy: user.role } : undefined,
-  });
-
-  // Keep the listing owner informed when an administrator corrects their ad.
-  // A published listing opens publicly; a moderated listing opens the owner's
-  // listing workspace, where its current status and details are available.
-  if (adminEdit && (await getSetting("notify.listingStatus")) !== "false") {
-    try {
-      await db.notification.create({
-        data: {
-          userId: existing.hostId,
-          type: "LISTING",
-          title: "آگهی شما توسط مدیریت اصلاح شد",
-          body: `اطلاعات آگهی «${updated.title}» توسط تیم ویلاسنتو ویرایش شد.`,
-          link: existing.status === "PUBLISHED"
-            ? `#/property/${updated.slug ?? id}`
-            : "#/account/listings",
-        },
-      });
-    } catch (error) {
-      console.error("[NOTIFY_FAILED] admin listing edit", error);
-    }
-  }
-
+  await audit({ actorId: user.id, action: forSubmit ? "LISTING_RESUBMIT" : "LISTING_UPDATE", entity: "Property", entityId: id });
   return updated;
 }
 

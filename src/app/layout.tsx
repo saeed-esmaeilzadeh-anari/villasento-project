@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { SupportMount } from "@/components/site/support/SupportMount";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
 
@@ -119,6 +120,7 @@ export default function RootLayout({
       <body className="antialiased bg-background text-foreground font-sans min-h-screen">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         {children}
+        <SupportMount />
         <Toaster position="top-center" richColors closeButton dir="rtl" />
       </body>
     </html>

@@ -57,15 +57,12 @@ export async function createVisitRequest(user: SafeUser | null, input: {
   if (prop.agentId) notifyUserIds.add(prop.agentId);
   const admins = await db.user.findMany({ where: { role: { in: ["ADMIN", "SUPER_ADMIN"] } }, select: { id: true } });
   for (const a of admins) notifyUserIds.add(a.id);
-  const adminIds = new Set(admins.map((admin) => admin.id));
   await db.notification.createMany({
     data: [...notifyUserIds].map((userId) => ({
       userId, type: "VISIT",
       title: "درخواست بازدید جدید",
       body: `برای «${prop.title}» درخواست بازدید از طرف ${visit.name} ثبت شد.`,
-      // Owners and agents must land in their own visit requests; only admins
-      // may be sent to the moderation queue.
-      link: adminIds.has(userId) ? "#/admin/visits" : "#/account/visits",
+      link: "#/admin/visits",
     })),
   });
 

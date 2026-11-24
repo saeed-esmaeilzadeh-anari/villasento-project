@@ -344,7 +344,7 @@ function BannerForm({ banner, onSave, busy }: { banner: Partial<BannerT> | null;
 }
 
 // ───────── FAQs ─────────
-type FaqT = { id: string; question: string; answer: string; sort: number; isActive: boolean };
+type FaqT = { id: string; question: string; answer: string; category?: string; sort: number; isActive: boolean };
 
 function FaqsAdmin() {
   const qc = useQueryClient();
@@ -399,9 +399,22 @@ function FaqsAdmin() {
   );
 }
 
+const FAQ_CATEGORIES = [
+  { key: "GENERAL", label: "عمومی" },
+  { key: "LISTING", label: "ثبت و مدیریت آگهی" },
+  { key: "STAY", label: "اقامتگاه‌ها" },
+  { key: "BUY_SELL", label: "خرید و فروش" },
+  { key: "RENT", label: "رهن و اجاره" },
+  { key: "RESERVATION", label: "رزرو اقامتگاه" },
+  { key: "ACCOUNT", label: "حساب کاربری" },
+  { key: "PAYMENT", label: "مالی و پرداخت" },
+  { key: "RULES", label: "قوانین و مقررات" },
+];
+
 function FaqForm({ faq, onSave, busy }: { faq: Partial<FaqT> | null; onSave: (p: Record<string, unknown>) => void; busy: boolean }) {
   const [question, setQuestion] = useState(faq?.question ?? "");
   const [answer, setAnswer] = useState(faq?.answer ?? "");
+  const [category, setCategory] = useState(faq?.category ?? "GENERAL");
   const [sort, setSort] = useState(String(faq?.sort ?? 0));
   const [isActive, setIsActive] = useState(faq?.isActive ?? true);
   return (
@@ -414,6 +427,13 @@ function FaqForm({ faq, onSave, busy }: { faq: Partial<FaqT> | null; onSave: (p:
         <Label htmlFor="fq-a">پاسخ *</Label>
         <Textarea id="fq-a" rows={4} value={answer} onChange={(e) => setAnswer(e.target.value)} />
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="fq-c">دسته‌بندی</Label>
+        <select id="fq-c" dir="rtl" value={category} onChange={(e) => setCategory(e.target.value)}
+          className="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
+          {FAQ_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </div>
       <div className="flex items-center gap-4">
         <div className="space-y-1.5 flex-1">
           <Label htmlFor="fq-s">ترتیب</Label>
@@ -424,7 +444,7 @@ function FaqForm({ faq, onSave, busy }: { faq: Partial<FaqT> | null; onSave: (p:
           <span className="text-sm font-bold">فعال</span>
         </label>
       </div>
-      <Button className="w-full" disabled={busy || !question.trim() || !answer.trim()} onClick={() => onSave({ question, answer, sort: Number(sort) || 0, isActive })}>ذخیره</Button>
+      <Button className="w-full" disabled={busy || !question.trim() || !answer.trim()} onClick={() => onSave({ question, answer, category, sort: Number(sort) || 0, isActive })}>ذخیره</Button>
     </div>
   );
 }

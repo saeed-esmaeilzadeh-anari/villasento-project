@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { api, type StayDetailT, type StayAvailabilityT } from "@/lib/api";
 import { JalaliRangeCalendar, type CalNightData } from "@/components/site/JalaliRangeCalendar";
 import { GuestsSelector, type Guests } from "@/components/site/GuestsSelector";
@@ -63,6 +64,13 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const [bookingDone, setBookingDone] = useState<{ code: string; total: number; nights: number; expiresAt: string | null } | null>(null);
   const [favBusy, setFavBusy] = useState(false);
   const [guestName, setGuestName] = useState("");
+  // support-messenger context: this stay
+  useEffect(() => {
+    if (d?.id && d.title) {
+      setSupportContext({ type: "STAY", id: d.id, title: d.title, url: `/stay/${d.slug ?? d.id}`, image: d.images?.[0] });
+    }
+    return () => clearSupportContext();
+  }, [d?.id, d?.title]);
   const [guestPhone, setGuestPhone] = useState("");
 
   useEffect(() => {

@@ -174,6 +174,7 @@ export function SupportWidget() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [guide, setGuide] = useState<GuideT | null>(null);
   const [notified, setNotified] = useState(false);
+  const [systemError, setSystemError] = useState<string | null>(null);
 
   const isAgentUser = identity?.kind === "user" && ["ADMIN", "SUPER_ADMIN", "AGENT"].includes(identity.role);
 
@@ -185,8 +186,26 @@ export function SupportWidget() {
       setIdentity(b.identity);
       setUnreadCount(b.unreadCount);
       setAgents(b.agents ?? []);
+      setSystemError(null);
       return b;
-    } catch { return null; }
+    } catch (error) {
+      // Do not translate a failed production API/database request into "no
+      // agent online". Keep a separate connection state for truthful feedback.
+      setSystemError((error as Error).message || "اتصال به سامانه پشتیبانی برقرار نشد");
+      return null;
+    }
+  }, []);
+
+  const refreshPresence = useCallback(async () => {
+    try {
+      const result = await jget<{ agents: AgentT[] }>("/api/support/presence");
+      setAgents(result.agents ?? []);
+      setSystemError(null);
+      return result.agents ?? [];
+    } catch (error) {
+      setSystemError((error as Error).message || "دریافت وضعیت کارشناسان ناموفق بود");
+      return null;
+    }
   }, []);
 
   const refreshConversations = useCallback(async () => {
@@ -209,21 +228,57 @@ export function SupportWidget() {
     });
   }, [refreshBootstrap, refreshConversations]);
 
-  // Agent heartbeat: real presence rows every 30s (visible tabs only)
+  // Every visitor reads durable database presence; this is the fallback when
+  // the hosting proxy/process does not share the in-memory SSE hub.
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const result = await jget<{ agents: AgentT[] }>("/api/support/presence");
+        if (active) {
+          setAgents(result.agents ?? []);
+          setSystemError(null);
+        }
+      } catch (error) {
+        if (active) setSystemError((error as Error).message || "دریافت وضعیت کارشناسان ناموفق بود");
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
+  // Persist a real database heartbeat for each authenticated support operator.
   useEffect(() => {
     if (!isAgentUser) return;
-    const beat = () => {
+    let active = true;
+    const beat = async () => {
       if (document.visibilityState !== "visible") return;
-      fetch("/api/support/presence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({}),
-      }).catch(() => {});
+      try {
+        const result = await jpost<{ ok: boolean; agents: AgentT[] }>("/api/support/presence", {});
+        if (!result.ok) throw new Error("سرور حضور کارشناس را ثبت نکرد");
+        if (active) {
+          setAgents(result.agents ?? []);
+          setSystemError(null);
+        }
+      } catch (error) {
+        if (active) setSystemError((error as Error).message || "ثبت حضور کارشناس ناموفق بود");
+      }
     };
-    beat();
-    const t = setInterval(beat, 30_000);
-    return () => clearInterval(t);
+    void beat();
+    const timer = window.setInterval(beat, 30_000);
+    document.addEventListener("visibilitychange", beat);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", beat);
+    };
   }, [isAgentUser]);
 
   const openWindow = useCallback(() => {
@@ -306,6 +361,9 @@ export function SupportWidget() {
 
   // status line — real presence states
   const statusLine = useMemo(() => {
+    if (systemError) {
+      return { text: "اتصال به سامانه پشتیبانی برقرار نشد؛ لطفاً کمی بعد تلاش کنید", tone: "error" as const, dot: "bg-red-500" };
+    }
     const onlineAvailable = agents.filter((a) => a.online && a.status === "AVAILABLE");
     const onlineBusy = agents.filter((a) => a.online && a.status === "BUSY");
     if (onlineAvailable.length > 0) {
@@ -318,7 +376,7 @@ export function SupportWidget() {
       return { text: "پیام شما ثبت شد و در انتظار پاسخ است", tone: "waiting" as const, dot: "bg-sky-400" };
     }
     return { text: "در حال حاضر کارشناسی آنلاین نیست", tone: "offline" as const, dot: "bg-stone-400" };
-  }, [agents, conversations]);
+  }, [agents, conversations, systemError]);
 
   const startOrOpenChat = useCallback(() => {
     setTab("chats");
@@ -483,7 +541,7 @@ function HomeTab({
   conversations,
 }: {
   agents: AgentT[];
-  statusLine: { text: string; tone: "online" | "busy" | "waiting" | "offline"; dot: string };
+  statusLine: { text: string; tone: "online" | "busy" | "waiting" | "offline" | "error"; dot: string };
   onStartChat: () => void;
   onOpenThread: (id: string) => void;
   conversations: ConversationT[];

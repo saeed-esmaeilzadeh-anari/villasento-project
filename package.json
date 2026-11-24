@@ -16,7 +16,8 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "admin:bootstrap": "bun scripts/bootstrap-admin.ts",
     "test:property-videos": "node --experimental-strip-types --experimental-default-type=module scripts/test-property-videos.mjs",
-    "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs"
+    "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
+    "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

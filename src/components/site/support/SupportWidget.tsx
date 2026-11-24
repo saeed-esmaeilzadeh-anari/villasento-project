@@ -231,28 +231,17 @@ export function SupportWidget() {
   // Every visitor reads durable database presence; this is the fallback when
   // the hosting proxy/process does not share the in-memory SSE hub.
   useEffect(() => {
-    let active = true;
-    const refresh = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const result = await jget<{ agents: AgentT[] }>("/api/support/presence");
-        if (active) {
-          setAgents(result.agents ?? []);
-          setSystemError(null);
-        }
-      } catch (error) {
-        if (active) setSystemError((error as Error).message || "دریافت وضعیت کارشناسان ناموفق بود");
-      }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshPresence();
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 30_000);
-    document.addEventListener("visibilitychange", refresh);
+    refreshWhenVisible();
+    const timer = window.setInterval(refreshWhenVisible, 30_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
-      active = false;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, []);
+  }, [refreshPresence]);
 
   // Persist a real database heartbeat for each authenticated support operator.
   useEffect(() => {

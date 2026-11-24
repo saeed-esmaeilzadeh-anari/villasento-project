@@ -22,7 +22,8 @@ import {
 
 type SupportHealthT = {
   ok: boolean;
-  schemaReady: boolean;
+  schemaReady: boolean | null;
+  databaseReachable?: boolean;
   message?: string;
   code?: string;
   currentUser: { role: string; isSupportAgent: boolean };
@@ -190,7 +191,7 @@ function SupportDashboard({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="space-y-5">
-      {health.data && !health.data.schemaReady ? (
+      {health.data && health.data.schemaReady === false ? (
         <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-red-900">
           <div className="flex items-center gap-2 font-black text-sm">
             <AlertTriangle className="h-4 w-4 shrink-0" /> دیتابیس پشتیبانی روی این سرور آماده نیست
@@ -202,6 +203,16 @@ function SupportDashboard({ onOpen }: { onOpen: (id: string) => void }) {
               <RefreshCw className="h-3.5 w-3.5" /> بررسی دوباره
             </button>
           </div>
+        </div>
+      ) : health.data && health.data.schemaReady === null ? (
+        <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
+          <div className="flex items-center gap-2 font-black text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0" /> ارتباط با دیتابیس یا بررسی سلامت برقرار نیست
+          </div>
+          <p className="mt-1 text-xs leading-6">{health.data.message}</p>
+          <button onClick={() => { void health.refetch(); }} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-bold hover:bg-white">
+            <RefreshCw className="h-3.5 w-3.5" /> بررسی دوباره
+          </button>
         </div>
       ) : health.isError ? (
         <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900">

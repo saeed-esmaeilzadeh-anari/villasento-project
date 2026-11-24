@@ -161,9 +161,15 @@ export async function adminFaqs(user: SafeUser) {
   return db.faq.findMany({ orderBy: { sort: "asc" } });
 }
 
-export async function upsertFaq(user: SafeUser, data: { id?: string; question: string; answer: string; sort?: number; isActive?: boolean }) {
+export async function upsertFaq(user: SafeUser, data: { id?: string; question: string; answer: string; category?: string; sort?: number; isActive?: boolean }) {
   if (!isAdmin(user)) throw forbidden();
-  const payload = { question: data.question, answer: data.answer, sort: data.sort ?? 0, isActive: data.isActive ?? true };
+  const payload = {
+    question: data.question,
+    answer: data.answer,
+    category: data.category || "GENERAL",
+    sort: data.sort ?? 0,
+    isActive: data.isActive ?? true,
+  };
   if (data.id) await db.faq.update({ where: { id: data.id }, data: payload });
   else await db.faq.create({ data: payload });
   return { ok: true };

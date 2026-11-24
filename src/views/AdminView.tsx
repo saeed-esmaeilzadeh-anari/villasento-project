@@ -84,7 +84,7 @@ export function AdminView({ section }: { section?: string }) {
                 onClick={() => navigate(`/admin/${s.key}`)}
                 className={cn(
                   "flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
-                  active === s.key ? "bg-primary text-primary-foreground shadow" : "hover:bg-muted border bg-card"
+                  renderActive === s.key ? "bg-primary text-primary-foreground shadow" : "hover:bg-muted border bg-card"
                 )}
                 aria-current={active === s.key ? "page" : undefined}
               >

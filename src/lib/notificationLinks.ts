@@ -11,24 +11,30 @@ export function resolveNotificationRoute(link: string | null | undefined): Notif
   const raw = link?.trim();
   if (!raw || /[\u0000-\u001f\\]/.test(raw)) return null;
 
-  if (raw.startsWith("#/")) {
-    return { kind: "spa", href: raw.slice(1) };
-  }
-  if (raw.startsWith("/#/")) {
-    return { kind: "spa", href: raw.slice(2) };
-  }
+  const isHashRoute = raw.startsWith("#/") || raw.startsWith("/#/");
+  const candidate = raw.startsWith("#/")
+    ? raw.slice(1)
+    : raw.startsWith("/#/")
+      ? raw.slice(2)
+      : raw;
 
   // Notification destinations are always relative to the current site. Reject
   // external, protocol-relative and script-like URLs instead of navigating them.
-  if (!raw.startsWith("/") || raw.startsWith("//")) return null;
+  if (!candidate.startsWith("/") || candidate.startsWith("//")) return null;
 
   let url: URL;
   try {
-    url = new URL(raw, "https://vilasento.invalid");
+    url = new URL(candidate, "https://vilasento.invalid");
   } catch {
     return null;
   }
   if (url.origin !== "https://vilasento.invalid") return null;
+
+  // Backward compatibility for notifications created before the dedicated
+  // host bookings page was consolidated into Host Stays.
+  if (url.pathname === "/host/bookings") {
+    return { kind: "page", href: "/host/stays?tab=bookings" };
+  }
 
   const href = `${url.pathname}${url.search}${url.hash}`;
   const cleanPage =
@@ -40,5 +46,5 @@ export function resolveNotificationRoute(link: string | null | undefined): Notif
     url.pathname.startsWith("/article/") ||
     url.pathname.startsWith("/page/");
 
-  return { kind: cleanPage ? "page" : "spa", href };
+  return { kind: cleanPage ? "page" : isHashRoute ? "spa" : "spa", href };
 }

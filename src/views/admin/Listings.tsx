@@ -150,9 +150,11 @@ export function ListingsSection() {
                 <Button size="sm" variant={l.isFeatured ? "secondary" : "outline"} onClick={() => act.mutate({ action: "toggle-featured", id: l.id })} aria-label="ویژه کردن">
                   <Star className={cn("h-3.5 w-3.5", l.isFeatured && "fill-amber-500 text-amber-500")} />
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
-                  <Pencil className="h-3.5 w-3.5" /> ویرایش
-                </Button>
+                {l.transactionType !== "STAY" && (
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
+                    <Pencil className="h-3.5 w-3.5" /> ویرایش
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => setDetail(l)} aria-label="جزئیات"><Eye className="h-3.5 w-3.5" /></Button>
                 <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => { if (window.confirm("حذف قطعی آگهی؟")) act.mutate({ action: "delete", id: l.id }); }} aria-label="حذف">
                   <Trash2 className="h-3.5 w-3.5" />

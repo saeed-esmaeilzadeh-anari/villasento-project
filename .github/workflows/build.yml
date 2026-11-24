@@ -40,6 +40,8 @@ jobs:
         run: npm run test:property-videos
       - name: Run notification routing regression tests
         run: npm run test:notification-links
+      - name: Run support-agent presence tests
+        run: npm run test:support-presence
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

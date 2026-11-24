@@ -120,7 +120,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
 
       try {
         await api.post("/api/notifications", { ids: [notification.id] });
-      } catch (error) {
+      } catch {
         toast.error("وضعیت خوانده‌شدن اعلان ذخیره نشد");
         void queryClient.invalidateQueries({ queryKey: notificationQueryKey });
       }

@@ -682,7 +682,7 @@ async function assertOwnership(user: SafeUser, propertyId: string) {
 
 export async function updateProperty(user: SafeUser, id: string, input: ListingInput) {
   const existing = await assertOwnership(user, id);
-  const adminEdit = isAdmin(user) && existing.hostId !== user.id;
+  const adminEdit = isAdmin(user);
   const forSubmit = !!input.submit;
   // Published ads are edited in place (without resubmission), but their required
   // publication fields must remain valid on the server as well as in the UI.
@@ -691,6 +691,8 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
   const data: Record<string, unknown> = {};
   const strFields = ["title", "description", "address", "type", "transactionType", "documentStatus", "amenitiesExtra", "paymentTerms", "tourUrl", "contactName", "contactPhone", "contactPreference"] as const;
   for (const f of strFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
+  if (input.contactName !== undefined) data.contactName = input.contactName.trim() || null;
+  if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim() || null;
   if (input.videos !== undefined) {
     Object.assign(data, serializePropertyVideos(input.videos));
   } else {

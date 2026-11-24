@@ -17,8 +17,22 @@ import { StatCard, EmptyState } from "@/components/site/misc";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Headset, MessagesSquare, Users, Clock3, Eye, CircleDot, Search, ChevronLeft,
-  UserCheck, Lock, ExternalLink, Send, Loader2, RefreshCw, CheckCheck, XCircle,
+  UserCheck, Lock, ExternalLink, Send, Loader2, RefreshCw, CheckCheck, XCircle, AlertTriangle, CheckCircle2,
 } from "lucide-react";
+
+type SupportHealthT = {
+  ok: boolean;
+  schemaReady: boolean;
+  message?: string;
+  code?: string;
+  currentUser: { role: string; isSupportAgent: boolean };
+  supportAgentsCount?: number;
+  conversationsCount?: number;
+  messagesCount?: number;
+  onlineAgentsCount?: number;
+  currentAgent?: { online: boolean; status: string } | null;
+  checkedAt: string;
+};
 
 type StatsT = {
   scope: string;
@@ -142,6 +156,12 @@ function SupportDashboard({ onOpen }: { onOpen: (id: string) => void }) {
     refetchInterval: 15_000,
   });
 
+  const health = useQuery({
+    queryKey: ["support-agent-health"],
+    queryFn: () => api.get<SupportHealthT>("/api/support/agent/health"),
+    refetchInterval: 30_000,
+  });
+
   const openNew = useQuery({
     queryKey: ["support-admin-convs", "NEW", 1],
     queryFn: () => api.get<{ items: ConvT[] }>("/api/support/agent/conversations?status=NEW&page=1"),
@@ -170,6 +190,36 @@ function SupportDashboard({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="space-y-5">
+      {health.data && !health.data.schemaReady ? (
+        <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-red-900">
+          <div className="flex items-center gap-2 font-black text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0" /> دیتابیس پشتیبانی روی این سرور آماده نیست
+          </div>
+          <p className="mt-2 text-xs leading-6">{health.data.message}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <code dir="ltr" className="rounded-lg bg-white/80 px-2 py-1 text-xs">npm run db:push</code>
+            <button onClick={() => { void health.refetch(); }} className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1.5 text-xs font-bold hover:bg-white">
+              <RefreshCw className="h-3.5 w-3.5" /> بررسی دوباره
+            </button>
+          </div>
+        </div>
+      ) : health.isError ? (
+        <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
+          <div className="flex items-center gap-2 font-black text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0" /> بررسی سلامت پشتیبانی ناموفق بود
+          </div>
+          <p className="mt-1 text-xs leading-6">اتصال به مسیر عیب‌یابی برقرار نشد. نشست کاربر و وضعیت اجرای API را بررسی کنید.</p>
+        </div>
+      ) : health.data?.schemaReady ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <CheckCircle2 className="h-4 w-4" />
+            دیتابیس پشتیبانی آماده است · نقش فعلی: {health.data.currentUser.role}
+            {health.data.currentAgent?.online ? " · حضور شما ثبت شده و آنلاین هستید" : " · حضور شما هنوز آنلاین ثبت نشده است"}
+          </div>
+          <span className="text-[10px]">کارشناس آنلاین: {faNum(health.data.onlineAgentsCount ?? 0)} · گفتگوها: {faNum(health.data.conversationsCount ?? 0)}</span>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard title="کل گفتگوها" value={s?.total ?? 0} icon={<MessagesSquare className="h-5 w-5" />} tone="primary" />
         <StatCard title="جدید" value={s?.newCount ?? 0} icon={<CircleDot className="h-5 w-5" />} tone="warning" hint="نیازمند رسیدگی" />

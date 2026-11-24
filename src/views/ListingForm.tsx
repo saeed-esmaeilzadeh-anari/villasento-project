@@ -7,6 +7,7 @@ import { MAX_PROPERTY_VIDEOS, parseStoredPropertyVideos, type PropertyVideo } fr
 import { Link, navigate } from "@/lib/router";
 import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
+import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { faNum, currentJalaliYear, BRAND, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, priceLine, shortMoney } from "@/lib/fa";
 import { MapView } from "@/components/site/MapView";
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
@@ -62,6 +63,16 @@ export function ListingForm({ editId }: { editId?: string }) {
   const isAdminEditor = !!me && (me.role === "ADMIN" || me.role === "SUPER_ADMIN");
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
+  // Let support staff see which real listing workflow step the visitor is on.
+  useEffect(() => {
+    setSupportContext({
+      type: "LISTING_FLOW",
+      id: editId,
+      step: STEPS[step],
+      url: editId ? `/new-listing/${editId}` : "/new-listing",
+    });
+    return () => clearSupportContext();
+  }, [editId, step]);
   const [form, setForm] = useState<FormState>(initialForm);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);

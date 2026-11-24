@@ -628,26 +628,28 @@ export async function onlineAgents(): Promise<AgentPresenceT[]> {
   // socket by itself: on cPanel/proxy restarts, stale sockets can linger and
   // falsely keep an agent online indefinitely.
   const rows = await db.supportAgent.findMany({
-    where: { user: { isBlocked: false, role: { in: [...SUPPORT_AGENT_ROLES] } } },
     include: { user: { select: { id: true, fullName: true, avatarUrl: true, isBlocked: true, role: true } } },
     orderBy: { lastSeenAt: "desc" },
-    take: 30,
+    take: 100,
   });
   const now = Date.now();
-  return rows.map((row) => {
-    const presence = resolveSupportAgentPresence({
-      role: row.user.role,
-      isBlocked: row.user.isBlocked,
-      availabilityStatus: row.availabilityStatus,
-      lastSeenAt: row.lastSeenAt,
-    }, now);
-    return {
-      id: row.userId,
-      name: row.user.fullName,
-      avatarUrl: row.user.avatarUrl,
-      ...presence,
-    };
-  }).sort((a, b) => Number(b.online) - Number(a.online));
+  return rows
+    .filter((row) => !row.user.isBlocked && isSupportAgentRole(row.user.role))
+    .map((row) => {
+      const presence = resolveSupportAgentPresence({
+        role: row.user.role,
+        isBlocked: row.user.isBlocked,
+        availabilityStatus: row.availabilityStatus,
+        lastSeenAt: row.lastSeenAt,
+      }, now);
+      return {
+        id: row.userId,
+        name: row.user.fullName,
+        avatarUrl: row.user.avatarUrl,
+        ...presence,
+      };
+    })
+    .sort((a, b) => Number(b.online) - Number(a.online));
 }
 
 export async function agentHeartbeat(user: SafeUser, availability?: "AVAILABLE" | "BUSY" | "OFFLINE") {

@@ -8,7 +8,7 @@ import { hashPassword, passwordPolicyError } from "./password";
 export const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: "مدیر ارشد",
   ADMIN: "مدیر",
-  AGENT: "مشاور املاک",
+  AGENT: "مشاور املاک / کارشناس پشتیبانی",
   OWNER: "مالک",
   CUSTOMER: "کاربر عادی",
 };

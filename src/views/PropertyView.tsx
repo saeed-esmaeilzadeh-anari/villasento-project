@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { api, type PropertyDetailT, type Lookups } from "@/lib/api";
 import { Link, navigate } from "@/lib/router";
 import { useAuth, useCompare, useHistory } from "@/lib/store";
@@ -51,6 +52,14 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
   });
+
+  // Attach verified property context to support conversations opened on this page.
+  useEffect(() => {
+    if (p?.id && p.title) {
+      setSupportContext({ type: "PROPERTY", id: p.id, title: p.title, url: `/property/${p.slug ?? p.id}`, image: p.images?.[0] });
+    }
+    return () => clearSupportContext();
+  }, [p?.id, p?.title, p?.slug, p?.images?.[0]]);
 
   // track view (deduped server-side per viewer+day)
   useEffect(() => {

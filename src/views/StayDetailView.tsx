@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { api, type StayDetailT, type StayAvailabilityT } from "@/lib/api";
 import { JalaliRangeCalendar, type CalNightData } from "@/components/site/JalaliRangeCalendar";
 import { GuestsSelector, type Guests } from "@/components/site/GuestsSelector";
@@ -64,6 +65,14 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const [favBusy, setFavBusy] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+
+  // Attach the real accommodation context to support conversations.
+  useEffect(() => {
+    if (d?.id && d.title) {
+      setSupportContext({ type: "STAY", id: d.id, title: d.title, url: `/stay/${d.slug ?? d.id}`, image: d.images?.[0] });
+    }
+    return () => clearSupportContext();
+  }, [d?.id, d?.title, d?.slug, d?.images?.[0]]);
 
   useEffect(() => {
     if (!me) return;

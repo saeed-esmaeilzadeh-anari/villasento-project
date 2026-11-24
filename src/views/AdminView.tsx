@@ -10,7 +10,7 @@ import { faNum, faDateTime } from "@/lib/fa";
 import { StatCard, EmptyState } from "@/components/site/misc";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare,
+  LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
 } from "lucide-react";
 import {
@@ -27,6 +27,7 @@ import { CmsSection } from "./admin/Cms";
 import { RegionsSection } from "./admin/Regions";
 import { SettingsSection } from "./admin/Settings";
 import { AuditSection } from "./admin/Audit";
+import { SupportSection } from "./admin/Support";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -34,6 +35,7 @@ const SECTIONS = [
   { key: "users", label: "کاربران", icon: Users },
   { key: "agents", label: "مشاوران", icon: Briefcase },
   { key: "requests", label: "درخواست‌ها و پیام‌ها", icon: CalendarClock },
+  { key: "support", label: "پشتیبانی آنلاین", icon: Headset },
   { key: "cms", label: "مدیریت محتوا", icon: Newspaper },
   { key: "regions", label: "مناطق جغرافیایی", icon: MapPin },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
@@ -43,14 +45,18 @@ const SECTIONS = [
 export function AdminView({ section }: { section?: string }) {
   const { me, loading } = useAuth();
   const active = section ?? "dashboard";
+  // AGENT accounts are limited to the support workspace.
+  const isFullAdmin = !!me && ["ADMIN", "SUPER_ADMIN"].includes(me.role);
+  const visibleSections = isFullAdmin ? SECTIONS : SECTIONS.filter((item) => item.key === "support");
+  const renderActive = isFullAdmin ? active : "support";
 
   useSeo({ title: "داشبورد مدیریت | ویلاسنتو", noIndex: true });
 
   useEffect(() => {
-    if (!loading && (!me || !["ADMIN", "SUPER_ADMIN"].includes(me.role))) navigate("/?auth=1");
+    if (!loading && (!me || !["ADMIN", "SUPER_ADMIN", "AGENT"].includes(me.role))) navigate("/?auth=1");
   }, [loading, me]);
 
-  if (!me || !["ADMIN", "SUPER_ADMIN"].includes(me.role)) {
+  if (!me || !["ADMIN", "SUPER_ADMIN", "AGENT"].includes(me.role)) {
     return <div className="mx-auto max-w-lg px-4 py-24"><Skeleton className="h-40 rounded-2xl" /></div>;
   }
 
@@ -61,24 +67,24 @@ export function AdminView({ section }: { section?: string }) {
           <h1 className="text-xl font-black flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" /> پنل مدیریت ویلاسنتو
           </h1>
-          <p className="text-xs text-muted-foreground mt-1">{me.fullName ?? faNum(me.phone)} · {me.role === "SUPER_ADMIN" ? "مدیر ارشد" : "مدیر"}</p>
+          <p className="text-xs text-muted-foreground mt-1">{me.fullName ?? faNum(me.phone)} · {me.role === "SUPER_ADMIN" ? "مدیر ارشد" : me.role === "AGENT" ? "کارشناس پشتیبانی" : "مدیر"}</p>
         </div>
-        <a href="/api/admin/export?entity=listings" className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold hover:border-primary/40 hover:text-primary transition-colors">
+        {isFullAdmin && <a href="/api/admin/export?entity=listings" className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold hover:border-primary/40 hover:text-primary transition-colors">
           <Download className="h-4 w-4" /> خروجی Excel آگهی‌ها
-        </a>
+        </a>}
       </div>
 
       <div className="flex flex-col lg:flex-row gap-5">
         {/* sidebar */}
         <aside className="lg:w-60 shrink-0">
           <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0" aria-label="بخش‌های مدیریت">
-            {SECTIONS.map((s) => (
+            {visibleSections.map((s) => (
               <button
                 key={s.key}
                 onClick={() => navigate(`/admin/${s.key}`)}
                 className={cn(
                   "flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
-                  active === s.key ? "bg-primary text-primary-foreground shadow" : "hover:bg-muted border bg-card"
+                  renderActive === s.key ? "bg-primary text-primary-foreground shadow" : "hover:bg-muted border bg-card"
                 )}
                 aria-current={active === s.key ? "page" : undefined}
               >
@@ -89,15 +95,16 @@ export function AdminView({ section }: { section?: string }) {
         </aside>
 
         <div className="flex-1 min-w-0">
-          {active === "dashboard" && <Dashboard />}
-          {active === "listings" && <ListingsSection />}
-          {active === "users" && <UsersSection />}
-          {active === "agents" && <AgentsSection />}
-          {active === "requests" && <RequestsSection />}
-          {active === "cms" && <CmsSection />}
-          {active === "regions" && <RegionsSection />}
-          {active === "settings" && <SettingsSection />}
-          {active === "audit" && <AuditSection />}
+          {renderActive === "dashboard" && <Dashboard />}
+          {renderActive === "listings" && <ListingsSection />}
+          {renderActive === "users" && <UsersSection />}
+          {renderActive === "agents" && <AgentsSection />}
+          {renderActive === "requests" && <RequestsSection />}
+          {renderActive === "cms" && <CmsSection />}
+          {renderActive === "regions" && <RegionsSection />}
+          {renderActive === "settings" && <SettingsSection />}
+          {renderActive === "audit" && <AuditSection />}
+          {renderActive === "support" && <SupportSection />}
         </div>
       </div>
     </div>

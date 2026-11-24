@@ -36,12 +36,26 @@ export const GET = handler(async () => {
     });
   } catch (error) {
     console.error("[SUPPORT_HEALTH_SCHEMA_ERROR]", error);
+    const dbError = error as { code?: string; message?: string };
+    const details = dbError.message ?? "";
+    const schemaMissing =
+      ["P2021", "P2022"].includes(dbError.code ?? "") ||
+      /no such (table|column)|table .* does not exist|column .* does not exist/i.test(details);
+    const databaseUnavailable =
+      ["P1001", "P1002", "P1003", "P1017"].includes(dbError.code ?? "") ||
+      /unable to open database|database is locked|can't reach database|connection.*closed/i.test(details);
+
     return ok({
       ok: false,
-      schemaReady: false,
+      schemaReady: schemaMissing ? false : null,
+      databaseReachable: !databaseUnavailable,
       currentUser: { role: user.role, isSupportAgent: true },
-      code: "SUPPORT_SCHEMA_NOT_READY",
-      message: "جداول سیستم پشتیبانی در دیتابیس متصل به Production آماده نیستند. پس از تهیه نسخه پشتیبان، دستور npm run db:push را با همان DATABASE_URL برنامه اجرا کنید و سپس Node.js را Restart کنید.",
+      code: schemaMissing ? "SUPPORT_SCHEMA_NOT_READY" : databaseUnavailable ? "SUPPORT_DATABASE_UNAVAILABLE" : "SUPPORT_HEALTH_CHECK_FAILED",
+      message: schemaMissing
+        ? "جداول سیستم پشتیبانی در دیتابیس متصل به Production ساخته نشده‌اند. پس از تهیه نسخه پشتیبان، دستور npm run db:push را با همان DATABASE_URL برنامه اجرا کنید و سپس Node.js را Restart کنید."
+        : databaseUnavailable
+          ? "اتصال برنامه به دیتابیس Production برقرار نیست. مسیر DATABASE_URL، دسترسی فایل دیتابیس و لاگ Node.js را بررسی کنید."
+          : "بررسی سلامت پشتیبانی با خطا مواجه شد. لاگ Node.js را بررسی کنید.",
       checkedAt: new Date().toISOString(),
     });
   }

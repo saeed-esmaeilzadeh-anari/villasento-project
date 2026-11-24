@@ -11,7 +11,6 @@ export function resolveNotificationRoute(link: string | null | undefined): Notif
   const raw = link?.trim();
   if (!raw || /[\u0000-\u001f\\]/.test(raw)) return null;
 
-  const isHashRoute = raw.startsWith("#/") || raw.startsWith("/#/");
   const candidate = raw.startsWith("#/")
     ? raw.slice(1)
     : raw.startsWith("/#/")
@@ -46,5 +45,5 @@ export function resolveNotificationRoute(link: string | null | undefined): Notif
     url.pathname.startsWith("/article/") ||
     url.pathname.startsWith("/page/");
 
-  return { kind: cleanPage ? "page" : isHashRoute ? "spa" : "spa", href };
+  return { kind: cleanPage ? "page" : "spa", href };
 }

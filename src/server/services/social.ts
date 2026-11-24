@@ -203,9 +203,15 @@ export async function listNotifications(user: SafeUser) {
 }
 
 export async function markNotificationsRead(user: SafeUser, ids?: string[]) {
-  await db.notification.updateMany({
-    where: { userId: user.id, ...(ids?.length ? { id: { in: ids } } : {}), readAt: null },
+  // An omitted ids field means "mark all as read". An explicit empty array is
+  // a no-op, preventing an accidental empty selection from marking everything.
+  const result = await db.notification.updateMany({
+    where: {
+      userId: user.id,
+      ...(ids !== undefined ? { id: { in: ids } } : {}),
+      readAt: null,
+    },
     data: { readAt: new Date() },
   });
-  return { ok: true };
+  return { ok: true, updated: result.count };
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Link, navigate } from "@/lib/router";
+import { Link, navigate, useRoute } from "@/lib/router";
 import { faNum, faDateTime, shortMoney, TRANSACTION_TYPE_LABELS, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +31,15 @@ type AdminListing = {
 
 export function ListingsSection() {
   const qc = useQueryClient();
-  const [status, setStatus] = useState("ALL");
+  const route = useRoute();
+  const requestedStatus = route.params.get("status");
+  const [status, setStatus] = useState(
+    () => requestedStatus && requestedStatus in LISTING_STATUS_LABELS ? requestedStatus : "ALL",
+  );
+  useEffect(() => {
+    const nextStatus = route.params.get("status");
+    if (nextStatus && nextStatus in LISTING_STATUS_LABELS) setStatus(nextStatus);
+  }, [route.params]);
   const [tt, setTt] = useState("ALL");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");

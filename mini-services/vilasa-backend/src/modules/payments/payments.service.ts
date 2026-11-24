@@ -165,7 +165,7 @@ export class PaymentsService {
 
     await this.notifySrv.notify(
       payment.booking.property.hostId, "PAYMENT", "پرداخت موفق",
-      `پرداخت رزرو ${payment.booking.code} با موفقیت انجام شد.`, "/host/bookings",
+      `پرداخت رزرو ${payment.booking.code} با موفقیت انجام شد.`, "/host/stays?tab=bookings",
     );
     await this.notifySrv.notify(
       payment.booking.userId, "PAYMENT", "پرداخت موفق",

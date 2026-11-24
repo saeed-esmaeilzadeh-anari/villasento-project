@@ -175,6 +175,7 @@ export function SupportWidget() {
   const [guide, setGuide] = useState<GuideT | null>(null);
   const [notified, setNotified] = useState(false);
   const [systemError, setSystemError] = useState<string | null>(null);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
   const isAgentUser = identity?.kind === "user" && ["ADMIN", "SUPER_ADMIN", "AGENT"].includes(identity.role);
 
@@ -186,12 +187,15 @@ export function SupportWidget() {
       setIdentity(b.identity);
       setUnreadCount(b.unreadCount);
       setAgents(b.agents ?? []);
+      setBootstrapError(null);
       setSystemError(null);
       return b;
     } catch (error) {
       // Do not translate a failed production API/database request into "no
       // agent online". Keep a separate connection state for truthful feedback.
-      setSystemError((error as Error).message || "اتصال به سامانه پشتیبانی برقرار نشد");
+      const message = (error as Error).message || "اتصال به سامانه پشتیبانی برقرار نشد";
+      setBootstrapError(message);
+      setSystemError(message);
       return null;
     }
   }, []);
@@ -200,13 +204,13 @@ export function SupportWidget() {
     try {
       const result = await jget<{ agents: AgentT[] }>("/api/support/presence");
       setAgents(result.agents ?? []);
-      setSystemError(null);
+      setSystemError(bootstrapError);
       return result.agents ?? [];
     } catch (error) {
       setSystemError((error as Error).message || "دریافت وضعیت کارشناسان ناموفق بود");
       return null;
     }
-  }, []);
+  }, [bootstrapError]);
 
   const refreshConversations = useCallback(async () => {
     try {

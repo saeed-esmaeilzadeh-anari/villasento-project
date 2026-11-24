@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { shouldScrollToTopOnListingStepChange } from "@/lib/listingStepScroll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage, uploadVideo, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
 import { MAX_PROPERTY_VIDEOS, parseStoredPropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
@@ -63,6 +64,27 @@ export function ListingForm({ editId }: { editId?: string }) {
   const isAdminEditor = !!me && (me.role === "ADMIN" || me.role === "SUPER_ADMIN");
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
+  const previousStepRef = useRef<number | null>(null);
+
+  // A step replaces a large section of the form. Explicitly reset the page
+  // scroll after the new step has rendered so browser scroll anchoring cannot
+  // leave the user midway down the previous step.
+  useEffect(() => {
+    const previousStep = previousStepRef.current;
+    previousStepRef.current = step;
+    if (!shouldScrollToTopOnListingStepChange(previousStep, step)) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({
+        top: 0,
+        left: 0,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [step]);
   // Let support staff see which real listing workflow step the visitor is on.
   useEffect(() => {
     setSupportContext({

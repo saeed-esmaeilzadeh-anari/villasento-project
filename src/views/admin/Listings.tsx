@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Link } from "@/lib/router";
+import { Link, navigate } from "@/lib/router";
 import { faNum, faDateTime, shortMoney, TRANSACTION_TYPE_LABELS, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
-import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck } from "lucide-react";
+import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -141,6 +141,9 @@ export function ListingsSection() {
                 ))}
                 <Button size="sm" variant={l.isFeatured ? "secondary" : "outline"} onClick={() => act.mutate({ action: "toggle-featured", id: l.id })} aria-label="ویژه کردن">
                   <Star className={cn("h-3.5 w-3.5", l.isFeatured && "fill-amber-500 text-amber-500")} />
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
+                  <Pencil className="h-3.5 w-3.5" /> ویرایش
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setDetail(l)} aria-label="جزئیات"><Eye className="h-3.5 w-3.5" /></Button>
                 <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => { if (window.confirm("حذف قطعی آگهی؟")) act.mutate({ action: "delete", id: l.id }); }} aria-label="حذف">

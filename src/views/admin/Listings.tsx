@@ -38,8 +38,16 @@ export function ListingsSection() {
   );
   useEffect(() => {
     const nextStatus = route.params.get("status");
-    if (nextStatus && nextStatus in LISTING_STATUS_LABELS) setStatus(nextStatus);
+    setStatus(nextStatus && nextStatus in LISTING_STATUS_LABELS ? nextStatus : "ALL");
   }, [route.params]);
+
+  const changeStatusFilter = (nextStatus: string) => {
+    setStatus(nextStatus);
+    navigate(
+      nextStatus === "ALL" ? "/admin/listings" : `/admin/listings?status=${encodeURIComponent(nextStatus)}`,
+      { replace: true, keepScroll: true },
+    );
+  };
   const [tt, setTt] = useState("ALL");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
@@ -83,7 +91,7 @@ export function ListingsSection() {
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pr-9" placeholder="جستجوی عنوان / کد آگهی…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={changeStatusFilter}>
           <SelectTrigger size="sm" className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">همه وضعیت‌ها</SelectItem>

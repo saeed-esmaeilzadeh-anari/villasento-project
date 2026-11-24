@@ -452,6 +452,11 @@ export async function propertyDetail(
     expiresAt: prop.expiresAt,
     allAmenities: prop.amenities.map((a) => a.amenity),
     images: prop.images.map((i) => i.url),
+    // Raw contact fields are returned only to admins so admin edits never replace
+    // the owner's contact details with the administrator's own profile values.
+    ...(viewer && isAdmin(viewer)
+      ? { adminEditableContactName: prop.contactName, adminEditableContactPhone: prop.contactPhone }
+      : {}),
     // contact info: phone revealed only when preference allows CALL/BOTH; message allowed when MESSAGE/BOTH
     owner: prop.agent
       ? {
@@ -677,6 +682,7 @@ async function assertOwnership(user: SafeUser, propertyId: string) {
 
 export async function updateProperty(user: SafeUser, id: string, input: ListingInput) {
   const existing = await assertOwnership(user, id);
+  const adminEdit = isAdmin(user) && existing.hostId !== user.id;
   const forSubmit = !!input.submit;
   // Published ads are edited in place (without resubmission), but their required
   // publication fields must remain valid on the server as well as in the UI.
@@ -737,7 +743,35 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
     }
   }
 
-  await audit({ actorId: user.id, action: forSubmit ? "LISTING_RESUBMIT" : "LISTING_UPDATE", entity: "Property", entityId: id });
+  await audit({
+    actorId: user.id,
+    action: adminEdit ? "LISTING_ADMIN_UPDATE" : forSubmit ? "LISTING_RESUBMIT" : "LISTING_UPDATE",
+    entity: "Property",
+    entityId: id,
+    meta: adminEdit ? { status: existing.status, changedBy: user.role } : undefined,
+  });
+
+  // Keep the listing owner informed when an administrator corrects their ad.
+  // A published listing opens publicly; a moderated listing opens the owner's
+  // listing workspace, where its current status and details are available.
+  if (adminEdit && (await getSetting("notify.listingStatus")) !== "false") {
+    try {
+      await db.notification.create({
+        data: {
+          userId: existing.hostId,
+          type: "LISTING",
+          title: "آگهی شما توسط مدیریت اصلاح شد",
+          body: `اطلاعات آگهی «${updated.title}» توسط تیم ویلاسنتو ویرایش شد.`,
+          link: existing.status === "PUBLISHED"
+            ? `#/property/${updated.slug ?? id}`
+            : "#/account/listings",
+        },
+      });
+    } catch (error) {
+      console.error("[NOTIFY_FAILED] admin listing edit", error);
+    }
+  }
+
   return updated;
 }
 

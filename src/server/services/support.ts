@@ -237,6 +237,7 @@ function serializeMessage(m: SupportMessage, senderName: string | null): Support
 // ───────────────────────── access ─────────────────────────
 
 async function getConversationForIdentity(identity: SupportIdentity, id: string) {
+  assertSupportPrismaClient();
   const conv = await db.supportConversation.findUnique({ where: { id }, include: CONVERSATION_INCLUDE });
   if (!conv) throw notFound("گفتگو یافت نشد");
   if (identity.kind === "user") {
@@ -254,6 +255,7 @@ async function getConversationForIdentity(identity: SupportIdentity, id: string)
 // ───────────────────────── visitor API ─────────────────────────
 
 export async function bootstrap(identity: SupportIdentity) {
+  assertSupportPrismaClient();
   const [conversations, unread] = await Promise.all([
     db.supportConversation.findMany({
       where: { ...identityWhere(identity), status: { not: "CLOSED" } },
@@ -276,6 +278,7 @@ export async function bootstrap(identity: SupportIdentity) {
 }
 
 export async function listConversations(identity: SupportIdentity) {
+  assertSupportPrismaClient();
   const rows = await db.supportConversation.findMany({
     where: identityWhere(identity),
     include: CONVERSATION_INCLUDE,
@@ -326,6 +329,7 @@ export async function createConversation(
   identity: SupportIdentity,
   input: { subject?: string; category?: string; context?: ConversationContextInput; guestName?: string; guestPhone?: string }
 ) {
+  assertSupportPrismaClient();
   await limitOrThrow(
     identity.kind === "user" ? `supconv:${identity.user.id}` : `supconv:${identity.token}`,
     8,
@@ -573,6 +577,7 @@ export async function markRead(identity: SupportIdentity, conversationId: string
 
 /** Mark counterpart messages delivered when a live connection appears. */
 export async function markDeliveredFor(identity: SupportIdentity) {
+  assertSupportPrismaClient();
   const viewerIsAgent = identity.kind === "user" && isSupportAgent(identity.user);
   const counterpartType = viewerIsAgent ? "USER" : "AGENT";
   const convs = await db.supportConversation.findMany({
@@ -655,6 +660,7 @@ export async function onlineAgents(): Promise<AgentPresenceT[]> {
 }
 
 export async function agentHeartbeat(user: SafeUser, availability?: "AVAILABLE" | "BUSY" | "OFFLINE") {
+  assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden("این عملیات فقط برای کارشناسان پشتیبانی است");
   const now = new Date();
   // Upsert avoids duplicate-row races when the same account opens multiple tabs.
@@ -775,6 +781,7 @@ async function validateFileRef(ref: string): Promise<{ relPath: string; size: nu
 }
 
 export async function resolveMessageFile(identity: SupportIdentity, messageId: string) {
+  assertSupportPrismaClient();
   const msg = await db.supportMessage.findUnique({ where: { id: messageId } });
   if (!msg || msg.messageType !== "FILE" || !msg.fileUrl) throw notFound("فایل یافت نشد");
   await getConversationForIdentity(identity, msg.conversationId);
@@ -798,6 +805,7 @@ export async function agentConversations(
   user: SafeUser,
   filters: { status?: string; category?: string; assign?: "mine" | "unassigned" | "all"; q?: string; page?: number }
 ) {
+  assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden("این بخش فقط برای کارشناسان پشتیبانی است");
   const { admin, where: scope } = agentScope(user);
   const where: Record<string, unknown> = { ...scope };
@@ -832,6 +840,7 @@ export async function agentConversations(
 }
 
 export async function agentStats(user: SafeUser) {
+  assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden("این بخش فقط برای کارشناسان پشتیبانی است");
   const { admin } = agentScope(user);
   const [byStatus, unread, responseAgg, agents, visitors] = await Promise.all([
@@ -875,6 +884,7 @@ export async function agentStats(user: SafeUser) {
 }
 
 export async function assignConversation(user: SafeUser, conversationId: string, agentUserId: string | null) {
+  assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden();
   const { admin } = agentScope(user);
   if (!admin && agentUserId !== user.id) throw forbidden("انتقال گفتگو فقط توسط مدیر امکان‌پذیر است");
@@ -895,6 +905,7 @@ export async function assignConversation(user: SafeUser, conversationId: string,
 }
 
 export async function setConversationStatus(user: SafeUser, conversationId: string, status: string) {
+  assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden();
   if (!SUPPORT_STATUSES.some((s) => s.key === status)) throw badRequest("وضعیت نامعتبر است");
   const { admin } = agentScope(user);

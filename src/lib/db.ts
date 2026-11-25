@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { assertSupportPrismaCapabilities } from './supportPrismaGuard'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -14,4 +15,9 @@ export const db =
   })
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
-// env-refresh touch
+
+/** Throws a diagnostic error when the runtime client was generated from an old schema. */
+export function assertSupportPrismaClient(): void {
+  assertSupportPrismaCapabilities(db)
+}
+

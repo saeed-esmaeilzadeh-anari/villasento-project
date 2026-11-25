@@ -7,10 +7,10 @@ import {
 const completeClientShape = {
   supportAgent: { findMany() {}, count() {}, upsert() {} },
   supportConversation: {
-    findMany() {}, findUnique() {}, count() {}, create() {}, update() {}, aggregate() {},
+    findMany() {}, findUnique() {}, count() {}, create() {}, update() {}, aggregate() {}, groupBy() {},
   },
   supportMessage: {
-    findMany() {}, count() {}, create() {}, updateMany() {}, update() {},
+    findMany() {}, findUnique() {}, count() {}, create() {}, updateMany() {}, update() {},
   },
 };
 

@@ -7,8 +7,8 @@
  */
 const SUPPORT_PRISMA_CAPABILITIES: Record<string, readonly string[]> = {
   supportAgent: ["findMany", "count", "upsert"],
-  supportConversation: ["findMany", "findUnique", "count", "create", "update", "aggregate"],
-  supportMessage: ["findMany", "count", "create", "updateMany", "update"],
+  supportConversation: ["findMany", "findUnique", "count", "create", "update", "aggregate", "groupBy"],
+  supportMessage: ["findMany", "findUnique", "count", "create", "updateMany", "update"],
 };
 
 export function findMissingSupportPrismaCapabilities(client: unknown): string[] {

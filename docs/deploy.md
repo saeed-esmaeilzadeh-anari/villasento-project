@@ -44,6 +44,24 @@ npm run db:generate
 
 در این Repository، GitHub Actions فقط TypeScript و Build را بررسی می‌کند؛ Workflow انتشار خودکار روی cPanel تعریف نشده است. بنابراین بعد از Merge باید نسخه جدید را روی هاست Deploy و برنامه Node.js را Restart کنید؛ مگر اینکه جداگانه Git Deployment یا Hook انتشار خودکار در cPanel راه‌اندازی کرده باشید.
 
+### رفع خطای Prisma Client قدیمی در پشتیبانی آنلاین
+
+اگر خطاهایی مانند `Cannot read properties of undefined (reading 'findMany')`، `supportAgent.findMany` یا کد سلامت `SUPPORT_PRISMA_CLIENT_OUTDATED` مشاهده شد، مشکل از Prisma Client تولیدشده/منتشرشده است؛ این خطا به‌تنهایی نشانه حذف جدول‌ها نیست و اجرای `db push` راه‌حل آن نیست.
+
+در ریشه **همان Application Root که cPanel اجرا می‌کند**، ابتدا از SQLite نسخه پشتیبان تهیه کنید و مطمئن شوید `DATABASE_URL` به فایل دیتابیس اصلی اشاره می‌کند؛ سپس:
+
+```bash
+npm ci
+npm run db:generate
+npm run build
+```
+
+فرمان `npm run build` نیز خودش `prisma generate` را اجرا می‌کند و پس از Build، وجود Delegateهای پشتیبانی را در Prisma Client اصلی و Prisma Client داخل `.next/standalone` اعتبارسنجی می‌کند. اگر بررسی ناموفق باشد، Build متوقف می‌شود و نباید خروجی ناقص منتشر شود.
+
+در روش Build محلی، **کل خروجی هماهنگ Standalone** را با هم منتشر کنید؛ به‌خصوص `server.js`، پوشه `node_modules` و پوشه `.next`. انتقال فقط فایل‌های `.next/server` یا فقط chunkهای جاوااسکریپت کافی نیست، چون ممکن است Prisma Client قدیمی در زمان اجرا بارگذاری شود. پس از انتشار، برنامه Node.js را از cPanel Restart کنید.
+
+این خطای Delegate به `db:push` نیاز ندارد. فقط اگر Health Check جداگانه خطای `P2021` یا `P2022` و `SUPPORT_SCHEMA_NOT_READY` گزارش کرد، پس از Backup و تأیید دقیق مسیر دیتابیس، تغییر Schema دیتابیس را بررسی کنید. هرگز از `--accept-data-loss` استفاده نکنید.
+
 ### روش مستقیم روی cPanel (Git Version Control)
 
 1. قبل از انتشار، از دیتابیس SQLite و پوشه `uploads/` نسخه پشتیبان بگیرید.

@@ -24,60 +24,105 @@ export async function GET(req: Request): Promise<Response> {
     const encoder = new TextEncoder();
     let handle: { id: string; remove: () => void } | null = null;
     let closed = false;
+    let cleanupStream: (() => void) | null = null;
 
-    const stream = new ReadableStream({
+    const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const send = (event: HubEvent) => {
-          if (closed) throw new Error("stream closed");
-          controller.enqueue(encoder.encode(`event: ${event.name}\ndata: ${JSON.stringify(event.data ?? null)}\n\n`));
-        };
-
-        controller.enqueue(encoder.encode(`retry: 3000\n\n`));
-
-        const isAgent = identity.kind === "user" && isSupportAgent(identity.user);
-        handle = addClient({
-          userId: identity.kind === "user" ? identity.user.id : null,
-          guestToken: identity.kind === "guest" ? identity.token : null,
-          isAgent,
-          send,
-        });
-
-        send({
-          name: "hello",
-          data: {
-            identity: identity.kind === "user" ? { kind: "user", id: identity.user.id, isAgent } : { kind: "guest" },
-            agents: await onlineAgents(),
-          },
-        });
-
-        // Everything queued for this identity is now delivered on the device.
-        try {
-          await markDeliveredFor(identity);
-        } catch { /* best-effort */ }
-
-        const heartbeat = setInterval(() => {
-          if (closed) return;
-          try {
-            controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`));
-          } catch {
-            cleanup();
-          }
-        }, 25_000);
-        if (typeof heartbeat === "object" && "unref" in heartbeat) (heartbeat as { unref: () => void }).unref();
+        let heartbeat: ReturnType<typeof setInterval> | null = null;
 
         const cleanup = () => {
           if (closed) return;
           closed = true;
-          clearInterval(heartbeat);
+          if (heartbeat) clearInterval(heartbeat);
           if (handle) removeClient(handle.id);
-          try { controller.close(); } catch { /* already closed */ }
+          try {
+            controller.close();
+          } catch {
+            // The request may already have been cancelled by the host.
+          }
+        };
+        cleanupStream = cleanup;
+
+        const send = (event: HubEvent) => {
+          if (closed) throw new Error("stream closed");
+          controller.enqueue(
+            encoder.encode(`event: ${event.name}\ndata: ${JSON.stringify(event.data ?? null)}\n\n`)
+          );
         };
 
-        req.signal.addEventListener("abort", cleanup);
+        try {
+          controller.enqueue(encoder.encode("retry: 3000\n\n"));
+
+          const isAgent = identity.kind === "user" && isSupportAgent(identity.user);
+          handle = addClient({
+            userId: identity.kind === "user" ? identity.user.id : null,
+            guestToken: identity.kind === "guest" ? identity.token : null,
+            isAgent,
+            send,
+          });
+
+          // A stale Prisma Client or a missing support table must not reject
+          // ReadableStream.start() and turn the whole SSE response into a 503.
+          // Keep the connection alive with an empty presence snapshot and log
+          // the real cause for the health endpoint / Node.js logs.
+          let agents: Awaited<ReturnType<typeof onlineAgents>> = [];
+          try {
+            agents = await onlineAgents();
+          } catch (error) {
+            console.error("[SUPPORT_STREAM_PRESENCE_ERROR]", error);
+          }
+
+          send({
+            name: "hello",
+            data: {
+              identity:
+                identity.kind === "user"
+                  ? { kind: "user", id: identity.user.id, isAgent }
+                  : { kind: "guest" },
+              agents,
+            },
+          });
+
+          // Delivered receipts are best-effort; failure must not tear down SSE.
+          try {
+            await markDeliveredFor(identity);
+          } catch (error) {
+            console.warn("[SUPPORT_STREAM_DELIVERY_INIT_ERROR]", error);
+          }
+
+          heartbeat = setInterval(() => {
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`));
+            } catch {
+              cleanup();
+            }
+          }, 25_000);
+          if (typeof heartbeat === "object" && "unref" in heartbeat) {
+            (heartbeat as { unref: () => void }).unref();
+          }
+
+          req.signal.addEventListener("abort", cleanup, { once: true });
+        } catch (error) {
+          console.error("[SUPPORT_STREAM_START_ERROR]", error);
+          try {
+            controller.enqueue(
+              encoder.encode(
+                `event: support-error\ndata: ${JSON.stringify({ code: "SUPPORT_STREAM_START_FAILED" })}\n\n`
+              )
+            );
+          } catch {
+            // The stream may already be closed by the platform.
+          }
+          cleanup();
+        }
       },
       cancel() {
-        closed = true;
-        if (handle) removeClient(handle.id);
+        if (cleanupStream) cleanupStream();
+        else {
+          closed = true;
+          if (handle) removeClient(handle.id);
+        }
       },
     });
 
@@ -86,12 +131,11 @@ export async function GET(req: Request): Promise<Response> {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
-        // stream straight through any nginx/proxy layer
         "X-Accel-Buffering": "no",
       },
     });
   } catch (err) {
-    console.error("[SUPPORT_STREAM_ERROR]", err);
+    console.error("[SUPPORT_STREAM_REQUEST_ERROR]", err);
     return new Response("event: error\ndata: {}\n\n", {
       status: 500,
       headers: { "Content-Type": "text/event-stream; charset=utf-8" },

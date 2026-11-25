@@ -17,6 +17,8 @@ export const GET = handler(async () => {
   if (!isSupportAgent(user)) throw forbidden("این بخش فقط برای مدیران و کارشناسان پشتیبانی است");
 
   try {
+    // Verify the configured database independently of generated model delegates.
+    await db.$queryRaw`SELECT 1`;
     assertSupportPrismaClient();
     const [supportAgentsCount, conversationsCount, messagesCount, agents] = await Promise.all([
       db.supportAgent.count(),

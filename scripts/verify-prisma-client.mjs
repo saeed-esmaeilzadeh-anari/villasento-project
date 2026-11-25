@@ -15,8 +15,8 @@ const requireFromRuntime = createRequire(path.join(runtimeRoot, "package.json"))
 
 const required = {
   supportAgent: ["findMany", "count", "upsert"],
-  supportConversation: ["findMany", "findUnique", "count", "create", "update", "aggregate"],
-  supportMessage: ["findMany", "count", "create", "updateMany", "update"],
+  supportConversation: ["findMany", "findUnique", "count", "create", "update", "aggregate", "groupBy"],
+  supportMessage: ["findMany", "findUnique", "count", "create", "updateMany", "update"],
 };
 
 let prisma;

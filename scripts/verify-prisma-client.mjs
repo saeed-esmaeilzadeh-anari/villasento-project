@@ -3,9 +3,14 @@ import path from "node:path";
 
 const projectRoot = process.cwd();
 const standalone = process.argv.includes("--standalone");
-const runtimeRoot = standalone
-  ? path.join(projectRoot, ".next", "standalone")
-  : projectRoot;
+const deployRoot = process.argv.includes("--deploy-root");
+const runtimeRoot = deployRoot
+  ? process.env.STANDALONE_DEPLOY_DIR
+    ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
+    : projectRoot
+  : standalone
+    ? path.join(projectRoot, ".next", "standalone")
+    : projectRoot;
 const requireFromRuntime = createRequire(path.join(runtimeRoot, "package.json"));
 
 const required = {

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
-import { db } from "@/lib/db";
+import { db, assertSupportPrismaClient } from "@/lib/db";
 import { badRequest, forbidden, notFound } from "../http";
 import { limitOrThrow } from "../rateLimit";
 import { audit } from "../audit";
@@ -624,6 +624,8 @@ export type AgentPresenceT = {
 };
 
 export async function onlineAgents(): Promise<AgentPresenceT[]> {
+  // Fail with a clear deployment diagnostic instead of undefined.findMany.
+  assertSupportPrismaClient();
   // The database heartbeat is authoritative. Do not trust a process-local SSE
   // socket by itself: on cPanel/proxy restarts, stale sockets can linger and
   // falsely keep an agent online indefinitely.

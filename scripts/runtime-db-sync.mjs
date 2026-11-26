@@ -66,7 +66,7 @@ export function loadEnvIntoProcess() {
   }
 }
 
-// ── DATABASE_URL helpers ─────────────────────────────────────────────
+// ── DATABASE_URL helpers ──────────────────────────────────────────────
 function sqliteFilePathFromUrl(databaseUrl) {
   if (typeof databaseUrl !== "string") return null;
   let rest = databaseUrl.trim();
@@ -76,7 +76,7 @@ function sqliteFilePathFromUrl(databaseUrl) {
   return path.isAbsolute(rest) ? rest : path.join(process.cwd(), rest);
 }
 
-// ── Schema SQL loading ───────────────────────────────────────────────
+// ── Schema SQL loading ──────────────────────────────────────────────
 function findSchemaSqlFile() {
   const candidates = [
     path.join(process.cwd(), "prisma", "schema.generated.sql"),
@@ -201,7 +201,7 @@ function isAddableColumnDefinition(definition) {
   return true;
 }
 
-// ── Backup ───────────────────────────────────────────────────────────
+// ── Backup ──────────────────────────────────────────────────────
 function backupDatabaseFile(databaseUrl, log) {
   const dbFile = sqliteFilePathFromUrl(databaseUrl);
   if (!dbFile) return null;
@@ -235,7 +235,7 @@ function backupDatabaseFile(databaseUrl, log) {
   }
 }
 
-// ── Main entry ───────────────────────────────────────────────────────
+// ── Main entry ──────────────────────────────────────────────
 /**
  * @param {{ trigger?: string, log?: Pick<Console, "info"|"warn"|"error"> }} [options]
  * @returns {Promise<{status: string, applied?: string[], problems?: string[],

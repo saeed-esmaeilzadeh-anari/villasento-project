@@ -32,6 +32,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# prebuilt standalone deploy bundle (build output, never commit)
+/dist/
+/prisma/schema.generated.sql
 
 # vercel
 .vercel

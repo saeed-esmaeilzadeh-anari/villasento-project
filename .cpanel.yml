@@ -3,8 +3,4 @@ deployment:
   tasks:
     - export APP=/home/vilasen1/villasento-project
     - cd $APP
-    - npm ci
-    - npm run build
-    - cp -f .next/standalone/server.js $APP/server.js
-    - cp -rf .next/standalone/.next $APP/.next-standalone
-    - cp -rf .next/standalone/public $APP/public-standalone
+    - if [ -f .prebuilt-bundle ] && [ -f .next/BUILD_ID ]; then echo "Prebuilt standalone bundle detected — skipping host build/install (nothing to run on the host)."; mkdir -p tmp; touch tmp/restart.txt; else npm ci && npm run build && cp -f .next/standalone/server.js $APP/server.js && cp -rf .next/standalone/.next $APP/.next-standalone; fi

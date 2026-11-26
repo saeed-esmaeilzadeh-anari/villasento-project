@@ -1,6 +1,11 @@
 generator client {
   provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-1.0.x"]
+  // Engine binaries bundled for every realistic cPanel/Linux host so a
+  // prebuilt standalone deployment never needs `prisma generate` on the host.
+  //   debian-openssl-3.0.x → Ubuntu 22+/Debian 12/AlmaLinux 9 (OpenSSL 3)
+  //   debian-openssl-1.1.x → Ubuntu 20/Debian 11/AlmaLinux 8 (OpenSSL 1.1)
+  //   debian-openssl-1.0.x → CentOS 7 / older cPanel hosts (OpenSSL 1.0)
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x", "debian-openssl-1.0.x"]
 }
 
 datasource db {

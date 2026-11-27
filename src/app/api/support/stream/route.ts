@@ -51,7 +51,7 @@ export async function GET(req: Request): Promise<Response> {
         };
 
         try {
-          controller.enqueue(encoder.encode("retry: 3000\n\n"));
+          controller.enqueue(encoder.encode("retry: 15000\n\n"));
 
           const isAgent = identity.kind === "user" && isSupportAgent(identity.user);
           handle = addClient({

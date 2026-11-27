@@ -25,9 +25,12 @@ const required = {
   ],
 };
 const requiredLinuxEngines = [
-  "libquery_engine-debian-openssl-1.0.x.so.node",
+  "libquery_engine-debian-openssl-3.0.x.so.node",
   "libquery_engine-debian-openssl-1.1.x.so.node",
+  "libquery_engine-debian-openssl-1.0.x.so.node",
+  "libquery_engine-rhel-openssl-3.0.x.so.node",
   "libquery_engine-rhel-openssl-1.1.x.so.node",
+  "libquery_engine-rhel-openssl-1.0.x.so.node",
 ];
 
 let prisma;

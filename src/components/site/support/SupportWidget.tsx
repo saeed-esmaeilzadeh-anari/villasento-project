@@ -176,8 +176,10 @@ export function SupportWidget() {
   const [notified, setNotified] = useState(false);
   const [systemError, setSystemError] = useState<string | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const [hasOpenConversation, setHasOpenConversation] = useState(false);
 
   const isAgentUser = identity?.kind === "user" && ["ADMIN", "SUPER_ADMIN", "AGENT"].includes(identity.role);
+  const shouldMonitorPresence = open || hasOpenConversation || unreadCount > 0 || isAgentUser;
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -186,6 +188,7 @@ export function SupportWidget() {
       const b = await jget<{ identity: IdentityT; unreadCount: number; openConversationId: string | null; agents: AgentT[] }>("/api/support/bootstrap");
       setIdentity(b.identity);
       setUnreadCount(b.unreadCount);
+      setHasOpenConversation(!!b.openConversationId);
       setAgents(b.agents ?? []);
       setBootstrapError(null);
       setSystemError(null);
@@ -234,18 +237,48 @@ export function SupportWidget() {
 
   // Every visitor reads durable database presence; this is the fallback when
   // the hosting proxy/process does not share the in-memory SSE hub.
+  // Avoid idle presence polling from every page visitor. Only poll while the
+  // widget, an open chat, unread support activity, or an operator needs it.
   useEffect(() => {
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void refreshPresence();
+    if (!shouldMonitorPresence) return;
+    let active = true;
+    let inFlight = false;
+    let timer: number | undefined;
+    let delay = 30_000;
+
+    const schedule = (ms: number) => {
+      if (!active) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { void run(); }, ms);
     };
-    refreshWhenVisible();
-    const timer = window.setInterval(refreshWhenVisible, 30_000);
-    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const run = async () => {
+      if (!active || inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      const result = await refreshPresence();
+      inFlight = false;
+      if (!active) return;
+      delay = result === null ? Math.min(delay * 2, 180_000) : 30_000;
+      schedule(delay);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = undefined;
+        void run();
+      } else if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+
+    void run();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [refreshPresence]);
+  }, [refreshPresence, shouldMonitorPresence]);
 
   // Persist a real database heartbeat for each authenticated support operator.
   useEffect(() => {
@@ -277,11 +310,13 @@ export function SupportWidget() {
   const openWindow = useCallback(() => {
     setOpen(true);
     ensureGuide();
+    void refreshBootstrap();
+    void refreshPresence();
+    void refreshConversations();
     if (!notified && typeof Notification !== "undefined" && Notification.permission === "default") {
       Notification.requestPermission().then(() => setNotified(true)).catch(() => setNotified(true));
     }
-    refreshConversations();
-  }, [ensureGuide, notified, refreshConversations]);
+  }, [ensureGuide, notified, refreshBootstrap, refreshConversations, refreshPresence]);
 
   // ───────── SSE wiring ─────────
   const activeIdRef = useRef<string | null>(null);
@@ -328,6 +363,12 @@ export function SupportWidget() {
         next[idx] = conv;
         return next;
       });
+      if (conv.status === "CLOSED") {
+        setHasOpenConversation(false);
+        void refreshBootstrap();
+      } else {
+        setHasOpenConversation(true);
+      }
       if (conv.unreadForUser > 0) setUnreadCount((u) => Math.max(u, conv.unreadForUser));
       return;
     }
@@ -350,7 +391,7 @@ export function SupportWidget() {
     refreshBootstrap();
     refreshConversations();
     window.dispatchEvent(new CustomEvent("vs-support-reconnect"));
-  }, [refreshBootstrap, refreshConversations]));
+  }, [refreshBootstrap, refreshConversations]), shouldMonitorPresence);
 
   // status line — real presence states
   const statusLine = useMemo(() => {
@@ -386,6 +427,7 @@ export function SupportWidget() {
   const onConversationCreated = useCallback((conv: ConversationT) => {
     setConversations((l) => [conv, ...l.filter((c) => c.id !== conv.id)]);
     setActiveConversationId(conv.id);
+    setHasOpenConversation(true);
   }, []);
 
   const onConversationClosedStateChange = useCallback(() => {

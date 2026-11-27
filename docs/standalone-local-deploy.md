@@ -19,13 +19,13 @@ Build به‌صورت خودکار:
 - server.js را با Bootstrap شروع برنامه جایگزین می‌کند.
 - وجود فایل‌های لازم برای انتشار را بررسی می‌کند.
 
-اگر مرحله prisma generate به‌دلیل DNS/Proxy نتوانست engineهای Linux را دریافت کند، Build ناقص است و نباید آپلود شود. Artifact لینوکسی villasento-standalone-linux در آخرین GitHub Actions موفق شاخه main جایگزین مناسبی است.
+اگر مرحله prisma generate به‌دلیل DNS/Proxy نتوانست engineهای Linux را دریافت کند، Build ناقص است و نباید آپلود شود. در این حالت از GitHub Actions استفاده کنید: وارد Actions → Build and type validation شوید، Run workflow را روی شاخه انتشار اجرا کنید و پس از موفقیت، آرتیفکت villasento-standalone-linux را دانلود کنید. این ZIP شامل همه محتویات .next/standalone است و روی Build موفق شاخه‌های PR و fix نیز تولید می‌شود.
 
 ## آپلود به cPanel
 
 1. در cPanel، Node.js App را Stop کنید.
 2. وارد پوشه ریشه همان برنامه شوید.
-3. محتویات داخل پوشه محلی .next/standalone را در ریشه برنامه آپلود کنید؛ خود پوشه را به‌صورت زیرپوشه‌ای به نام .next/standalone ایجاد نکنید.
+3. فایل ZIP آرتیفکت را در ریشه برنامه Upload و Extract کنید. اگر Build را محلی انجام داده‌اید، محتویات داخل پوشه .next/standalone را در ریشه برنامه آپلود کنید؛ خود پوشه را به‌صورت زیرپوشه‌ای به نام .next/standalone ایجاد نکنید.
 4. فایل‌های Standalone را جایگزین کنید، اما این موارد Production را نگه دارید و overwrite/delete نکنید:
    - .env
    - db/ (به‌خصوص db/custom.db)
@@ -33,7 +33,7 @@ Build به‌صورت خودکار:
    - tmp/
 5. برنامه Node.js را از پنل cPanel Restart کنید.
 
-فایل Standalone عمداً دیتابیس و فایل .env لوکال را داخل خود ندارد؛ بنابراین دیتابیس و Secretهای هاست با فایل‌های ویندوز جایگزین نمی‌شوند.
+فایل Standalone عمداً دیتابیس و فایل .env لوکال را داخل خود ندارد؛ بنابراین دیتابیس و Secretهای هاست با فایل‌های ویندوز جایگزین نمی‌شوند. فایل ZIP از GitHub Actions شامل محتوای Linux x64 آماده اجراست.
 
 ## کارهایی که روی هاست لازم نیست
 

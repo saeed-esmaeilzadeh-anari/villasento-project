@@ -12,23 +12,35 @@ export type SupportStreamEvent =
   | { name: "notification"; data: { kind?: string; conversationId?: string; title?: string; body?: string } };
 
 /**
- * EventSource channel for the support messenger.
- * Uses bounded exponential backoff to avoid repeated failing requests
- * consuming memory/process slots while SQLite or the network is unavailable.
+ * Opens the live channel only while support is in use, a conversation is
+ * active, or an operator is signed in. Closed connections use bounded
+ * exponential backoff to protect the host when the database/network fails.
  */
-export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onReconnect?: () => void) {
+export function useSupportStream(
+  onEvent: (e: SupportStreamEvent) => void,
+  onReconnect?: () => void,
+  enabled = true
+) {
   const [connected, setConnected] = useState(false);
   const handlerRef = useRef(onEvent);
   useEffect(() => { handlerRef.current = onEvent; }, [onEvent]);
   const reconnectRef = useRef(onReconnect);
   useEffect(() => { reconnectRef.current = onReconnect; }, [onReconnect]);
+
   const esRef = useRef<EventSource | null>(null);
   const hiddenSinceRef = useRef<number | null>(null);
   const everConnectedRef = useRef(false);
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false);
+      return;
+    }
+
     let stopped = false;
-    let retryTimer: ReturnType<typeof window.setTimeout> | null = null;
+    let pageHidden = false;
+    // Window timers are numeric in the browser DOM typings.
+    let retryTimer: number | null = null;
     let retryAttempt = 0;
 
     const clearRetry = () => {
@@ -46,25 +58,26 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
     };
 
     const open = () => {
-      if (stopped || esRef.current || document.visibilityState !== "visible") return;
+      if (stopped || pageHidden || esRef.current || document.visibilityState !== "visible") return;
 
       const es = new EventSource("/api/support/stream");
       esRef.current = es;
       es.onopen = () => {
+        if (stopped || esRef.current !== es) return;
+        clearRetry();
         retryAttempt = 0;
         setConnected(true);
         if (everConnectedRef.current) reconnectRef.current?.();
         everConnectedRef.current = true;
       };
       es.onerror = () => {
+        if (stopped || esRef.current !== es) return;
         setConnected(false);
-        if (esRef.current === es) {
-          es.close();
-          esRef.current = null;
-        }
-        if (stopped || document.visibilityState !== "visible" || retryTimer !== null) return;
+        es.close();
+        esRef.current = null;
+        if (document.visibilityState !== "visible" || retryTimer !== null) return;
 
-        const delay = Math.min(60_000, 2_500 * (2 ** Math.min(retryAttempt, 5)));
+        const delay = Math.min(60_000, 5_000 * (2 ** Math.min(retryAttempt, 4)));
         retryAttempt += 1;
         retryTimer = window.setTimeout(() => {
           retryTimer = null;
@@ -91,15 +104,18 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
         return;
       }
       hiddenSinceRef.current = null;
+      pageHidden = false;
       clearRetry();
-      if (!esRef.current || esRef.current.readyState === EventSource.CLOSED) open();
+      if (!esRef.current) open();
     };
 
     const pageHide = () => {
+      pageHidden = true;
       clearRetry();
       closeCurrent();
     };
     const pageShow = () => {
+      pageHidden = false;
       if (document.visibilityState === "visible") open();
     };
 
@@ -129,7 +145,7 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
       window.removeEventListener("pageshow", pageShow);
       closeCurrent();
     };
-  }, []);
+  }, [enabled]);
 
   return connected;
 }

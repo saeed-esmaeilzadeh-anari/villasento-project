@@ -1,6 +1,7 @@
 name: Build and type validation
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -17,7 +18,7 @@ jobs:
   next-app:
     name: Next.js frontend and API
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       DATABASE_URL: file:./db/ci.db
       AUTH_SECRET: ci-only-not-for-production
@@ -52,15 +53,15 @@ jobs:
         run: npm run typecheck
       - name: Build frontend and API
         run: npm run build
-      - name: Package Linux standalone deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: tar -czf villasento-standalone-linux.tar.gz -C .next/standalone .
+      - name: Package Linux standalone deployment ZIP
+        run: |
+          cd .next/standalone
+          zip -q -r "$GITHUB_WORKSPACE/villasento-standalone-linux.zip" .
       - name: Upload Linux standalone artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: villasento-standalone-linux
-          path: villasento-standalone-linux.tar.gz
+          path: villasento-standalone-linux.zip
           if-no-files-found: error
           retention-days: 14
 

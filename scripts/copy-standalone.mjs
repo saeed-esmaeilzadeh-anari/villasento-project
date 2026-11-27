@@ -90,14 +90,8 @@ async function main() {
     });
   }
 
-  // Seed only a missing environment file in a separate deployment root.
-  // Never copy a database: it must be created/restored by the production owner.
-  if (path.resolve(deployDir) !== path.resolve(projectRoot)) {
-    const deployEnv = path.join(deployDir, ".env");
-    if (!(await exists(deployEnv)) && (await copyFile(envFile, deployEnv))) {
-      console.log(`Environment file seeded: ${deployEnv}`);
-    }
-  }
+  // Never seed .env into a deployment root. A Windows developer's secrets,
+  // database URL, and local credentials must never enter the upload ZIP.
 
   const deployedStaticDir = path.join(deployDir, ".next", "static");
   if (!(await exists(deployedStaticDir))) {

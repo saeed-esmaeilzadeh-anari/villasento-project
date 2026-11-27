@@ -101,7 +101,15 @@ async function assembleDeployRoot() {
     env: { ...process.env, STANDALONE_DEPLOY_DIR: deployDir },
   });
   if (!result.ok) fail("copy-standalone.mjs failed while assembling the deploy root.");
-  console.log(`[BUNDLE] Deploy root assembled: ${deployDir}`);
+  if (await exists(path.join(deployDir, ".env"))) {
+    fail("Refusing to package a local .env file. Production secrets must remain on the host.");
+  }
+  for (const entry of await fs.readdir(deployDir)) {
+    if (entry.startsWith(".env.")) {
+      fail(`Refusing to package environment file: ${entry}`);
+    }
+  }
+  console.log(`[BUNDLE] Deploy root assembled without environment secrets: ${deployDir}`);
 }
 
 // ── 2) Schema SQL for runtime sync ───────────────────────────────────────

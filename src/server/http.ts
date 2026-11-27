@@ -44,34 +44,13 @@ export function handler<Args extends unknown[]>(
           ? String((err as { code?: unknown }).code)
           : "";
 
-      if (prismaCode === "PRISMA_CLIENT_OUTDATED") {
-        console.error("[PRISMA_CLIENT_OUTDATED]", err);
-        return NextResponse.json(
-          {
-            error: "نسخه Prisma Client با کد برنامه هماهنگ نیست. بسته کامل Standalone را با Build محلی جدید تولید و روی هاست جایگزین کنید؛ اجرای Prisma روی هاست لازم نیست.",
-            code: "PRISMA_CLIENT_OUTDATED",
-          },
-          { status: 503 }
-        );
-      }
-
-      if (prismaCode === "P2021" || prismaCode === "P2022") {
+      if (prismaCode === "P2022") {
         console.error("[DB_SCHEMA_DRIFT]", err);
         return NextResponse.json(
           {
-            error: "ساختار دیتابیس هنوز با نسخه برنامه هماهنگ نشده است. لاگ شروع برنامه با پیشوند [VILASENTO_DB_SYNC]، مسیر DATABASE_URL و مجوز نوشتن پوشه دیتابیس را بررسی کنید.",
+            error:
+              "ساختار دیتابیس با نسخه فعلی برنامه هماهنگ نیست. پس از تهیه نسخه پشتیبان، دستور «npm run db:push» یا «bun run db:push» را اجرا و سرور را مجدداً راه‌اندازی کنید.",
             code: "DB_SCHEMA_DRIFT",
-          },
-          { status: 503 }
-        );
-      }
-
-      if (["P1001", "P1002", "P1003", "P1017"].includes(prismaCode)) {
-        console.error("[DATABASE_UNAVAILABLE]", err);
-        return NextResponse.json(
-          {
-            error: "اتصال به دیتابیس برقرار نیست. مسیر DATABASE_URL و دسترسی فایل دیتابیس را بررسی کنید.",
-            code: "DATABASE_UNAVAILABLE",
           },
           { status: 503 }
         );

@@ -62,6 +62,14 @@ function hub() {
   return globalForHub.__supportHub;
 }
 
+function stopHeartbeatIfIdle() {
+  const h = hub();
+  if (h.clients.size > 0 || !h.heartbeat) return;
+  clearInterval(h.heartbeat);
+  h.heartbeat = null;
+  h.typing.clear();
+}
+
 function ensureHeartbeat() {
   const h = hub();
   if (h.heartbeat) return;
@@ -74,11 +82,11 @@ function ensureHeartbeat() {
         h.clients.delete(id);
       }
     }
-    // drop stale typing markers (4s client window, keep 10s server-side)
     const now = Date.now();
     for (const [k, ts] of h.typing) {
       if (now - ts > 10_000) h.typing.delete(k);
     }
+    stopHeartbeatIfIdle();
   }, HEARTBEAT_MS);
   // never keep the process alive just for pings
   if (typeof h.heartbeat === "object" && "unref" in (h.heartbeat as object)) {
@@ -105,20 +113,21 @@ export function addClient(input: {
   return {
     id,
     remove: () => {
-      h.clients.delete(id);
+      removeClient(id);
     },
   };
 }
 
 export function removeClient(id: string) {
   hub().clients.delete(id);
+  stopHeartbeatIfIdle();
 }
 
 function pushTo(client: Client, event: HubEvent) {
   try {
     client.send(event);
   } catch {
-    hub().clients.delete(client.id);
+    removeClient(client.id);
   }
 }
 

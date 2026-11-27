@@ -44,12 +44,23 @@ jobs:
         run: npm run test:support-presence
       - name: Run support Prisma Client guard tests
         run: npm run test:support-prisma-guard
+      - name: Run additive support schema bootstrap tests
+        run: npm run test:support-schema-bootstrap
+      - name: Run SQLite database URL resolution tests
+        run: npm run test:sqlite-database-url
       - name: Run listing step scroll regression tests
         run: npm run test:listing-step-scroll
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API
         run: npm run build
+      - name: Upload cPanel standalone release
+        uses: actions/upload-artifact@v4
+        with:
+          name: villasento-cpanel-standalone
+          path: .next/cpanel-release/**
+          if-no-files-found: error
+          retention-days: 7
 
   nest-backend:
     name: Legacy NestJS backend

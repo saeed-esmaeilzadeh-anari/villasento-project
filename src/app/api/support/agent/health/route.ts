@@ -46,8 +46,8 @@ export const GET = handler(async () => {
       ["P2021", "P2022"].includes(dbError.code ?? "") ||
       /no such (table|column)|table .* does not exist|column .* does not exist/i.test(details);
     const databaseUnavailable =
-      ["P1001", "P1002", "P1003", "P1017"].includes(dbError.code ?? "") ||
-      /unable to open database|database is locked|can't reach database|connection.*closed/i.test(details);
+      ["P1001", "P1002", "P1003", "P1017", "14"].includes(dbError.code ?? "") ||
+      /unable to open database|SQLITE_CANTOPEN|error code 14|database is locked|can't reach database|connection.*closed/i.test(details);
 
     return ok({
       ok: false,
@@ -58,7 +58,7 @@ export const GET = handler(async () => {
       message: prismaClientOutdated
         ? "نسخه Prisma Client در خروجی در حال اجرا قدیمی است یا با schema.prisma فعلی هماهنگ نیست. در ریشه برنامه فعال، npm run db:generate و سپس npm run build را اجرا و کل خروجی Standalone شامل server.js و node_modules را منتشر کنید؛ برای این خطا نیازی به db:push نیست."
         : schemaMissing
-        ? "جداول سیستم پشتیبانی در دیتابیس متصل به Production ساخته نشده‌اند. پس از تهیه نسخه پشتیبان، دستور npm run db:push را با همان DATABASE_URL برنامه اجرا کنید و سپس Node.js را Restart کنید."
+        ? "ساختار دیتابیس پشتیبانی باید هنگام راه‌اندازی برنامه به‌صورت خودکار تکمیل شود. برنامه را Restart کنید؛ اگر خطا باقی ماند، لاگ [SUPPORT_SCHEMA_BOOTSTRAP] را بررسی کنید."
         : databaseUnavailable
           ? "اتصال برنامه به دیتابیس Production برقرار نیست. مسیر DATABASE_URL، دسترسی فایل دیتابیس و لاگ Node.js را بررسی کنید."
           : "بررسی سلامت پشتیبانی با خطا مواجه شد. لاگ Node.js را بررسی کنید.",

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "prisma generate && node scripts/verify-prisma-client.mjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
+    "build": "prisma generate --schema prisma/schema.prisma && node scripts/verify-prisma-client.mjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "db:push": "prisma db push",
@@ -19,7 +19,10 @@
     "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
     "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
     "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
-    "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs"
+    "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",
+    "build:cpanel": "npm run build",
+    "test:support-schema-bootstrap": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-schema-bootstrap.mjs",
+    "test:sqlite-database-url": "node --experimental-strip-types --experimental-default-type=module scripts/test-sqlite-database-url.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -28,7 +31,7 @@
     "@hookform/resolvers": "^5.1.1",
     "@mdxeditor/editor": "^3.39.1",
     "@neshan-maps-platform/maplibre-sdk": "^5.24.4",
-    "@prisma/client": "^6.11.1",
+    "@prisma/client": "6.19.3",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-aspect-ratio": "^1.1.7",
@@ -76,7 +79,7 @@
     "next-auth": "^4.24.11",
     "next-intl": "^4.3.4",
     "next-themes": "^0.4.6",
-    "prisma": "^6.11.1",
+    "prisma": "6.19.3",
     "react": "^19.0.0",
     "react-day-picker": "^9.8.0",
     "react-dom": "^19.0.0",

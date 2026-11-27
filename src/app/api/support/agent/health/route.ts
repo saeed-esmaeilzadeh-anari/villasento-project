@@ -56,9 +56,9 @@ export const GET = handler(async () => {
       currentUser: { role: user.role, isSupportAgent: true },
       code: prismaClientOutdated ? "SUPPORT_PRISMA_CLIENT_OUTDATED" : schemaMissing ? "SUPPORT_SCHEMA_NOT_READY" : databaseUnavailable ? "SUPPORT_DATABASE_UNAVAILABLE" : "SUPPORT_HEALTH_CHECK_FAILED",
       message: prismaClientOutdated
-        ? "نسخه Prisma Client در خروجی در حال اجرا قدیمی است یا با schema.prisma فعلی هماهنگ نیست. در ریشه برنامه فعال، npm run db:generate و سپس npm run build را اجرا و کل خروجی Standalone شامل server.js و node_modules را منتشر کنید؛ برای این خطا نیازی به db:push نیست."
+        ? "Prisma Client بسته در حال اجرا قدیمی یا ناقص است. روی ویندوز با آخرین سورس، بسته کامل Standalone را دوباره Build کنید و همه ZIP را روی هاست Extract کنید؛ هیچ دستور Prisma روی هاست اجرا نکنید."
         : schemaMissing
-        ? "جداول سیستم پشتیبانی در دیتابیس متصل به Production ساخته نشده‌اند. پس از تهیه نسخه پشتیبان، دستور npm run db:push را با همان DATABASE_URL برنامه اجرا کنید و سپس Node.js را Restart کنید."
+        ? "همگام‌سازی خودکار ساختار دیتابیس کامل نشده است. لاگ‌های شروع برنامه با پیشوند [VILASENTO_DB_SYNC]، مسیر DATABASE_URL و مجوز خواندن/نوشتن فایل SQLite را بررسی کنید؛ نیازی به db:push روی هاست نیست."
         : databaseUnavailable
           ? "اتصال برنامه به دیتابیس Production برقرار نیست. مسیر DATABASE_URL، دسترسی فایل دیتابیس و لاگ Node.js را بررسی کنید."
           : "بررسی سلامت پشتیبانی با خطا مواجه شد. لاگ Node.js را بررسی کنید.",

@@ -1,6 +1,7 @@
-name: Build and type validation
+name: Build standalone deployment bundle
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -17,7 +18,7 @@ jobs:
   next-app:
     name: Next.js frontend and API
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       DATABASE_URL: file:./db/ci.db
       AUTH_SECRET: ci-only-not-for-production
@@ -50,6 +51,15 @@ jobs:
         run: npm run typecheck
       - name: Build frontend and API
         run: npm run build
+      - name: Assemble cPanel standalone ZIP
+        run: node scripts/build-deploy-bundle.mjs
+      - name: Upload standalone deployment bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: villasento-standalone-bundle
+          path: dist/villasento-deploy-*.zip
+          if-no-files-found: error
+          retention-days: 7
 
   nest-backend:
     name: Legacy NestJS backend

@@ -18,7 +18,7 @@ export async function register(): Promise<void> {
   try {
     const { runRuntimeDbSync } = await import("../scripts/runtime-db-sync.mjs");
     const result = await runRuntimeDbSync({ trigger: "server-startup" });
-    if (result.status === "error") {
+    if (result.status === "error" || result.status === "partial") {
       console.error(
         "[VILASENTO_DB_SYNC] Finished with problems — see logs above. " +
         "The server is running, but some schema changes may still be pending."

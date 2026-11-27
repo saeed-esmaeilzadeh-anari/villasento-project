@@ -72,8 +72,14 @@ function sqliteFilePathFromUrl(databaseUrl) {
   let rest = databaseUrl.trim();
   if (rest.startsWith("file://")) rest = rest.slice("file://".length);
   else if (rest.startsWith("file:")) rest = rest.slice("file:".length);
-  if (!rest || rest.startsWith("localhost") || rest.includes("://")) return null;
-  return path.isAbsolute(rest) ? rest : path.join(process.cwd(), rest);
+  if (!rest || rest.includes("://")) return null;
+
+  // Prisma SQLite URLs may include query parameters. They are URL options,
+  // not part of the filesystem path.
+  rest = rest.split(/[?#]/, 1)[0];
+  if (rest.startsWith("localhost/")) rest = rest.slice("localhost".length);
+  try { rest = decodeURIComponent(rest); } catch { /* keep the literal path */ }
+  return path.resolve(path.isAbsolute(rest) ? rest : path.join(process.cwd(), rest));
 }
 
 // ── Schema SQL loading ──────────────────────────────────────────────
@@ -202,36 +208,47 @@ function isAddableColumnDefinition(definition) {
 }
 
 // ── Backup ──────────────────────────────────────────────────────
-function backupDatabaseFile(databaseUrl, log) {
+async function backupDatabaseFile(databaseUrl, prisma, log) {
   const dbFile = sqliteFilePathFromUrl(databaseUrl);
-  if (!dbFile) return null;
+  if (!dbFile) return { ok: false, reason: "DATABASE_URL is not a supported SQLite file URL." };
+
   let stat;
   try {
     stat = fs.statSync(dbFile);
   } catch {
-    return null; // fresh database — nothing to back up
+    return { ok: false, reason: `SQLite database file was not found: ${dbFile}` };
   }
-  if (!stat.isFile()) return null;
+  if (!stat.isFile() || stat.size === 0) {
+    return { ok: false, reason: `SQLite database file is not a valid non-empty file: ${dbFile}` };
+  }
+
   const dir = path.dirname(dbFile);
   const base = path.basename(dbFile);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backupDir = path.join(dir, `backup-before-runtime-sync-${stamp}`);
+  const backupFile = path.join(backupDir, base);
+
   try {
     fs.mkdirSync(backupDir, { recursive: true });
-    fs.copyFileSync(dbFile, path.join(backupDir, base));
-    for (const suffix of ["-wal", "-shm", "-journal"]) {
-      const side = dbFile + suffix;
-      try {
-        if (fs.statSync(side).isFile()) fs.copyFileSync(side, path.join(backupDir, base + suffix));
-      } catch {
-        // sidecar absent — fine
-      }
+
+    // VACUUM INTO creates a consistent, standalone SQLite snapshot and
+    // includes committed WAL contents. Copying only the main .db file while
+    // SQLite is in WAL mode can produce an incomplete backup.
+    const escapedBackupPath = backupFile.replace(/'/g, "''");
+    await prisma.$executeRawUnsafe(`VACUUM INTO '${escapedBackupPath}'`);
+
+    const backupStat = fs.statSync(backupFile);
+    if (!backupStat.isFile() || backupStat.size === 0) {
+      throw new Error("SQLite backup was created but is empty.");
     }
-    log.info(`${LOG_PREFIX} Database backup created: ${backupDir}`);
-    return backupDir;
+
+    log.info(`${LOG_PREFIX} Consistent SQLite backup created: ${backupFile}`);
+    return { ok: true, path: backupDir };
   } catch (error) {
-    log.warn(`${LOG_PREFIX} Backup FAILED (continuing — sync is additive-only): ${error?.message || error}`);
-    return null;
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    const reason = error?.message || String(error);
+    log.error(`${LOG_PREFIX} Backup FAILED — no schema changes will be applied: ${reason}`);
+    return { ok: false, reason };
   }
 }
 
@@ -255,6 +272,24 @@ export async function runRuntimeDbSync(options = {}) {
   if (!databaseUrl) {
     log.error(`${LOG_PREFIX} DATABASE_URL is not set — cannot sync (trigger: ${trigger}).`);
     return { status: "error", reason: "missing-database-url" };
+  }
+
+  // Do not let Prisma silently create an empty SQLite file when DATABASE_URL
+  // points to a typo or an unmounted directory. Production must fail closed.
+  const configuredDbFile = sqliteFilePathFromUrl(databaseUrl);
+  if (!configuredDbFile) {
+    log.error(`${LOG_PREFIX} DATABASE_URL is not a supported SQLite file URL.`);
+    return { status: "error", reason: "unsupported-database-url" };
+  }
+  try {
+    const databaseStat = fs.statSync(configuredDbFile);
+    if (!databaseStat.isFile() || databaseStat.size === 0) {
+      log.error(`${LOG_PREFIX} SQLite database file is empty or not a file: ${configuredDbFile}`);
+      return { status: "error", reason: "invalid-database-file" };
+    }
+  } catch {
+    log.error(`${LOG_PREFIX} SQLite database file does not exist: ${configuredDbFile}`);
+    return { status: "error", reason: "database-file-not-found" };
   }
 
   const schemaFile = findSchemaSqlFile();
@@ -347,7 +382,18 @@ export async function runRuntimeDbSync(options = {}) {
       return { status, applied: [], problems, schemaFile };
     }
 
-    const backupPath = backupDatabaseFile(databaseUrl, log);
+    const backup = await backupDatabaseFile(databaseUrl, prisma, log);
+    if (!backup.ok) {
+      return {
+        status: "error",
+        applied: [],
+        problems: [...problems, `database backup failed: ${backup.reason}`],
+        backupPath: null,
+        reason: "database-backup-failed",
+        schemaFile,
+      };
+    }
+    const backupPath = backup.path;
     log.info(`${LOG_PREFIX} Applying ${plan.length} additive schema change(s) (trigger: ${trigger})...`);
 
     const applied = [];
@@ -359,7 +405,7 @@ export async function runRuntimeDbSync(options = {}) {
       } catch (error) {
         const message = error?.message || String(error);
         // Idempotency: a concurrent/previous run may have applied a change.
-        if (/already exists/i.test(message)) {
+        if (/already exists|duplicate column name/i.test(message)) {
           log.warn(`${LOG_PREFIX}   ↷ skipped (already exists): ${item.label}`);
           continue;
         }
@@ -369,6 +415,10 @@ export async function runRuntimeDbSync(options = {}) {
       }
     }
 
+    if (problems.length > 0) {
+      log.error(`${LOG_PREFIX} Schema sync partially completed. Manual attention is required: ${problems.join(" | ")}`);
+      return { status: "partial", applied, problems, backupPath, schemaFile };
+    }
     log.info(`${LOG_PREFIX} Schema sync complete: ${applied.length} change(s) applied.`);
     return { status: "synced", applied, problems, backupPath, schemaFile };
   } catch (error) {

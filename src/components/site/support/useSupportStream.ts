@@ -12,52 +12,88 @@ export type SupportStreamEvent =
   | { name: "notification"; data: { kind?: string; conversationId?: string; title?: string; body?: string } };
 
 /**
- * EventSource channel for the support messenger.
- * - auto-reconnect (EventSource native + explicit health checks)
- * - pauses while the tab is hidden longer than 2 minutes (no useless sockets)
- * - cleaned up on unmount (no leaks)
+ * Opens the live channel only while support is in use, a conversation is
+ * active, or an operator is signed in. Closed connections use bounded
+ * exponential backoff to protect the host when the database/network fails.
  */
-export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onReconnect?: () => void) {
+export function useSupportStream(
+  onEvent: (e: SupportStreamEvent) => void,
+  onReconnect?: () => void,
+  enabled = true
+) {
   const [connected, setConnected] = useState(false);
   const handlerRef = useRef(onEvent);
   useEffect(() => { handlerRef.current = onEvent; }, [onEvent]);
   const reconnectRef = useRef(onReconnect);
   useEffect(() => { reconnectRef.current = onReconnect; }, [onReconnect]);
+
   const esRef = useRef<EventSource | null>(null);
   const hiddenSinceRef = useRef<number | null>(null);
   const everConnectedRef = useRef(false);
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false);
+      return;
+    }
+
     let stopped = false;
+    let pageHidden = false;
+    // Window timers are numeric in the browser DOM typings.
+    let retryTimer: number | null = null;
+    let retryAttempt = 0;
+
+    const clearRetry = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const closeCurrent = () => {
+      const current = esRef.current;
+      esRef.current = null;
+      if (current) current.close();
+      setConnected(false);
+    };
 
     const open = () => {
-      if (stopped || esRef.current) return;
+      if (stopped || pageHidden || esRef.current || document.visibilityState !== "visible") return;
+
       const es = new EventSource("/api/support/stream");
       esRef.current = es;
       es.onopen = () => {
+        if (stopped || esRef.current !== es) return;
+        clearRetry();
+        retryAttempt = 0;
         setConnected(true);
-        if (everConnectedRef.current) {
-          // reconnected after a drop — let the app re-sync missed data
-          everConnectedRef.current = true;
-          reconnectRef.current?.();
-        }
+        if (everConnectedRef.current) reconnectRef.current?.();
         everConnectedRef.current = true;
       };
       es.onerror = () => {
+        if (stopped || esRef.current !== es) return;
         setConnected(false);
-        // EventSource auto-retries; if the socket died hard, restart it
-        if (es.readyState === EventSource.CLOSED) {
-          esRef.current = null;
-          setTimeout(open, 2500);
-        }
+        es.close();
+        esRef.current = null;
+        if (document.visibilityState !== "visible" || retryTimer !== null) return;
+
+        const delay = Math.min(60_000, 5_000 * (2 ** Math.min(retryAttempt, 4)));
+        retryAttempt += 1;
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          open();
+        }, delay);
       };
+
       const names = ["hello", "message", "conversation", "typing", "read", "presence", "notification"] as const;
       for (const name of names) {
         es.addEventListener(name, (ev) => {
           try {
             const data = JSON.parse((ev as MessageEvent).data);
             handlerRef.current({ name, data } as SupportStreamEvent);
-          } catch { /* malformed event — ignore */ }
+          } catch {
+            // Ignore malformed events without terminating the stream.
+          }
         });
       }
     };
@@ -65,40 +101,51 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
     const visibility = () => {
       if (document.visibilityState === "hidden") {
         hiddenSinceRef.current = Date.now();
-      } else {
-        hiddenSinceRef.current = null;
-        // reconnect immediately on return if the socket dropped
-        if (!esRef.current || esRef.current.readyState === EventSource.CLOSED) open();
+        return;
       }
+      hiddenSinceRef.current = null;
+      pageHidden = false;
+      clearRetry();
+      if (!esRef.current) open();
     };
-    const watchdog = setInterval(() => {
+
+    const pageHide = () => {
+      pageHidden = true;
+      clearRetry();
+      closeCurrent();
+    };
+    const pageShow = () => {
+      pageHidden = false;
+      if (document.visibilityState === "visible") open();
+    };
+
+    const watchdog = window.setInterval(() => {
       if (document.visibilityState !== "visible") {
-        // stop burning the socket during long-hidden tabs; recover on return
-        if (hiddenSinceRef.current && Date.now() - hiddenSinceRef.current > 120_000 && esRef.current) {
-          esRef.current.close();
-          esRef.current = null;
-          setConnected(false);
+        if (hiddenSinceRef.current && Date.now() - hiddenSinceRef.current > 120_000) {
+          clearRetry();
+          closeCurrent();
         }
         return;
       }
       hiddenSinceRef.current = null;
-      // visible → self-heal the socket no matter why it dropped
       if (!esRef.current) open();
     }, 30_000);
 
     open();
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", () => { esRef.current?.close(); esRef.current = null; });
+    window.addEventListener("pagehide", pageHide);
+    window.addEventListener("pageshow", pageShow);
 
     return () => {
       stopped = true;
-      clearInterval(watchdog);
+      clearRetry();
+      window.clearInterval(watchdog);
       document.removeEventListener("visibilitychange", visibility);
-      esRef.current?.close();
-      esRef.current = null;
-      setConnected(false);
+      window.removeEventListener("pagehide", pageHide);
+      window.removeEventListener("pageshow", pageShow);
+      closeCurrent();
     };
-  }, []);
+  }, [enabled]);
 
   return connected;
 }

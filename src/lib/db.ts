@@ -14,7 +14,8 @@ export const db =
         : ['warn', 'error'],
   })
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
+// Share one native Prisma engine/client across all route bundles in this Node process.
+globalForPrisma.prisma = db
 
 /** Throws a diagnostic error when the runtime client was generated from an old schema. */
 export function assertSupportPrismaClient(): void {

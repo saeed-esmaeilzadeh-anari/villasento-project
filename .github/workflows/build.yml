@@ -45,6 +45,8 @@ jobs:
         run: npm run test:support-presence
       - name: Run support Prisma Client guard tests
         run: npm run test:support-prisma-guard
+      - name: Run production SQLite bootstrap regression tests
+        run: npm run test:production-bootstrap
       - name: Run listing step scroll regression tests
         run: npm run test:listing-step-scroll
       - name: Run TypeScript validation

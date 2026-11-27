@@ -1,4 +1,7 @@
 ---
+# Server-side npm/Next/Prisma builds are intentionally disabled.
+# Build .next/standalone locally or download the Linux CI artifact, then upload
+# its contents to the cPanel Node application root. Keep the host .env and db/.
 deployment:
   tasks:
     - export APP=/home/vilasen1/villasento-project

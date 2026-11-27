@@ -62,7 +62,18 @@ export function handler<Args extends unknown[]>(
             error: "ساختار دیتابیس هنوز با نسخه برنامه هماهنگ نشده است. لاگ شروع برنامه با پیشوند [VILASENTO_DB_SYNC]، مسیر DATABASE_URL و مجوز نوشتن پوشه دیتابیس را بررسی کنید.",
             code: "DB_SCHEMA_DRIFT",
           },
-          { status: 503 }
+          { status: 503, headers: { "Retry-After": "30" } }
+        );
+      }
+
+      if (["P1001", "P1002", "P1003", "P1017"].includes(prismaCode)) {
+        console.error("[DATABASE_UNAVAILABLE]", err);
+        return NextResponse.json(
+          {
+            error: "اتصال به دیتابیس برقرار نیست. مسیر DATABASE_URL و دسترسی فایل دیتابیس را بررسی کنید.",
+            code: "DATABASE_UNAVAILABLE",
+          },
+          { status: 503, headers: { "Retry-After": "30" } }
         );
       }
 

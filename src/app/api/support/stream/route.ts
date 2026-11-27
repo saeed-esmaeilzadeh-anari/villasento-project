@@ -136,9 +136,13 @@ export async function GET(req: Request): Promise<Response> {
     });
   } catch (err) {
     console.error("[SUPPORT_STREAM_REQUEST_ERROR]", err);
-    return new Response("event: error\ndata: {}\n\n", {
-      status: 500,
-      headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+    return new Response("retry: 30000\n\nevent: support-error\ndata: {\"code\":\"SUPPORT_STREAM_UNAVAILABLE\"}\n\n", {
+      status: 503,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": "30",
+      },
     });
   }
 }

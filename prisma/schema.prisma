@@ -1,6 +1,7 @@
 generator client {
   provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-1.0.x", "debian-openssl-1.1.x", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x"]
+  // Bundle engines for Debian and RHEL-compatible cPanel Linux hosts.
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x", "debian-openssl-1.0.x", "rhel-openssl-3.0.x", "rhel-openssl-1.1.x", "rhel-openssl-1.0.x"]
 }
 
 datasource db {

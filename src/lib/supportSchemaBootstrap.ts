@@ -115,8 +115,6 @@ async function tableColumns(client: RawSqlClient, table: string): Promise<Set<st
 }
 
 async function applySupportSchema(client: RawSqlClient): Promise<void> {
-  await client.$executeRawUnsafe("PRAGMA busy_timeout = 5000");
-
   if (!(await tableExists(client, "User"))) {
     throw new Error(
       "[SUPPORT_SCHEMA_BOOTSTRAP] The connected SQLite database does not contain the User table. Refusing to create a new/empty application database."

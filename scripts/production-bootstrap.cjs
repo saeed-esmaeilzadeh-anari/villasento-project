@@ -1,0 +1,454 @@
+"use strict";
+
+/**
+ * Production startup guard for cPanel standalone deployments.
+ * It resolves SQLite paths, refuses to create blank databases, backs up the
+ * existing SQLite file/WAL, and applies only additive support-schema changes.
+ * No Prisma CLI, npm, npx, Python, or shell command is needed on the host.
+ */
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const EXPECTED_PRISMA_VERSION = "6.19.3";
+
+const REQUIRED_COLUMNS = {
+  SupportConversation: [
+    "id", "userId", "guestToken", "guestName", "guestPhone", "assignedAgentId",
+    "subject", "category", "status", "priority", "relatedEntityType",
+    "relatedEntityId", "contextJson", "unreadForAgent", "unreadForUser",
+    "lastMessageAt", "firstResponseAt", "closedAt", "createdAt", "updatedAt",
+  ],
+  SupportMessage: [
+    "id", "conversationId", "senderId", "senderType", "messageType", "content",
+    "fileUrl", "fileName", "fileSize", "fileMime", "status", "deliveredAt",
+    "readAt", "createdAt",
+  ],
+  SupportAgent: [
+    "id", "userId", "availabilityStatus", "lastSeenAt", "createdAt",
+  ],
+};
+
+const REQUIRED_BASE_TABLES = ["User", "Faq"];
+
+const CREATE_TABLES = [
+  'CREATE TABLE IF NOT EXISTS "SupportConversation" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"userId" TEXT, "guestToken" TEXT, "guestName" TEXT, "guestPhone" TEXT, ' +
+    '"assignedAgentId" TEXT, "subject" TEXT NOT NULL DEFAULT \'\', ' +
+    '"category" TEXT NOT NULL DEFAULT \'OTHER\', ' +
+    '"status" TEXT NOT NULL DEFAULT \'NEW\', ' +
+    '"priority" TEXT NOT NULL DEFAULT \'NORMAL\', ' +
+    '"relatedEntityType" TEXT, "relatedEntityId" TEXT, ' +
+    '"contextJson" TEXT NOT NULL DEFAULT \'\', ' +
+    '"unreadForAgent" INTEGER NOT NULL DEFAULT 0, ' +
+    '"unreadForUser" INTEGER NOT NULL DEFAULT 0, ' +
+    '"lastMessageAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"firstResponseAt" DATETIME, "closedAt" DATETIME, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "SupportConversation_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE, ' +
+    'CONSTRAINT "SupportConversation_assignedAgentId_fkey" FOREIGN KEY ("assignedAgentId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "SupportMessage" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, "conversationId" TEXT NOT NULL, "senderId" TEXT, ' +
+    '"senderType" TEXT NOT NULL DEFAULT \'USER\', ' +
+    '"messageType" TEXT NOT NULL DEFAULT \'TEXT\', ' +
+    '"content" TEXT NOT NULL DEFAULT \'\', ' +
+    '"fileUrl" TEXT, "fileName" TEXT, "fileSize" INTEGER, "fileMime" TEXT, ' +
+    '"status" TEXT NOT NULL DEFAULT \'SENT\', ' +
+    '"deliveredAt" DATETIME, "readAt" DATETIME, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "SupportMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "SupportConversation" ("id") ON DELETE CASCADE ON UPDATE CASCADE, ' +
+    'CONSTRAINT "SupportMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "SupportAgent" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, ' +
+    '"availabilityStatus" TEXT NOT NULL DEFAULT \'OFFLINE\', ' +
+    '"lastSeenAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "SupportAgent_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+];
+
+const CREATE_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_userId_status_idx" ON "SupportConversation" ("userId", "status")',
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_guestToken_status_idx" ON "SupportConversation" ("guestToken", "status")',
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_assignedAgentId_status_idx" ON "SupportConversation" ("assignedAgentId", "status")',
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_status_lastMessageAt_idx" ON "SupportConversation" ("status", "lastMessageAt")',
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_relatedEntityType_relatedEntityId_idx" ON "SupportConversation" ("relatedEntityType", "relatedEntityId")',
+  'CREATE INDEX IF NOT EXISTS "SupportConversation_category_status_idx" ON "SupportConversation" ("category", "status")',
+  'CREATE INDEX IF NOT EXISTS "SupportMessage_conversationId_createdAt_idx" ON "SupportMessage" ("conversationId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "SupportMessage_senderType_status_idx" ON "SupportMessage" ("senderType", "status")',
+  'CREATE INDEX IF NOT EXISTS "SupportMessage_conversationId_senderType_status_idx" ON "SupportMessage" ("conversationId", "senderType", "status")',
+  'CREATE UNIQUE INDEX IF NOT EXISTS "SupportAgent_userId_key" ON "SupportAgent" ("userId")',
+  'CREATE INDEX IF NOT EXISTS "SupportAgent_availabilityStatus_idx" ON "SupportAgent" ("availabilityStatus")',
+  'CREATE INDEX IF NOT EXISTS "SupportAgent_lastSeenAt_idx" ON "SupportAgent" ("lastSeenAt")',
+];
+
+// SQLite cannot add CURRENT_TIMESTAMP as a non-constant ALTER TABLE default.
+// Those columns are therefore treated as non-additive in an existing partial table.
+const ADDABLE_COLUMNS = {
+  SupportConversation: {
+    userId: "TEXT",
+    guestToken: "TEXT",
+    guestName: "TEXT",
+    guestPhone: "TEXT",
+    assignedAgentId: "TEXT",
+    subject: "TEXT NOT NULL DEFAULT ''",
+    category: "TEXT NOT NULL DEFAULT 'OTHER'",
+    status: "TEXT NOT NULL DEFAULT 'NEW'",
+    priority: "TEXT NOT NULL DEFAULT 'NORMAL'",
+    relatedEntityType: "TEXT",
+    relatedEntityId: "TEXT",
+    contextJson: "TEXT NOT NULL DEFAULT ''",
+    unreadForAgent: "INTEGER NOT NULL DEFAULT 0",
+    unreadForUser: "INTEGER NOT NULL DEFAULT 0",
+    firstResponseAt: "DATETIME",
+    closedAt: "DATETIME",
+    updatedAt: "DATETIME",
+  },
+  SupportMessage: {
+    senderId: "TEXT",
+    senderType: "TEXT NOT NULL DEFAULT 'USER'",
+    messageType: "TEXT NOT NULL DEFAULT 'TEXT'",
+    content: "TEXT NOT NULL DEFAULT ''",
+    fileUrl: "TEXT",
+    fileName: "TEXT",
+    fileSize: "INTEGER",
+    fileMime: "TEXT",
+    status: "TEXT NOT NULL DEFAULT 'SENT'",
+    deliveredAt: "DATETIME",
+    readAt: "DATETIME",
+  },
+  SupportAgent: {
+    availabilityStatus: "TEXT NOT NULL DEFAULT 'OFFLINE'",
+  },
+};
+
+const NON_ADDABLE_COLUMNS = {
+  SupportConversation: ["id", "lastMessageAt", "createdAt"],
+  SupportMessage: ["id", "conversationId", "createdAt"],
+  SupportAgent: ["id", "userId", "lastSeenAt", "createdAt"],
+};
+
+function parseEnvValue(raw) {
+  const value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) return value.slice(1, -1);
+  return value.replace(/\s+#.*$/, "").trim();
+}
+
+async function readDatabaseUrl(appRoot) {
+  if (process.env.DATABASE_URL && process.env.DATABASE_URL.trim()) {
+    return process.env.DATABASE_URL.trim();
+  }
+
+  const envFiles = [".env.production.local", ".env.local", ".env.production", ".env"];
+  for (const fileName of envFiles) {
+    let contents;
+    try {
+      contents = await fs.readFile(path.join(appRoot, fileName), "utf8");
+    } catch {
+      continue;
+    }
+    for (const line of contents.split(/\r?\n/)) {
+      const match = /^\s*(?:export\s+)?DATABASE_URL\s*=\s*(.*)\s*$/.exec(line);
+      if (match) {
+        const value = parseEnvValue(match[1]);
+        if (value) return value;
+      }
+    }
+  }
+  throw new Error("DATABASE_URL is not defined in cPanel environment variables or application .env files.");
+}
+
+function normalizeSqliteDatabaseUrl(databaseUrl, appRoot) {
+  if (!databaseUrl.startsWith("file:")) {
+    throw new Error("VillaSento uses SQLite in this deployment. DATABASE_URL must use the file: prefix.");
+  }
+
+  let rawPath = databaseUrl.slice("file:".length);
+  const suffixIndex = rawPath.search(/[?#]/);
+  const suffix = suffixIndex >= 0 ? rawPath.slice(suffixIndex) : "";
+  if (suffixIndex >= 0) rawPath = rawPath.slice(0, suffixIndex);
+
+  try {
+    rawPath = decodeURIComponent(rawPath);
+  } catch {
+    throw new Error("DATABASE_URL contains an invalid percent-encoded SQLite path.");
+  }
+
+  if (process.platform === "win32" && /^\/[A-Za-z]:[\\/]/.test(rawPath)) {
+    rawPath = rawPath.slice(1);
+  }
+  if (!rawPath || rawPath === ":memory:") {
+    throw new Error("DATABASE_URL must point to a persistent SQLite database file.");
+  }
+
+  const absolutePath = path.isAbsolute(rawPath)
+    ? path.resolve(rawPath)
+    : path.resolve(appRoot, rawPath);
+
+  return { url: "file:" + absolutePath + suffix, filePath: absolutePath };
+}
+
+async function getTableNames(client) {
+  const rows = await client.$queryRawUnsafe(
+    "SELECT name FROM sqlite_master WHERE type = 'table'"
+  );
+  return new Set(rows.map((row) => row.name));
+}
+
+async function getTableColumns(client, tableName) {
+  const rows = await client.$queryRawUnsafe('PRAGMA table_info("' + tableName + '")');
+  return new Set(rows.map((row) => row.name));
+}
+
+async function inspectSupportSchema(client) {
+  const tableNames = await getTableNames(client);
+  const missingBaseTables = REQUIRED_BASE_TABLES.filter((name) => !tableNames.has(name));
+  const missingTables = ["SupportConversation", "SupportMessage", "SupportAgent"]
+    .filter((name) => !tableNames.has(name));
+  const missingColumns = {};
+
+  if (tableNames.has("Faq")) {
+    const columns = await getTableColumns(client, "Faq");
+    if (!columns.has("category")) missingColumns.Faq = ["category"];
+  }
+
+  for (const [tableName, requiredColumns] of Object.entries(REQUIRED_COLUMNS)) {
+    if (!tableNames.has(tableName)) continue;
+    const columns = await getTableColumns(client, tableName);
+    const missing = requiredColumns.filter((name) => !columns.has(name));
+    if (missing.length) missingColumns[tableName] = missing;
+  }
+
+  return {
+    ready: missingBaseTables.length === 0 &&
+      missingTables.length === 0 &&
+      Object.keys(missingColumns).length === 0,
+    missingBaseTables,
+    missingTables,
+    missingColumns,
+  };
+}
+
+async function ensureAddableColumns(tx, tableName) {
+  const columns = await getTableColumns(tx, tableName);
+  const required = REQUIRED_COLUMNS[tableName];
+  const nonAddable = new Set(NON_ADDABLE_COLUMNS[tableName] || []);
+  const additions = ADDABLE_COLUMNS[tableName] || {};
+
+  for (const columnName of required) {
+    if (columns.has(columnName)) continue;
+    if (nonAddable.has(columnName) || !additions[columnName]) {
+      throw new Error(
+        'Existing ' + tableName + ' table is incomplete; missing non-additive column "' +
+        columnName + '". Migration stopped without rewriting existing rows.'
+      );
+    }
+    await tx.$executeRawUnsafe(
+      'ALTER TABLE "' + tableName + '" ADD COLUMN "' + columnName + '" ' + additions[columnName]
+    );
+    if (columnName === "updatedAt") {
+      await tx.$executeRawUnsafe(
+        'UPDATE "' + tableName + '" SET "updatedAt" = CURRENT_TIMESTAMP WHERE "updatedAt" IS NULL'
+      );
+    }
+  }
+}
+
+async function migrateSupportSchema(client) {
+  await client.$transaction(
+    async (tx) => {
+      const tableNames = await getTableNames(tx);
+      const missingBaseTables = REQUIRED_BASE_TABLES.filter((name) => !tableNames.has(name));
+      if (missingBaseTables.length) {
+        throw new Error(
+          "Base SQLite table(s) are missing: " + missingBaseTables.join(", ") +
+          ". Refusing to create or replace a database automatically."
+        );
+      }
+
+      const faqColumns = await getTableColumns(tx, "Faq");
+      if (!faqColumns.has("category")) {
+        await tx.$executeRawUnsafe(
+          'ALTER TABLE "Faq" ADD COLUMN "category" TEXT NOT NULL DEFAULT \'GENERAL\''
+        );
+      }
+
+      for (const statement of CREATE_TABLES) {
+        await tx.$executeRawUnsafe(statement);
+      }
+      for (const tableName of Object.keys(REQUIRED_COLUMNS)) {
+        await ensureAddableColumns(tx, tableName);
+      }
+      for (const statement of CREATE_INDEXES) {
+        await tx.$executeRawUnsafe(statement);
+      }
+
+      const after = await inspectSupportSchema(tx);
+      if (!after.ready) {
+        throw new Error("Support schema migration is incomplete: " + JSON.stringify(after));
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  return inspectSupportSchema(client);
+}
+
+async function pathExists(filePath) {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function createSafetyBackup(databasePath) {
+  const backupDirectory = path.join(path.dirname(databasePath), "backups");
+  const backupPath = path.join(
+    backupDirectory,
+    path.basename(databasePath) + ".pre-support-schema-v1.bak"
+  );
+  const manifestPath = backupPath + ".manifest.json";
+
+  if (await pathExists(manifestPath)) {
+    const existing = await fs.stat(backupPath).catch(() => null);
+    if (existing && existing.size > 0) return { path: backupPath, created: false };
+    throw new Error("A previous backup manifest exists but the database backup is missing or empty: " + backupPath);
+  }
+
+  const sources = [databasePath, databasePath + "-wal", databasePath + "-journal"];
+  const existingSources = [];
+  for (const source of sources) {
+    if (await pathExists(source)) {
+      const stats = await fs.stat(source);
+      existingSources.push({ source, size: stats.size, suffix: source.slice(databasePath.length) });
+    }
+  }
+
+  const mainFile = existingSources.find((item) => item.suffix === "");
+  if (!mainFile || mainFile.size <= 0) {
+    throw new Error("The configured SQLite database is missing or empty; no schema changes were applied.");
+  }
+
+  await fs.mkdir(backupDirectory, { recursive: true });
+
+  if (typeof fs.statfs === "function") {
+    const disk = await fs.statfs(backupDirectory).catch(() => null);
+    const requiredBytes = existingSources.reduce((sum, item) => sum + item.size, 0);
+    if (disk && disk.bavail * disk.bsize < requiredBytes * 1.1) {
+      throw new Error("Insufficient free disk space for the pre-migration SQLite backup. No schema changes were applied.");
+    }
+  }
+
+  const temporaryFiles = [];
+  try {
+    for (const item of existingSources) {
+      const temporaryPath = backupPath + ".tmp" + item.suffix;
+      await fs.copyFile(item.source, temporaryPath);
+      const copied = await fs.stat(temporaryPath);
+      if (copied.size !== item.size) throw new Error("SQLite backup verification failed for " + item.source);
+      temporaryFiles.push({ temporaryPath, finalPath: backupPath + item.suffix });
+    }
+
+    for (const item of temporaryFiles) {
+      await fs.rename(item.temporaryPath, item.finalPath);
+    }
+
+    const manifest = {
+      createdAt: new Date().toISOString(),
+      sourceDatabase: databasePath,
+      backupDatabase: backupPath,
+      sidecars: existingSources.filter((item) => item.suffix).map((item) => backupPath + item.suffix),
+      note: "Created automatically before the additive VillaSento support-schema migration.",
+    };
+    const manifestTemp = manifestPath + ".tmp";
+    await fs.writeFile(manifestTemp, JSON.stringify(manifest, null, 2), "utf8");
+    await fs.rename(manifestTemp, manifestPath);
+
+    return { path: backupPath, created: true };
+  } catch (error) {
+    for (const item of temporaryFiles) {
+      await fs.rm(item.temporaryPath, { force: true }).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+async function bootstrapProductionServer() {
+  const appRoot = path.resolve(__dirname);
+  process.chdir(appRoot);
+  process.env.NODE_ENV = "production";
+
+  const configuredUrl = await readDatabaseUrl(appRoot);
+  const normalized = normalizeSqliteDatabaseUrl(configuredUrl, appRoot);
+  process.env.DATABASE_URL = normalized.url;
+
+  const databaseStats = await fs.stat(normalized.filePath).catch(() => null);
+  if (!databaseStats || !databaseStats.isFile() || databaseStats.size <= 0) {
+    throw new Error(
+      "Configured SQLite database file does not exist or is empty: " + normalized.filePath +
+      ". Startup refused to create a blank database."
+    );
+  }
+
+  const { PrismaClient, Prisma } = require("@prisma/client");
+  const actualVersion = Prisma && Prisma.prismaVersion && Prisma.prismaVersion.client;
+  if (actualVersion !== EXPECTED_PRISMA_VERSION) {
+    throw new Error(
+      "Prisma Client version mismatch: expected " + EXPECTED_PRISMA_VERSION +
+      ", found " + (actualVersion || "unknown") +
+      ". Upload a complete standalone package; do not run Prisma commands on the host."
+    );
+  }
+
+  let client = new PrismaClient({ log: ["error"] });
+  let status;
+  try {
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    status = await inspectSupportSchema(client);
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
+  if (status.ready) {
+    console.log("[VILASENTO_DB_BOOTSTRAP] SQLite path verified; support schema is ready.");
+    return { migrated: false, databasePath: normalized.filePath };
+  }
+
+  const backup = await createSafetyBackup(normalized.filePath);
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Schema is incomplete; safety backup " +
+    (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  client = new PrismaClient({ log: ["error"] });
+  try {
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const finalStatus = await migrateSupportSchema(client);
+    if (!finalStatus.ready) {
+      throw new Error("Support schema remains incomplete: " + JSON.stringify(finalStatus));
+    }
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
+  console.log("[VILASENTO_DB_BOOTSTRAP] Support tables and Faq.category are ready.");
+  return { migrated: true, databasePath: normalized.filePath, backupPath: backup.path };
+}
+
+module.exports = {
+  bootstrapProductionServer,
+  normalizeSqliteDatabaseUrl,
+  inspectSupportSchema,
+  migrateSupportSchema,
+  createSafetyBackup,
+};

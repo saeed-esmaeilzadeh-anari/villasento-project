@@ -44,12 +44,25 @@ jobs:
         run: npm run test:support-presence
       - name: Run support Prisma Client guard tests
         run: npm run test:support-prisma-guard
+      - name: Run production SQLite bootstrap regression tests
+        run: npm run test:production-bootstrap
       - name: Run listing step scroll regression tests
         run: npm run test:listing-step-scroll
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API
         run: npm run build
+      - name: Package Linux standalone deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: tar -czf villasento-standalone-linux.tar.gz -C .next/standalone .
+      - name: Upload Linux standalone artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: villasento-standalone-linux
+          path: villasento-standalone-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 14
 
   nest-backend:
     name: Legacy NestJS backend

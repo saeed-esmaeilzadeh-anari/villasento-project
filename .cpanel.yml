@@ -1,10 +1,7 @@
 ---
+# Server-side npm/Next/Prisma builds are intentionally disabled.
+# Build .next/standalone locally or download the Linux CI artifact, then upload
+# its contents to the cPanel Node application root. Keep the host .env and db/.
 deployment:
   tasks:
-    - export APP=/home/vilasen1/villasento-project
-    - cd $APP
-    - npm ci
-    - npm run build
-    - cp -f .next/standalone/server.js $APP/server.js
-    - cp -rf .next/standalone/.next $APP/.next-standalone
-    - cp -rf .next/standalone/public $APP/public-standalone
+    - /bin/echo "VillaSento: no host-side npm, Next.js, or Prisma commands are required. Upload the prebuilt .next/standalone contents and restart the Node app from cPanel."

@@ -13,9 +13,8 @@ export type SupportStreamEvent =
 
 /**
  * EventSource channel for the support messenger.
- * - auto-reconnect (EventSource native + explicit health checks)
- * - pauses while the tab is hidden longer than 2 minutes (no useless sockets)
- * - cleaned up on unmount (no leaks)
+ * Uses bounded exponential backoff to avoid repeated failing requests
+ * consuming memory/process slots while SQLite or the network is unavailable.
  */
 export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onReconnect?: () => void) {
   const [connected, setConnected] = useState(false);
@@ -29,35 +28,59 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
 
   useEffect(() => {
     let stopped = false;
+    let retryTimer: ReturnType<typeof window.setTimeout> | null = null;
+    let retryAttempt = 0;
+
+    const clearRetry = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const closeCurrent = () => {
+      const current = esRef.current;
+      esRef.current = null;
+      if (current) current.close();
+      setConnected(false);
+    };
 
     const open = () => {
-      if (stopped || esRef.current) return;
+      if (stopped || esRef.current || document.visibilityState !== "visible") return;
+
       const es = new EventSource("/api/support/stream");
       esRef.current = es;
       es.onopen = () => {
+        retryAttempt = 0;
         setConnected(true);
-        if (everConnectedRef.current) {
-          // reconnected after a drop — let the app re-sync missed data
-          everConnectedRef.current = true;
-          reconnectRef.current?.();
-        }
+        if (everConnectedRef.current) reconnectRef.current?.();
         everConnectedRef.current = true;
       };
       es.onerror = () => {
         setConnected(false);
-        // EventSource auto-retries; if the socket died hard, restart it
-        if (es.readyState === EventSource.CLOSED) {
+        if (esRef.current === es) {
+          es.close();
           esRef.current = null;
-          setTimeout(open, 2500);
         }
+        if (stopped || document.visibilityState !== "visible" || retryTimer !== null) return;
+
+        const delay = Math.min(60_000, 2_500 * (2 ** Math.min(retryAttempt, 5)));
+        retryAttempt += 1;
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          open();
+        }, delay);
       };
+
       const names = ["hello", "message", "conversation", "typing", "read", "presence", "notification"] as const;
       for (const name of names) {
         es.addEventListener(name, (ev) => {
           try {
             const data = JSON.parse((ev as MessageEvent).data);
             handlerRef.current({ name, data } as SupportStreamEvent);
-          } catch { /* malformed event — ignore */ }
+          } catch {
+            // Ignore malformed events without terminating the stream.
+          }
         });
       }
     };
@@ -65,38 +88,46 @@ export function useSupportStream(onEvent: (e: SupportStreamEvent) => void, onRec
     const visibility = () => {
       if (document.visibilityState === "hidden") {
         hiddenSinceRef.current = Date.now();
-      } else {
-        hiddenSinceRef.current = null;
-        // reconnect immediately on return if the socket dropped
-        if (!esRef.current || esRef.current.readyState === EventSource.CLOSED) open();
+        return;
       }
+      hiddenSinceRef.current = null;
+      clearRetry();
+      if (!esRef.current || esRef.current.readyState === EventSource.CLOSED) open();
     };
-    const watchdog = setInterval(() => {
+
+    const pageHide = () => {
+      clearRetry();
+      closeCurrent();
+    };
+    const pageShow = () => {
+      if (document.visibilityState === "visible") open();
+    };
+
+    const watchdog = window.setInterval(() => {
       if (document.visibilityState !== "visible") {
-        // stop burning the socket during long-hidden tabs; recover on return
-        if (hiddenSinceRef.current && Date.now() - hiddenSinceRef.current > 120_000 && esRef.current) {
-          esRef.current.close();
-          esRef.current = null;
-          setConnected(false);
+        if (hiddenSinceRef.current && Date.now() - hiddenSinceRef.current > 120_000) {
+          clearRetry();
+          closeCurrent();
         }
         return;
       }
       hiddenSinceRef.current = null;
-      // visible → self-heal the socket no matter why it dropped
       if (!esRef.current) open();
     }, 30_000);
 
     open();
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", () => { esRef.current?.close(); esRef.current = null; });
+    window.addEventListener("pagehide", pageHide);
+    window.addEventListener("pageshow", pageShow);
 
     return () => {
       stopped = true;
-      clearInterval(watchdog);
+      clearRetry();
+      window.clearInterval(watchdog);
       document.removeEventListener("visibilitychange", visibility);
-      esRef.current?.close();
-      esRef.current = null;
-      setConnected(false);
+      window.removeEventListener("pagehide", pageHide);
+      window.removeEventListener("pageshow", pageShow);
+      closeCurrent();
     };
   }, []);
 

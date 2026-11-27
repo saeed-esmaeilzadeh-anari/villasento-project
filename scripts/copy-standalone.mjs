@@ -1,9 +1,7 @@
 /**
- * Prepare a self-contained Next.js standalone deployment for cPanel.
- *
- * Adds Next.js static assets and public files to .next/standalone, then
- * copies the runtime into the application root. Persistent production data
- * (.env, db/, uploads/, tmp/) is never overwritten by a local build.
+ * Build a self-contained VillaSento deployment package for cPanel.
+ * The contents of .next/standalone are intended to be copied into the cPanel
+ * Node application's root. Production .env, database and uploads are excluded.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,14 +10,37 @@ const projectRoot = process.cwd();
 const standaloneDir = path.join(projectRoot, ".next", "standalone");
 const staticDir = path.join(projectRoot, ".next", "static");
 const publicDir = path.join(projectRoot, "public");
-const envFile = path.join(projectRoot, ".env");
+const prismaClientDir = path.join(projectRoot, "node_modules", "@prisma", "client");
+const generatedPrismaDir = path.join(projectRoot, "node_modules", ".prisma", "client");
+const bootstrapSource = path.join(projectRoot, "scripts", "production-bootstrap.cjs");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
   : projectRoot;
 
-// These paths belong to the running environment, not to a build artifact.
 const preservedNames = new Set([".env", "db", "uploads", "tmp"]);
+
+const SERVER_WRAPPER = [
+  "#!/usr/bin/env node",
+  '"use strict";',
+  "",
+  'const path = require("node:path");',
+  'const { bootstrapProductionServer } = require("./production-bootstrap.cjs");',
+  "",
+  'process.env.NODE_ENV = "production";',
+  "process.chdir(__dirname);",
+  "",
+  "bootstrapProductionServer()",
+  "  .then(() => {",
+  '    require(path.join(__dirname, "server-next.js"));',
+  "  })",
+  "  .catch((error) => {",
+  '    console.error("[VILASENTO_STARTUP_ABORTED] Application was not started.");',
+  '    console.error(error && error.stack ? error.stack : error);',
+  "    process.exitCode = 1;",
+  "  });",
+  "",
+].join("\n");
 
 async function exists(target) {
   try {
@@ -31,7 +52,9 @@ async function exists(target) {
 }
 
 async function copyDirectory(source, destination) {
-  if (!(await exists(source))) return false;
+  if (!(await exists(source))) {
+    throw new Error("Required deployment directory is missing: " + source);
+  }
   await fs.mkdir(destination, { recursive: true });
   await fs.cp(source, destination, {
     recursive: true,
@@ -39,44 +62,58 @@ async function copyDirectory(source, destination) {
     preserveTimestamps: true,
     dereference: true,
   });
-  return true;
-}
-
-async function copyFile(source, destination) {
-  if (!(await exists(source))) return false;
-  await fs.mkdir(path.dirname(destination), { recursive: true });
-  await fs.copyFile(source, destination);
-  return true;
 }
 
 async function main() {
-  if (!(await exists(path.join(standaloneDir, "server.js")))) {
-    throw new Error(
-      `standalone/server.js was not found: ${standaloneDir}. Run next build first.`
-    );
+  const generatedServer = path.join(standaloneDir, "server.js");
+  if (!(await exists(generatedServer))) {
+    throw new Error("standalone/server.js was not found. Run next build first.");
   }
   if (!(await exists(staticDir))) {
-    throw new Error(
-      `Next static assets were not found: ${staticDir}. Build output is incomplete.`
-    );
+    throw new Error("Next static assets are missing. Build output is incomplete.");
   }
 
   await copyDirectory(staticDir, path.join(standaloneDir, ".next", "static"));
-  await copyDirectory(publicDir, path.join(standaloneDir, "public"));
-
-  const standaloneEnv = path.join(standaloneDir, ".env");
-  if (await copyFile(envFile, standaloneEnv)) {
-    console.log(`Environment file copied: ${standaloneEnv}`);
-  } else {
-    console.warn(`WARNING: root .env was not found: ${envFile}`);
+  if (await exists(publicDir)) {
+    await fs.rm(path.join(standaloneDir, "public"), { recursive: true, force: true });
+    await copyDirectory(publicDir, path.join(standaloneDir, "public"));
   }
 
-  // Never copy a developer's local SQLite database into a deployment target.
+  // Explicitly copy the generated Prisma runtime and downloaded native engines.
+  await copyDirectory(
+    prismaClientDir,
+    path.join(standaloneDir, "node_modules", "@prisma", "client")
+  );
+  await copyDirectory(
+    generatedPrismaDir,
+    path.join(standaloneDir, "node_modules", ".prisma", "client")
+  );
+
+  // Never put local credentials, database files or persistent uploads in a release.
+  for (const entry of await fs.readdir(standaloneDir, { withFileTypes: true })) {
+    if (
+      preservedNames.has(entry.name) ||
+      entry.name.startsWith(".env")
+    ) {
+      await fs.rm(path.join(standaloneDir, entry.name), { recursive: true, force: true });
+    }
+  }
+
+  // Preserve Next's generated server under a distinct name; server.js becomes
+  // the preflight entry point that migrates SQLite before Next accepts traffic.
+  await fs.copyFile(generatedServer, path.join(standaloneDir, "server-next.js"));
+  await fs.copyFile(bootstrapSource, path.join(standaloneDir, "production-bootstrap.cjs"));
+  await fs.writeFile(generatedServer, SERVER_WRAPPER, "utf8");
+
   await fs.mkdir(deployDir, { recursive: true });
   const entries = await fs.readdir(standaloneDir, { withFileTypes: true });
 
   for (const entry of entries) {
-    if (preservedNames.has(entry.name) || entry.name.startsWith(".env.")) {
+    if (preservedNames.has(entry.name) || entry.name.startsWith(".env")) continue;
+
+    // The project root already has the full Next build in .next. Copying its
+    // nested .next/standalone/.next back into its parent would recurse.
+    if (entry.name === ".next" && path.resolve(deployDir) === path.resolve(projectRoot)) {
       continue;
     }
 
@@ -90,37 +127,43 @@ async function main() {
     });
   }
 
-  // Seed only a missing environment file in a separate deployment root.
-  // Never copy a database: it must be created/restored by the production owner.
-  if (path.resolve(deployDir) !== path.resolve(projectRoot)) {
-    const deployEnv = path.join(deployDir, ".env");
-    if (!(await exists(deployEnv)) && (await copyFile(envFile, deployEnv))) {
-      console.log(`Environment file seeded: ${deployEnv}`);
+  const required = [
+    "server.js",
+    "server-next.js",
+    "production-bootstrap.cjs",
+    "node_modules/@prisma/client",
+    "node_modules/.prisma/client",
+    ".next/static",
+  ];
+  const missing = [];
+  for (const relative of required) {
+    if (!(await exists(path.join(standaloneDir, relative)))) missing.push(relative);
+  }
+  if (missing.length) {
+    throw new Error("Standalone package is incomplete; missing: " + missing.join(", "));
+  }
+
+  for (const forbidden of [".env", ".env.local", ".env.production", "db", "uploads", "tmp"]) {
+    if (await exists(path.join(standaloneDir, forbidden))) {
+      throw new Error("Persistent or secret path must not be included in Standalone: " + forbidden);
     }
   }
 
-  const deployedStaticDir = path.join(deployDir, ".next", "static");
-  if (!(await exists(deployedStaticDir))) {
-    throw new Error(`Static assets were not copied to ${deployedStaticDir}`);
-  }
-
-  const buildIdPath = path.join(deployDir, ".next", "BUILD_ID");
+  const buildIdPath = path.join(standaloneDir, ".next", "BUILD_ID");
   const buildId = (await exists(buildIdPath))
     ? (await fs.readFile(buildIdPath, "utf8")).trim()
-    : "BUILD_ID not found in deployment root";
+    : "BUILD_ID not found";
 
-  console.log("VillaSento standalone deployment prepared successfully.");
-  console.log(`Deployment root: ${deployDir}`);
-  console.log(`Standalone folder: ${standaloneDir}`);
-  console.log(
-    `Standalone .env: ${(await exists(standaloneEnv)) ? "included" : "MISSING"}`
-  );
-  console.log(`Build ID: ${buildId}`);
-  console.log("Deployment-root .env, db/, uploads/ and tmp/ were preserved.");
+  console.log("VillaSento standalone package prepared successfully.");
+  console.log("Upload folder: " + standaloneDir);
+  console.log("Local deploy root: " + deployDir);
+  console.log("Build ID: " + buildId);
+  console.log("Included: Prisma Client 6.19.3, Linux engines, automatic SQLite startup migration.");
+  console.log("Excluded: .env, db/, uploads/ and tmp/.");
 }
 
 main().catch((error) => {
   console.error("Standalone deployment preparation failed:");
-  console.error(error?.stack || error);
+  console.error(error && error.stack ? error.stack : error);
   process.exitCode = 1;
 });

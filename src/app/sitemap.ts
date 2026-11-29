@@ -19,7 +19,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const [properties, articles, pages, cities, regions, landingCounts, cityCounts, cityMaxUpdates, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
     db.property.findMany({
-      where: publishedPropertyWhere(now),
+      // Bookable stays (transactionType STAY) are indexed under /stay/{slug}
+      // below — keeping them out of /property/ prevents one listing having
+      // two canonical, self-referencing URLs in the sitemap.
+      where: { ...publishedPropertyWhere(now), transactionType: { not: "STAY" } },
       select: { slug: true, updatedAt: true },
       take: 50000,
       orderBy: { updatedAt: "desc" },
@@ -59,20 +62,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       _max: { updatedAt: true },
     }),
     // ── stays (bookable accommodations, /stay section) ──
+    // transactionType STAY mirrors STAY_WHERE — only real bookable stays get
+    // /stay/{...} URLs (a SALE/RENT listing with basePrice>0 must never leak here).
     db.property.findMany({
-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
+      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 } },
       select: { slug: true, updatedAt: true },
       take: 50000,
       orderBy: { updatedAt: "desc" },
     }),
     db.property.groupBy({
       by: ["cityId"],
-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, cityId: { not: null } },
+      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, cityId: { not: null } },
       _count: { _all: true },
     }),
     db.property.groupBy({
       by: ["regionId"],
-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, regionId: { not: null } },
+      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, regionId: { not: null } },
       _count: { _all: true },
     }),
   ]);

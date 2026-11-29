@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { audit } from "@/server/audit";
 import { botAudit } from "@/server/bots/audit";
+import { stripHtml } from "@/server/bots/adapters/base";
 import { badRequest, forbidden } from "@/server/http";
 import type { SafeUser } from "@/server/session";
 import {
@@ -403,7 +404,7 @@ export async function listOutbox(
       preview: (() => {
         try {
           const m = JSON.parse(i.messageJson) as { text?: string };
-          return (m.text ?? "").slice(0, 140);
+          return stripHtml(m.text ?? "").slice(0, 140);
         } catch {
           return "";
         }

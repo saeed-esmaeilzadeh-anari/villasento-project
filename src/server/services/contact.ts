@@ -3,6 +3,7 @@ import { badRequest, forbidden } from "../http";
 import { audit } from "../audit";
 import { isAdmin, type SafeUser } from "./properties";
 import { normalizePhone } from "./auth";
+import { notifyEvent } from "@/server/bots/events";
 
 export const MSG_STATUS: Record<string, string> = {
   NEW: "جدید",
@@ -22,9 +23,11 @@ export async function createContactMessage(input: {
   if (input.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) throw badRequest("ایمیل معتبر نیست");
 
   let propertyId: string | null = null;
+  let propTitle: string | null = null;
   if (input.propertyId) {
-    const p = await db.property.findUnique({ where: { id: input.propertyId }, select: { id: true } });
+    const p = await db.property.findUnique({ where: { id: input.propertyId }, select: { id: true, title: true } });
     propertyId = p?.id ?? null;
+    propTitle = p?.title ?? null;
   }
 
   const msg = await db.contactMessage.create({
@@ -48,6 +51,15 @@ export async function createContactMessage(input: {
     });
   }
   await audit({ action: "CONTACT_MESSAGE", entity: "ContactMessage", entityId: msg.id });
+  void notifyEvent({
+    eventKey: "CONTACT_REQUEST",
+    payload: {
+      name: msg.name, phone: msg.phone, subject: msg.subject ?? "",
+      propertyTitle: propTitle,
+      excerpt: msg.body.slice(0, 120),
+    },
+    dedupeKey: `CONTACT_REQUEST:${msg.id}`,
+  });
   return { ok: true, id: msg.id };
 }
 

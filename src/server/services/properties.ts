@@ -8,6 +8,7 @@ import { getSetting, getSettingNumber } from "../settings";
 import { placeSlug, propertyTypeEn, cityNameToSlug, citySlugToName } from "@/lib/placeSlug";
 import { regionWithDescendantsIds } from "./regions";
 import { parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
+import { notifyEvent } from "@/server/bots/events";
 
 export { cityNameToSlug, citySlugToName };
 
@@ -657,6 +658,19 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
 
   await audit({ actorId: user.id, action: forSubmit ? "LISTING_SUBMIT" : "LISTING_DRAFT", entity: "Property", entityId: prop.id, meta: { title: prop.title, code: prop.code } });
 
+  // Messenger bots: listing created (fire-and-forget).
+  void notifyEvent({
+    eventKey: forSubmit ? "LISTING_SUBMITTED" : "LISTING_CREATED",
+    payload: {
+      id: prop.id, title: prop.title, code: prop.code, type: prop.type,
+      transactionType: prop.transactionType, salePrice: prop.salePrice,
+      rahnAmount: prop.rahnAmount, rentAmount: prop.rentAmount,
+      cityName: location.cityId ? (await db.city.findUnique({ where: { id: location.cityId }, select: { name: true } }))?.name ?? null : null,
+      hostName: user.fullName,
+    },
+    dedupeKey: `${forSubmit ? "LISTING_SUBMITTED" : "LISTING_CREATED"}:${prop.id}`,
+  });
+
   if (forSubmit && (await getSetting("notify.adminNewListing")) !== "false") {
     const admins = await db.user.findMany({ where: { role: { in: AMIN_ROLES } }, select: { id: true } });
     if (admins.length) {
@@ -753,6 +767,18 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
     meta: adminEdit ? { status: existing.status, changedBy: user.role } : undefined,
   });
 
+  // Messenger bots: listing edited / resubmitted for approval.
+  void notifyEvent({
+    eventKey: forSubmit ? "LISTING_SUBMITTED" : "LISTING_EDITED",
+    payload: {
+      id: updated.id, title: updated.title, code: updated.code, type: updated.type,
+      transactionType: updated.transactionType, salePrice: updated.salePrice,
+      rahnAmount: updated.rahnAmount, rentAmount: updated.rentAmount,
+      hostName: user.fullName,
+    },
+    dedupeKey: `${forSubmit ? "LISTING_SUBMITTED" : "LISTING_EDITED"}:${id}:${Date.now()}`,
+  });
+
   // Keep the listing owner informed when an administrator corrects their ad.
   // A published listing opens publicly; a moderated listing opens the owner's
   // listing workspace, where its current status and details are available.
@@ -800,6 +826,16 @@ export async function submitProperty(user: SafeUser, id: string) {
   if (!hasPrice) throw badRequest("اطلاعات مالی آگهی کامل نیست");
   await db.property.update({ where: { id }, data: { status: "PENDING", rejectionReason: null } });
   await audit({ actorId: user.id, action: "LISTING_SUBMIT", entity: "Property", entityId: id });
+  void notifyEvent({
+    eventKey: "LISTING_SUBMITTED",
+    payload: {
+      id: prop.id, title: prop.title, code: prop.code, type: prop.type,
+      transactionType: prop.transactionType, salePrice: prop.salePrice,
+      rahnAmount: prop.rahnAmount, rentAmount: prop.rentAmount,
+      hostName: user.fullName,
+    },
+    dedupeKey: `LISTING_SUBMITTED:${id}:${Date.now()}`,
+  });
   return { ok: true };
 }
 
@@ -867,6 +903,11 @@ export async function reportListing(user: SafeUser | null, propertyId: string, b
     },
   });
   await audit({ actorId: userId, action: "LISTING_REPORT", entity: "Property", entityId: propertyId, meta: { reason: body.reason } });
+  void notifyEvent({
+    eventKey: "LISTING_REPORTED",
+    payload: { title: prop.title, code: prop.code, reason: body.reason, detail: body.detail ?? "" },
+    dedupeKey: `LISTING_REPORTED:${complaint.id}`,
+  });
   return complaint;
 }
 

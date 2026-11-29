@@ -4,6 +4,7 @@ import { audit } from "../audit";
 import { type SafeUser, requireUser } from "../session";
 import { getAllSettings, getSetting, setSetting, SETTING_DEFAULTS } from "../settings";
 import { isAdmin, LISTING_STATUSES } from "./properties";
+import { notifyEvent } from "@/server/bots/events";
 
 function adminGuard(user: Pick<SafeUser, "role">) {
   if (!isAdmin(user)) throw forbidden("این بخش فقط برای مدیران سامانه است");
@@ -80,6 +81,34 @@ export async function setListingStatus(user: SafeUser, id: string, to: string, r
   }
   if (featured != null) data.isFeatured = featured;
   await db.property.update({ where: { id }, data });
+
+  // ── Messenger bots: moderation events (fire-and-forget) ──
+  void (async () => {
+    try {
+      const common = {
+        id: prop.id, title: prop.title, code: prop.code, type: prop.type,
+        transactionType: prop.transactionType, salePrice: prop.salePrice,
+        rahnAmount: prop.rahnAmount, rentAmount: prop.rentAmount,
+        actor: user.fullName ?? user.phone,
+        reason,
+      };
+      if (to === "REJECTED") {
+        await notifyEvent({ eventKey: "LISTING_REJECTED", payload: common, dedupeKey: `LISTING_REJECTED:${id}:${Date.now()}` });
+      } else if (to === "PUBLISHED" && prop.status !== "PUBLISHED") {
+        if (prop.status === "PENDING") {
+          await notifyEvent({ eventKey: "LISTING_APPROVED", payload: common, dedupeKey: `LISTING_APPROVED:${id}:${Date.now()}` });
+        } else {
+          await notifyEvent({ eventKey: "LISTING_PUBLISHED", payload: common, dedupeKey: `LISTING_PUBLISHED:${id}:${Date.now()}` });
+        }
+      } else if (to === "APPROVED" && prop.status === "PUBLISHED") {
+        await notifyEvent({ eventKey: "LISTING_DISABLED", payload: common, dedupeKey: `LISTING_DISABLED:${id}:${Date.now()}` });
+      } else if (to === "APPROVED" && prop.status === "PENDING") {
+        await notifyEvent({ eventKey: "LISTING_APPROVED", payload: common, dedupeKey: `LISTING_APPROVED:${id}:${Date.now()}` });
+      } else if (to === "ARCHIVED") {
+        await notifyEvent({ eventKey: "LISTING_ARCHIVED", payload: common, dedupeKey: `LISTING_ARCHIVED:${id}:${Date.now()}` });
+      }
+    } catch { /* notifications must never break moderation */ }
+  })();
 
   // notify owner (can be disabled via notify.listingStatus setting)
   const statusFa: Record<string, string> = {

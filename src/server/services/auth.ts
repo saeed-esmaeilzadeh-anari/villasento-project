@@ -5,6 +5,34 @@ import { audit } from "../audit";
 import { getSetting, getSettingNumber } from "../settings";
 import { createSession, destroySession, getCurrentUser, requireUser } from "../session";
 import { hashPassword, verifyPassword, needsRehash, passwordPolicyError } from "./password";
+import { notifyEvent } from "@/server/bots/events";
+
+/** Failed-login tracker for the SECURITY_LOGIN_SUSPICIOUS bot notification. */
+const loginFailures = new Map<string, number[]>();
+const LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
+const LOGIN_FAIL_THRESHOLD = 5;
+
+async function warnSuspiciousLogin(phone: string) {
+  try {
+    const now = Date.now();
+    const hits = (loginFailures.get(phone) ?? []).filter((t) => now - t < LOGIN_FAIL_WINDOW_MS);
+    hits.push(now);
+    loginFailures.set(phone, hits);
+    if (loginFailures.size > 1000) loginFailures.clear();
+    if (hits.length >= LOGIN_FAIL_THRESHOLD) {
+      loginFailures.set(phone, []); // reset so this doesn't repeat every attempt
+      await notifyEvent({
+        eventKey: "SECURITY_LOGIN_SUSPICIOUS",
+        payload: {
+          phone,
+          summary: `${hits.length} تلاش ناموفق ورود با رمز عبور در ۱۵ دقیقه اخیر`,
+        },
+        dedupeKey: `SECURITY_LOGIN:${phone}:${Math.floor(now / LOGIN_FAIL_WINDOW_MS)}`,
+        maxPerMinute: 2,
+      });
+    }
+  } catch { /* never throw from a security hook */ }
+}
 
 const OTP_TTL_MS = 3 * 60 * 1000;
 
@@ -83,6 +111,8 @@ export async function verifyOtp(rawPhone: string, rawCode: string, fullName?: st
     user = await db.user.create({
       data: { phone, fullName: fullName?.trim() || null, role: "CUSTOMER" },
     });
+    // messenger bots: new customer (fire-and-forget, never blocks login)
+    void notifyEvent({ eventKey: "USER_REGISTERED", payload: { name: user.fullName, phone: user.phone }, dedupeKey: `USER_REGISTERED:${user.id}` });
   }
   if (user.isBlocked) throw forbiddenBlocked();
 
@@ -118,6 +148,11 @@ export async function updateProfile(data: { fullName?: string; email?: string; n
       nationalId: data.nationalId?.trim() || undefined,
     },
   });
+  void notifyEvent({
+    eventKey: "USER_PROFILE_UPDATED",
+    payload: { name: updated.fullName, phone: updated.phone, fields: Object.keys(data).join("، ") },
+    dedupeKey: `USER_PROFILE_UPDATED:${updated.id}:${new Date().toISOString().slice(0, 13)}`,
+  });
   return {
     ok: true,
     user: {
@@ -145,6 +180,7 @@ export async function loginWithPassword(rawPhone: string, password: string) {
   if (!password) throw badRequest("رمز عبور را وارد کنید");
   const user = await db.user.findUnique({ where: { phone } });
   if (!user || !verifyPassword(password, user.passwordHash)) {
+    void warnSuspiciousLogin(phone);
     throw unauthorized("شماره موبایل یا رمز عبور اشتباه است");
   }
   if (user.isBlocked) throw Object.assign(new Error("حساب کاربری شما مسدود شده است"), { status: 403 });
@@ -196,6 +232,7 @@ export async function register(rawPhone: string, password: string, passwordConfi
   }
   await createSession(user.id, user.role);
   await audit({ actorId: user.id, actorPhone: phone, action: "AUTH_REGISTER", entity: "User", entityId: user.id });
+  void notifyEvent({ eventKey: "USER_REGISTERED", payload: { name: user.fullName, phone: user.phone }, dedupeKey: `USER_REGISTERED:${user.id}` });
   return { ok: true, user: safeUser({ ...user, hasPassword: true }) };
 }
 

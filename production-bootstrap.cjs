@@ -131,6 +131,93 @@ const NON_ADDABLE_COLUMNS = {
   SupportAgent: ["id", "userId", "lastSeenAt", "createdAt"],
 };
 
+// ── Messenger-bot tables (Bale + Telegram integration) ──
+// Purely additive: CREATE TABLE IF NOT EXISTS → safe to re-run on every boot,
+// never touches existing rows or columns of the production database.
+const BOT_TABLES_SQL = [
+  'CREATE TABLE IF NOT EXISTS "BotProviderConfig" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "enabled" BOOLEAN NOT NULL DEFAULT 0, ' +
+    '"tokenEnc" TEXT, "tokenMask" TEXT, ' +
+    '"botId" TEXT, "botUsername" TEXT, "botName" TEXT, ' +
+    '"webhookSecret" TEXT NOT NULL DEFAULT \'\', ' +
+    '"webhookRegistered" BOOLEAN NOT NULL DEFAULT 0, "webhookUrl" TEXT, ' +
+    '"status" TEXT NOT NULL DEFAULT \'UNCONFIGURED\', ' +
+    '"lastOkAt" DATETIME, "lastError" TEXT, "lastErrorAt" DATETIME, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "BotProviderConfig_provider_key" UNIQUE ("provider")' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotChatBinding" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "chatId" TEXT NOT NULL, ' +
+    '"userId" TEXT, "roleSnapshot" TEXT, "chatTitle" TEXT, ' +
+    '"status" TEXT NOT NULL DEFAULT \'ACTIVE\', ' +
+    '"connectedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"lastSeenAt" DATETIME, "revokedAt" DATETIME, ' +
+    'CONSTRAINT "BotChatBinding_provider_chatId_key" UNIQUE ("provider", "chatId"), ' +
+    'CONSTRAINT "BotChatBinding_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotConnectCode" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "codeHash" TEXT NOT NULL, "userId" TEXT NOT NULL, ' +
+    '"expiresAt" DATETIME NOT NULL, "attempts" INTEGER NOT NULL DEFAULT 0, ' +
+    '"consumedAt" DATETIME, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "BotConnectCode_codeHash_key" UNIQUE ("codeHash"), ' +
+    'CONSTRAINT "BotConnectCode_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotInboundUpdate" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "updateId" TEXT NOT NULL, ' +
+    '"chatId" TEXT, "fromBotUserId" TEXT, "fromUsername" TEXT, ' +
+    '"kind" TEXT NOT NULL DEFAULT \'MESSAGE\', "text" TEXT, ' +
+    '"payloadJson" TEXT NOT NULL DEFAULT \'\', ' +
+    '"processedAt" DATETIME, "processError" TEXT, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "BotInboundUpdate_provider_updateId_key" UNIQUE ("provider", "updateId")' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotOutbox" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "eventKey" TEXT NOT NULL, "dedupeKey" TEXT NOT NULL, ' +
+    '"chatId" TEXT, "messageJson" TEXT NOT NULL DEFAULT \'\', ' +
+    '"status" TEXT NOT NULL DEFAULT \'PENDING\', "attempts" INTEGER NOT NULL DEFAULT 0, ' +
+    '"maxAttempts" INTEGER NOT NULL DEFAULT 5, ' +
+    '"nextAttemptAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"sentAt" DATETIME, "lastError" TEXT, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "BotOutbox_provider_dedupeKey_key" UNIQUE ("provider", "dedupeKey")' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotNotificationPreference" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"provider" TEXT NOT NULL, "eventKey" TEXT NOT NULL, ' +
+    '"enabled" BOOLEAN NOT NULL DEFAULT 1, "updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "BotNotificationPreference_provider_eventKey_key" UNIQUE ("provider", "eventKey")' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "BotAuditLog" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"actorUserId" TEXT, "provider" TEXT, "action" TEXT NOT NULL, ' +
+    '"entity" TEXT NOT NULL, "entityId" TEXT, "meta" TEXT, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP' +
+  ')',
+];
+
+const BOT_INDEXES_SQL = [
+  'CREATE INDEX IF NOT EXISTS "BotChatBinding_provider_status_idx" ON "BotChatBinding" ("provider", "status")',
+  'CREATE INDEX IF NOT EXISTS "BotChatBinding_userId_idx" ON "BotChatBinding" ("userId")',
+  'CREATE INDEX IF NOT EXISTS "BotConnectCode_provider_userId_idx" ON "BotConnectCode" ("provider", "userId")',
+  'CREATE INDEX IF NOT EXISTS "BotInboundUpdate_provider_chatId_createdAt_idx" ON "BotInboundUpdate" ("provider", "chatId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "BotInboundUpdate_provider_kind_createdAt_idx" ON "BotInboundUpdate" ("provider", "kind", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "BotOutbox_provider_status_nextAttemptAt_idx" ON "BotOutbox" ("provider", "status", "nextAttemptAt")',
+  'CREATE INDEX IF NOT EXISTS "BotOutbox_provider_eventKey_createdAt_idx" ON "BotOutbox" ("provider", "eventKey", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "BotAuditLog_action_createdAt_idx" ON "BotAuditLog" ("action", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "BotAuditLog_provider_createdAt_idx" ON "BotAuditLog" ("provider", "createdAt")',
+];
+
+const BOT_TABLE_NAMES = [
+  "BotProviderConfig", "BotChatBinding", "BotConnectCode", "BotInboundUpdate",
+  "BotOutbox", "BotNotificationPreference", "BotAuditLog",
+];
+
 function parseEnvValue(raw) {
   const value = raw.trim();
   if (
@@ -309,11 +396,11 @@ async function pathExists(filePath) {
   }
 }
 
-async function createSafetyBackup(databasePath) {
+async function createSafetyBackup(databasePath, tag = "pre-support-schema-v1") {
   const backupDirectory = path.join(path.dirname(databasePath), "backups");
   const backupPath = path.join(
     backupDirectory,
-    path.basename(databasePath) + ".pre-support-schema-v1.bak"
+    path.basename(databasePath) + "." + tag + ".bak"
   );
   const manifestPath = backupPath + ".manifest.json";
 
@@ -366,7 +453,7 @@ async function createSafetyBackup(databasePath) {
       sourceDatabase: databasePath,
       backupDatabase: backupPath,
       sidecars: existingSources.filter((item) => item.suffix).map((item) => backupPath + item.suffix),
-      note: "Created automatically before the additive VillaSento support-schema migration.",
+      note: "Created automatically before an additive VillaSento schema migration.",
     };
     const manifestTemp = manifestPath + ".tmp";
     await fs.writeFile(manifestTemp, JSON.stringify(manifest, null, 2), "utf8");
@@ -420,29 +507,82 @@ async function bootstrapProductionServer() {
 
   if (status.ready) {
     console.log("[VILASENTO_DB_BOOTSTRAP] SQLite path verified; support schema is ready.");
-    return { migrated: false, databasePath: normalized.filePath };
+  } else {
+    const backup = await createSafetyBackup(normalized.filePath);
+    console.log(
+      "[VILASENTO_DB_BOOTSTRAP] Schema is incomplete; safety backup " +
+      (backup.created ? "created" : "already exists") + " at " + backup.path
+    );
+
+    client = new PrismaClient({ log: ["error"] });
+    try {
+      await client.$connect();
+      await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+      const finalStatus = await migrateSupportSchema(client);
+      if (!finalStatus.ready) {
+        throw new Error("Support schema remains incomplete: " + JSON.stringify(finalStatus));
+      }
+    } finally {
+      await client.$disconnect().catch(() => {});
+    }
+
+    console.log("[VILASENTO_DB_BOOTSTRAP] Support tables and Faq.category are ready.");
   }
 
-  const backup = await createSafetyBackup(normalized.filePath);
-  console.log(
-    "[VILASENTO_DB_BOOTSTRAP] Schema is incomplete; safety backup " +
-    (backup.created ? "created" : "already exists") + " at " + backup.path
-  );
-
-  client = new PrismaClient({ log: ["error"] });
+  // ── Messenger-bot tables (additive, idempotent) ──
+  // A failure here must NOT prevent the site from booting; bots degrade.
   try {
+    client = new PrismaClient({ log: ["error"] });
     await client.$connect();
     await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
-    const finalStatus = await migrateSupportSchema(client);
-    if (!finalStatus.ready) {
-      throw new Error("Support schema remains incomplete: " + JSON.stringify(finalStatus));
+    const botResult = await ensureBotSchema(client, normalized.filePath);
+    if (botResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] Bot tables (Bale/Telegram) are ready.");
     }
+  } catch (error) {
+    console.error("[VILASENTO_DB_BOOTSTRAP] Bot schema bootstrap failed — messenger bots disabled this boot:", error && error.message ? error.message : error);
   } finally {
     await client.$disconnect().catch(() => {});
   }
 
-  console.log("[VILASENTO_DB_BOOTSTRAP] Support tables and Faq.category are ready.");
-  return { migrated: true, databasePath: normalized.filePath, backupPath: backup.path };
+  return { migrated: true, databasePath: normalized.filePath };
+}
+
+/**
+ * Additive bot-schema migration (Bale + Telegram messenger integration).
+ * Runs on every boot: CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS
+ * are no-ops once applied, so re-running never rewrites or destroys data.
+ */
+async function ensureBotSchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  const missing = BOT_TABLE_NAMES.filter((name) => !tableNames.has(name));
+  if (!missing.length) return { migrated: false };
+
+  const backup = await createSafetyBackup(databasePath, "pre-bot-schema-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Bot schema is incomplete (missing: " +
+    missing.join(", ") + "); safety backup " +
+    (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  await client.$transaction(
+    async (tx) => {
+      for (const statement of BOT_TABLES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+      for (const statement of BOT_INDEXES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  const after = await getTableNames(client);
+  const stillMissing = BOT_TABLE_NAMES.filter((name) => !after.has(name));
+  if (stillMissing.length) {
+    throw new Error("Bot schema migration is incomplete: missing " + stillMissing.join(", "));
+  }
+  return { migrated: true };
 }
 
 module.exports = {
@@ -450,5 +590,6 @@ module.exports = {
   normalizeSqliteDatabaseUrl,
   inspectSupportSchema,
   migrateSupportSchema,
+  ensureBotSchema,
   createSafetyBackup,
 };

@@ -705,3 +705,133 @@ model Region {
   @@index([provinceId])
   @@index([parentId])
 }
+
+// ════════════════════════════════════════════════════════════════════
+//  Messenger Bot Integration (Bale + Telegram) — additive models.
+//  These tables are created on production hosts by the idempotent
+//  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
+//  is ever run on the host. All changes are additive only.
+// ════════════════════════════════════════════════════════════════════
+
+/// Per-provider bot configuration. The bot token is stored AES-256-GCM
+/// encrypted (BOT_TOKEN_ENCRYPTION_KEY); it is never returned by any API.
+model BotProviderConfig {
+  id                String    @id @default(cuid())
+  provider          String    @unique // TELEGRAM | BALE
+  enabled           Boolean   @default(false)
+  tokenEnc          String?   // AES-256-GCM ciphertext (iv:tag:ciphertext, base64url)
+  tokenMask         String?   // masked display form, e.g. 123456789:AA••••
+  botId             String?   // bot user id from getMe
+  botUsername       String?   // without @
+  botName           String?
+  webhookSecret     String    @default("") // random secret: URL path + Telegram header
+  webhookRegistered Boolean   @default(false)
+  webhookUrl        String?
+  status            String    @default("UNCONFIGURED") // UNCONFIGURED|CONNECTED|ERROR|DISABLED
+  lastOkAt          DateTime?
+  lastError         String?
+  lastErrorAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+/// Admin chats connected to a bot through one-time connect codes.
+model BotChatBinding {
+  id          String    @id @default(cuid())
+  provider    String
+  chatId      String
+  userId      String?
+  roleSnapshot String?  // role at connect time (re-checked live on every command)
+  chatTitle   String?
+  status      String    @default("ACTIVE") // ACTIVE | REVOKED
+  connectedAt DateTime  @default(now())
+  lastSeenAt  DateTime?
+  revokedAt   DateTime?
+
+  @@unique([provider, chatId])
+  @@index([provider, status])
+  @@index([userId])
+}
+
+/// One-time connect codes (hashed, short TTL, attempt-limited).
+model BotConnectCode {
+  id         String    @id @default(cuid())
+  provider   String
+  codeHash   String    @unique
+  userId     String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([provider, userId])
+}
+
+/// Every webhook update is persisted first; (provider, updateId) is unique
+/// so duplicates are dropped before processing.
+model BotInboundUpdate {
+  id           String    @id @default(cuid())
+  provider     String
+  updateId     String
+  chatId       String?
+  fromBotUserId String?
+  fromUsername String?
+  kind         String    @default("MESSAGE") // MESSAGE | CALLBACK | OTHER
+  text         String?
+  payloadJson  String    @default("")
+  processedAt  DateTime?
+  processError String?
+  createdAt    DateTime  @default(now())
+
+  @@unique([provider, updateId])
+  @@index([provider, chatId, createdAt])
+  @@index([provider, kind, createdAt])
+}
+
+/// Reliable outbound queue (Outbox pattern). Status flow:
+/// PENDING → SENDING → SENT | FAILED (retry with exponential backoff).
+model BotOutbox {
+  id             String    @id @default(cuid())
+  provider       String
+  eventKey       String
+  dedupeKey      String
+  chatId         String?
+  messageJson    String    @default("") // {text, parseMode?, replyMarkup?}
+  status         String    @default("PENDING") // PENDING|SENDING|SENT|FAILED|SKIPPED
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5)
+  nextAttemptAt  DateTime  @default(now())
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([provider, dedupeKey])
+  @@index([provider, status, nextAttemptAt])
+  @@index([provider, eventKey, createdAt])
+}
+
+/// Per-provider, per-event notification toggles (missing row = catalog default).
+model BotNotificationPreference {
+  id        String   @id @default(cuid())
+  provider  String
+  eventKey  String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, eventKey])
+}
+
+/// Audit trail of operations executed through the bots / bot administration.
+model BotAuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  provider    String?
+  action      String
+  entity      String
+  entityId    String?
+  meta        String?
+  createdAt   DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([provider, createdAt])
+}

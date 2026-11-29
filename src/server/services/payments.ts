@@ -4,6 +4,7 @@ import { audit } from "../audit";
 import { requireUser, type SafeUser } from "../session";
 import { BOOKING_STATUS, notify } from "./bookings";
 import { randomUUID } from "crypto";
+import { notifyEvent } from "@/server/bots/events";
 
 /**
  * Payment module — gateway-agnostic (Adapter pattern).
@@ -79,6 +80,11 @@ export async function settlePayment(authority: string, result: "success" | "fail
       data: { status: "FAILED", failureReason: "انصراف کاربر از پرداخت" },
     });
     await audit({ actorId: user?.id, action: "PAYMENT_FAIL", entity: "Payment", entityId: payment.id });
+    void notifyEvent({
+      eventKey: "PAYMENT_FAILED",
+      payload: { amount: payment.amount, reason: "انصراف کاربر از پرداخت" },
+      dedupeKey: `PAYMENT_FAILED:${payment.id}`,
+    });
     return { payment: updated, booking: payment.booking, alreadyPaid: false };
   }
 
@@ -87,6 +93,11 @@ export async function settlePayment(authority: string, result: "success" | "fail
     const updated = await db.payment.update({
       where: { id: payment.id },
       data: { status: "FAILED", failureReason: verified.reason ?? "تأیید درگاه ناموفق بود" },
+    });
+    void notifyEvent({
+      eventKey: "PAYMENT_FAILED",
+      payload: { amount: payment.amount, reason: verified.reason ?? "تأیید درگاه ناموفق بود" },
+      dedupeKey: `PAYMENT_FAILED:${payment.id}`,
     });
     return { payment: updated, booking: payment.booking, alreadyPaid: false };
   }
@@ -111,6 +122,11 @@ export async function settlePayment(authority: string, result: "success" | "fail
   await notify(payment.booking.property.hostId, "PAYMENT", "پرداخت موفق", `پرداخت رزرو ${payment.booking.code} با موفقیت انجام شد.`, "/host/stays?tab=bookings");
   await notify(payment.booking.userId, "PAYMENT", "پرداخت موفق", `پرداخت شما برای رزرو ${payment.booking.code} ثبت شد.`, "/account?tab=bookings");
   await audit({ actorId: user?.id, action: "PAYMENT_SUCCESS", entity: "Payment", entityId: payment.id, meta: { refId: verified.refId, amount: payment.amount } });
+  void notifyEvent({
+    eventKey: "PAYMENT_SUCCEEDED",
+    payload: { amount: payment.amount, refId: verified.refId ?? "" },
+    dedupeKey: `PAYMENT_SUCCEEDED:${payment.id}`,
+  });
   return { ...updated, alreadyPaid: false };
 }
 

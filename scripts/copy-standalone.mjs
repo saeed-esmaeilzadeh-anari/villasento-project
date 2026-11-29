@@ -74,6 +74,11 @@ async function main() {
   }
 
   await copyDirectory(staticDir, path.join(standaloneDir, ".next", "static"));
+  // Next ships the webpack build cache (.next/cache) inside standalone output;
+  // it is build-time only (~350 MB) and is never read at runtime. Strip it so
+  // the upload package stays lean. Next recreates its runtime cache folders
+  // (ISR/fetch) on demand on the host.
+  await fs.rm(path.join(standaloneDir, ".next", "cache"), { recursive: true, force: true });
   if (await exists(publicDir)) {
     await fs.rm(path.join(standaloneDir, "public"), { recursive: true, force: true });
     await copyDirectory(publicDir, path.join(standaloneDir, "public"));
@@ -159,7 +164,7 @@ async function main() {
   console.log("Local deploy root: " + deployDir);
   console.log("Build ID: " + buildId);
   console.log("Included: Prisma Client 6.19.3, Linux engines, automatic SQLite startup migration.");
-  console.log("Excluded: .env, db/, uploads/ and tmp/.");
+  console.log("Excluded: .env, db/, uploads/, tmp/ and .next/cache (build-time only).");
 }
 
 main().catch((error) => {

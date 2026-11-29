@@ -18,9 +18,19 @@ export function publishedPropertyWhere(now = new Date()): Prisma.PropertyWhereIn
 }
 
 
-export async function landingInventoryCount(landing: Pick<Landing, "tt" | "types" | "provinces">, now = new Date()) {
+export async function landingInventoryCount(
+  landing: Pick<Landing, "tt" | "types" | "provinces" | "cities">,
+  now = new Date()
+) {
   let cityIds: string[] | undefined;
-  if (landing.provinces?.length) {
+  if (landing.cities?.length) {
+    const cities = await db.city.findMany({
+      where: { name: { in: landing.cities } },
+      select: { id: true },
+    });
+    if (!cities.length) return 0;
+    cityIds = cities.map((city) => city.id);
+  } else if (landing.provinces?.length) {
     const provinces = await db.province.findMany({
       where: { name: { in: landing.provinces } },
       select: { id: true },

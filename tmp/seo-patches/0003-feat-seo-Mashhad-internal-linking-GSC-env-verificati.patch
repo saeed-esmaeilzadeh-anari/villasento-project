@@ -1,0 +1,185 @@
+From 9eeee95210a0408f71f77682caa237205d01b6a3 Mon Sep 17 00:00:00 2001
+From: SEO Engineer <seo@vilasento.ir>
+Date: Sat, 28 Nov 2026 07:03:55 +0000
+Subject: [PATCH 3/8] feat(seo): Mashhad internal linking, GSC env
+ verification, www redirect, sitemap city lastModified
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Footer: «مناطق پرتقاضا» column (mashhad city, buy-villa-mashhad landing,
+  santoo-road/chahar-fasl/razaviyeh/shahnameh regions, shandiz) — crawlable
+  from every SPA view
+- city/[slug]: new «محدوده‌های فعال» section linking verified regions that
+  really hold published inventory in the city (data-driven, real counts)
+- layout.tsx: GOOGLE_SITE_VERIFICATION env fallback for Search Console
+  verification (DB setting still wins)
+- next.config.ts: non-www → www permanent 301 (single canonical host) +
+  X-Robots-Tag noindex on /api/ (defense in depth alongside robots.txt)
+- sitemap.ts: real lastModified for city pages (newest published listing update)
+---
+ src/app/city/[slug]/page.tsx   | 30 +++++++++++++++++++++++++++++-
+ src/app/layout.tsx             |  8 +++++++-
+ src/app/sitemap.ts             | 15 +++++++++++++--
+ src/components/site/Footer.tsx | 14 +++++++++++++-
+ 4 files changed, 62 insertions(+), 5 deletions(-)
+
+diff --git a/src/app/city/[slug]/page.tsx b/src/app/city/[slug]/page.tsx
+index 68ad997..03b08f7 100644
+--- a/src/app/city/[slug]/page.tsx
++++ b/src/app/city/[slug]/page.tsx
+@@ -37,7 +37,7 @@ export default async function CityPage({ params }: Props) {
+   const city = await db.city.findFirst({ where: { name }, include: { province: true } });
+   if (!city) notFound();
+ 
+-  const [res, areas, topCities] = await Promise.all([
++  const [res, areas, topCities, relatedRegions] = await Promise.all([
+     searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
+     db.area.findMany({ where: { cityId: city.id }, orderBy: { sort: "asc" }, take: 20 }),
+     db.city.findMany({
+@@ -45,6 +45,18 @@ export default async function CityPage({ params }: Props) {
+       select: { name: true },
+       take: 11,
+     }),
++    // Real Region scopes of this city's published listings (Local SEO internal
++    // linking): verified, active regions that actually hold inventory here.
++    db.region.findMany({
++      where: {
++        isActive: true,
++        geoStatus: "VERIFIED",
++        properties: { some: { status: "PUBLISHED", cityId: city.id } },
++      },
++      select: { name: true, nameEn: true, _count: { select: { properties: { where: { status: "PUBLISHED", cityId: city.id } } } } },
++      orderBy: { name: "asc" },
++      take: 12,
++    }),
+   ]);
+ 
+   const breadcrumb = breadcrumbJsonLd([
+@@ -88,6 +100,22 @@ export default async function CityPage({ params }: Props) {
+         </a>
+       </div>
+ 
++      {/* verified Region scopes with real inventory in this city (SEO internal linking) */}
++      {relatedRegions.length > 0 && (
++        <section className="mt-8">
++          <h2 className="text-sm font-black mb-3">محدوده‌های فعال املاک {city.name}</h2>
++          <div className="flex flex-wrap gap-2">
++            {relatedRegions.map((r) => (
++              <Link key={r.nameEn} href={`/region/${r.nameEn}`}
++                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
++                املاک {r.name}
++                {r._count.properties > 0 && <span className="opacity-60"> ({faNum(r._count.properties)})</span>}
++              </Link>
++            ))}
++          </div>
++        </section>
++      )}
++
+       {/* areas (internal linking) */}
+       {areas.length > 0 && (
+         <section className="mt-8">
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 0e86366..2719516 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -6,7 +6,6 @@ import { getAllSettings } from "@/server/settings";
+ import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
+ 
+ 
+-
+ const FALLBACK = {
+   title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
+   description:
+@@ -36,6 +35,13 @@ export async function generateMetadata(): Promise<Metadata> {
+     /* DB not reachable (e.g. build sandbox) — use defaults */
+   }
+ 
++  // Google Search Console verification: DB setting first, then the
++  // GOOGLE_SITE_VERIFICATION environment variable (zero-host-config deploys).
++  googleVerification =
++    googleVerification ||
++    process.env.GOOGLE_SITE_VERIFICATION?.trim() ||
++    undefined;
++
+   return {
+     metadataBase: new URL(siteUrl("/")),
+     title: { default: title, template: `%s | ${siteName}` },
+diff --git a/src/app/sitemap.ts b/src/app/sitemap.ts
+index f1050ba..53ac4b6 100644
+--- a/src/app/sitemap.ts
++++ b/src/app/sitemap.ts
+@@ -17,7 +17,7 @@ export const revalidate = 3600;
+ 
+ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+   const now = new Date();
+-  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
++  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, cityMaxUpdates, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
+     db.property.findMany({
+       where: publishedPropertyWhere(now),
+       select: { slug: true, updatedAt: true },
+@@ -52,6 +52,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+       where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+       _count: { _all: true },
+     }),
++    // real lastModified per city = newest published listing update
++    db.property.groupBy({
++      by: ["cityId"],
++      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
++      _max: { updatedAt: true },
++    }),
+     // ── stays (bookable accommodations, /stay section) ──
+     db.property.findMany({
+       where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
+@@ -86,10 +92,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+   for (const row of cityCounts) {
+     if (row.cityId) cityInventory.set(row.cityId, row._count._all);
+   }
++  const cityLastModified = new Map<string, Date>();
++  for (const row of cityMaxUpdates) {
++    if (row.cityId && row._max.updatedAt) cityLastModified.set(row.cityId, row._max.updatedAt);
++  }
+   for (const city of cities) {
+     const slug = cityNameToSlug(city.name);
+     if ((cityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
+-      entries.push({ url: siteUrl("/city/" + slug) });
++      const lastModified = cityLastModified.get(city.id);
++      entries.push({ url: siteUrl("/city/" + slug), ...(lastModified ? { lastModified } : {}) });
+     }
+   }
+ 
+diff --git a/src/components/site/Footer.tsx b/src/components/site/Footer.tsx
+index acd9304..0eff79c 100644
+--- a/src/components/site/Footer.tsx
++++ b/src/components/site/Footer.tsx
+@@ -26,7 +26,7 @@ export function Footer() {
+ 
+   return (
+     <footer className="mt-auto border-t bg-card">
+-      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 text-sm">
++      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 lg:grid-cols-5 text-sm">
+         <div>
+           <div className="flex items-center gap-2 mb-3">
+             <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-black text-sm">VS</span>
+@@ -57,6 +57,18 @@ export function Footer() {
+             <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
+           </ul>
+         </div>
++        <div>
++          <div className="font-bold mb-3">مناطق پرتقاضا</div>
++          <ul className="space-y-2 text-muted-foreground">
++            <li><a href="/city/mashhad" className="hover:text-primary">املاک مشهد</a></li>
++            <li><a href="/l/buy-villa-mashhad" className="hover:text-primary">خرید ویلا در مشهد</a></li>
++            <li><a href="/region/santoo-road" className="hover:text-primary">املاک جاده سنتو</a></li>
++            <li><a href="/region/chahar-fasl" className="hover:text-primary">املاک چهارفصل</a></li>
++            <li><a href="/region/razaviyeh" className="hover:text-primary">املاک رضویه</a></li>
++            <li><a href="/region/shahnameh" className="hover:text-primary">املاک شاهنامه</a></li>
++            <li><a href="/city/shandiz" className="hover:text-primary">املاک شاندیز</a></li>
++          </ul>
++        </div>
+         <div>
+           <div className="font-bold mb-3">راهنما و قوانین</div>
+           <ul className="space-y-2 text-muted-foreground">
+-- 
+2.47.3
+

@@ -26,7 +26,7 @@ export function Footer() {
 
   return (
     <footer className="mt-auto border-t bg-card">
-      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 text-sm">
+      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 lg:grid-cols-5 text-sm">
         <div>
           <div className="flex items-center gap-2 mb-3">
             <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-black text-sm">VS</span>
@@ -55,6 +55,18 @@ export function Footer() {
             <li><a href="/l/rent-villa" className="hover:text-primary">رهن و اجاره ویلا</a></li>
             <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی رایگان</Link></li>
             <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
+          </ul>
+        </div>
+        <div>
+          <div className="font-bold mb-3">مناطق پرتقاضا</div>
+          <ul className="space-y-2 text-muted-foreground">
+            <li><a href="/city/mashhad" className="hover:text-primary">املاک مشهد</a></li>
+            <li><a href="/l/buy-villa-mashhad" className="hover:text-primary">خرید ویلا در مشهد</a></li>
+            <li><a href="/region/santoo-road" className="hover:text-primary">املاک جاده سنتو</a></li>
+            <li><a href="/region/chahar-fasl" className="hover:text-primary">املاک چهارفصل</a></li>
+            <li><a href="/region/razaviyeh" className="hover:text-primary">املاک رضویه</a></li>
+            <li><a href="/region/shahnameh" className="hover:text-primary">املاک شاهنامه</a></li>
+            <li><a href="/city/shandiz" className="hover:text-primary">املاک شاندیز</a></li>
           </ul>
         </div>
         <div>

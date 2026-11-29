@@ -38,8 +38,18 @@ export default async function LandingPage({ params }: Props) {
   if (!l) notFound();
 
   let items: PropertyCardData[] = [];
+  let cityIdParam: string | null = null;
 
-  if (l.provinces?.length) {
+  if (l.cities?.length) {
+    const cts = await db.city.findMany({ where: { name: { in: l.cities } }, select: { id: true } });
+    cityIdParam = cts[0]?.id ?? null;
+    const results = await Promise.all(
+      cts.map((c) =>
+        searchProperties({ transactionTypes: l.tt, types: l.types, cityId: c.id, pageSize: 8, sort: "NEWEST" })
+      )
+    );
+    items = JSON.parse(JSON.stringify(results.flatMap((r) => r.items))).slice(0, 12);
+  } else if (l.provinces?.length) {
     const provs = await db.province.findMany({ where: { name: { in: l.provinces } }, select: { id: true } });
     const results = await Promise.all(
       provs.map((p) =>
@@ -60,6 +70,7 @@ export default async function LandingPage({ params }: Props) {
   const searchParams = new URLSearchParams();
   if (l.tt.length) searchParams.set("tt", l.tt.join(","));
   if (l.types.length) searchParams.set("types", l.types.join(","));
+  if (cityIdParam) searchParams.set("cityId", cityIdParam);
   const searchHref = `/#/search?${searchParams.toString()}`;
 
   const breadcrumb = breadcrumbJsonLd([

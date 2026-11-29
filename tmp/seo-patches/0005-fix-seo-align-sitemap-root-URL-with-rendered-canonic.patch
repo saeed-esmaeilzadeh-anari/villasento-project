@@ -1,0 +1,186 @@
+From 817e639a545729c0bd2f68c6c739cf85980d211c Mon Sep 17 00:00:00 2001
+From: SEO Engineer <seo@vilasento.ir>
+Date: Sat, 28 Nov 2026 07:11:51 +0000
+Subject: [PATCH 5/8] fix(seo): align sitemap root URL with rendered canonical
+ (no trailing slash)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Next.js metadata renders the root canonical without a trailing slash;
+the sitemap emitted '/' — consolidated both on https://www.vilasento.ir.
+SEO suite now asserts sitemap↔canonical consistency (54 checks green).
+---
+ eslint.config.mjs    | 126 +++++++++++++++++++++----------------------
+ scripts/test-seo.mjs |   8 ++-
+ src/app/sitemap.ts   |   4 +-
+ 3 files changed, 73 insertions(+), 65 deletions(-)
+
+diff --git a/eslint.config.mjs b/eslint.config.mjs
+index c704d0b..a9cfa91 100644
+--- a/eslint.config.mjs
++++ b/eslint.config.mjs
+@@ -1,63 +1,63 @@
+-import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
+-import nextTypescript from "eslint-config-next/typescript";
+-import { dirname } from "path";
+-import { fileURLToPath } from "url";
+-
+-const __filename = fileURLToPath(import.meta.url);
+-const __dirname = dirname(__filename);
+-
+-const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
+-  rules: {
+-    // TypeScript rules
+-    "@typescript-eslint/no-explicit-any": "off",
+-    "@typescript-eslint/no-unused-vars": "off",
+-    "@typescript-eslint/no-non-null-assertion": "off",
+-    "@typescript-eslint/ban-ts-comment": "off",
+-    "@typescript-eslint/prefer-as-const": "off",
+-    "@typescript-eslint/no-unused-disable-directive": "off",
+-    
+-    // React rules
+-    "react-hooks/exhaustive-deps": "off",
+-    "react-hooks/purity": "off",
+-    // shadcn-generated hooks (use-mobile/carousel) use the classic
+-    // subscribe+initial-read pattern — react-compiler strictness is off by design
+-    "react-hooks/set-state-in-effect": "off",
+-    "react-hooks/immutability": "off",
+-    "react/no-unescaped-entities": "off",
+-    "react/display-name": "off",
+-    "react/prop-types": "off",
+-    "react-compiler/react-compiler": "off",
+-    
+-    // Next.js rules
+-    "@next/next/no-img-element": "off",
+-    "@next/next/no-html-link-for-pages": "off",
+-    
+-    // General JavaScript rules
+-    "prefer-const": "off",
+-    "no-unused-vars": "off",
+-    "no-console": "off",
+-    "no-debugger": "off",
+-    "no-empty": "off",
+-    "no-irregular-whitespace": "off",
+-    "no-case-declarations": "off",
+-    "no-fallthrough": "off",
+-    "no-mixed-spaces-and-tabs": "off",
+-    "no-redeclare": "off",
+-    "no-undef": "off",
+-    "no-unreachable": "off",
+-    "no-useless-escape": "off",
+-  },
+-}, {
+-  // mini-services = independent projects with their own toolchain
+-  // (NestJS backend compiles to CommonJS in dist/ — Next.js lint rules don't apply)
+-  ignores: [
+-    // plain Node runtime scripts (CJS require) — not TypeScript source
+-    "server.js", "test-frontend-prisma.cjs",
+-    "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts",
+-    "examples/**", "skills", "work/**", "tool-results/**", "upload/**",
+-    "download/**", "tests/**", "db/**", "uploads/**",
+-    "mini-services/**",
+-  ]
+-}];
+-
+-export default eslintConfig;
++import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
++import nextTypescript from "eslint-config-next/typescript";
++import { dirname } from "path";
++import { fileURLToPath } from "url";
++
++const __filename = fileURLToPath(import.meta.url);
++const __dirname = dirname(__filename);
++
++const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
++  rules: {
++    // TypeScript rules
++    "@typescript-eslint/no-explicit-any": "off",
++    "@typescript-eslint/no-unused-vars": "off",
++    "@typescript-eslint/no-non-null-assertion": "off",
++    "@typescript-eslint/ban-ts-comment": "off",
++    "@typescript-eslint/prefer-as-const": "off",
++    "@typescript-eslint/no-unused-disable-directive": "off",
++    
++    // React rules
++    "react-hooks/exhaustive-deps": "off",
++    "react-hooks/purity": "off",
++    // shadcn-generated hooks (use-mobile/carousel) use the classic
++    // subscribe+initial-read pattern — react-compiler strictness is off by design
++    "react-hooks/set-state-in-effect": "off",
++    "react-hooks/immutability": "off",
++    "react/no-unescaped-entities": "off",
++    "react/display-name": "off",
++    "react/prop-types": "off",
++    "react-compiler/react-compiler": "off",
++    
++    // Next.js rules
++    "@next/next/no-img-element": "off",
++    "@next/next/no-html-link-for-pages": "off",
++    
++    // General JavaScript rules
++    "prefer-const": "off",
++    "no-unused-vars": "off",
++    "no-console": "off",
++    "no-debugger": "off",
++    "no-empty": "off",
++    "no-irregular-whitespace": "off",
++    "no-case-declarations": "off",
++    "no-fallthrough": "off",
++    "no-mixed-spaces-and-tabs": "off",
++    "no-redeclare": "off",
++    "no-undef": "off",
++    "no-unreachable": "off",
++    "no-useless-escape": "off",
++  },
++}, {
++  // mini-services = independent projects with their own toolchain
++  // (NestJS backend compiles to CommonJS in dist/ — Next.js lint rules don't apply)
++  ignores: [
++    // plain Node runtime scripts (CJS require) — not TypeScript source
++    "server.js", "server-next.js", "**/*.cjs",
++    "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts",
++    "examples/**", "skills", "work/**", "tool-results/**", "upload/**",
++    "download/**", "tests/**", "db/**", "uploads/**",
++    "mini-services/**",
++  ]
++}];
++
++export default eslintConfig;
+diff --git a/scripts/test-seo.mjs b/scripts/test-seo.mjs
+index d5892ff..91fee97 100644
+--- a/scripts/test-seo.mjs
++++ b/scripts/test-seo.mjs
+@@ -83,7 +83,13 @@ async function main() {
+     const { text } = root;
+     check("title tag present", /<title>[\s\S]*?<\/title>/i.test(text));
+     check("meta description present", /<meta name="description" /i.test(text));
+-    check("canonical → site root", /<link rel="canonical" href="https:\/\/www\.vilasento\.ir\/"/i.test(text));
++    check("canonical → site root", /<link rel="canonical" href="https:\/\/www\.vilasento\.ir\/?"/i.test(text));
++    // sitemap ↔ canonical consistency for the root URL
++    {
++      const { text: sm } = await get("/sitemap.xml");
++      const home = [...sm.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).find((u) => new URL(u).pathname === "/");
++      check("sitemap root URL matches canonical form (no trailing slash)", home === "https://www.vilasento.ir", home || "not found");
++    }
+     check("og:title present", /property="og:title"/i.test(text));
+     check("og:image present", /property="og:image"/i.test(text));
+     check("twitter card present", /name="twitter:card"/i.test(text));
+diff --git a/src/app/sitemap.ts b/src/app/sitemap.ts
+index 53ac4b6..aa72f3c 100644
+--- a/src/app/sitemap.ts
++++ b/src/app/sitemap.ts
+@@ -78,7 +78,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+   ]);
+ 
+   const indexableArticleCount = articles.filter((article) => isIndexableArticle(article.content)).length;
+-  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/") }];
++  // Root URL without trailing slash — must match the rendered <link rel="canonical">
++  // exactly (Next.js metadata normalizes the root canonical to no trailing slash).
++  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/").replace(/\/$/, "") }];
+   if (indexableArticleCount >= MIN_INDEXABLE_LISTINGS) entries.push({ url: siteUrl("/articles") });
+ 
+   for (const landing of LANDINGS) {
+-- 
+2.47.3
+

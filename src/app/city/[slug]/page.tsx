@@ -37,13 +37,25 @@ export default async function CityPage({ params }: Props) {
   const city = await db.city.findFirst({ where: { name }, include: { province: true } });
   if (!city) notFound();
 
-  const [res, areas, topCities] = await Promise.all([
+  const [res, areas, topCities, relatedRegions] = await Promise.all([
     searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
     db.area.findMany({ where: { cityId: city.id }, orderBy: { sort: "asc" }, take: 20 }),
     db.city.findMany({
       where: { properties: { some: { status: "PUBLISHED" } }, id: { not: city.id } },
       select: { name: true },
       take: 11,
+    }),
+    // Real Region scopes of this city's published listings (Local SEO internal
+    // linking): verified, active regions that actually hold inventory here.
+    db.region.findMany({
+      where: {
+        isActive: true,
+        geoStatus: "VERIFIED",
+        properties: { some: { status: "PUBLISHED", cityId: city.id } },
+      },
+      select: { name: true, nameEn: true, _count: { select: { properties: { where: { status: "PUBLISHED", cityId: city.id } } } } },
+      orderBy: { name: "asc" },
+      take: 12,
     }),
   ]);
 
@@ -87,6 +99,22 @@ export default async function CityPage({ params }: Props) {
           ثبت آگهی در {city.name}
         </a>
       </div>
+
+      {/* verified Region scopes with real inventory in this city (SEO internal linking) */}
+      {relatedRegions.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-sm font-black mb-3">محدوده‌های فعال املاک {city.name}</h2>
+          <div className="flex flex-wrap gap-2">
+            {relatedRegions.map((r) => (
+              <Link key={r.nameEn} href={`/region/${r.nameEn}`}
+                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+                املاک {r.name}
+                {r._count.properties > 0 && <span className="opacity-60"> ({faNum(r._count.properties)})</span>}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* areas (internal linking) */}
       {areas.length > 0 && (

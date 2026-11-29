@@ -1,0 +1,129 @@
+From a2047eef95a2a880b78680c611ac28ba522be394 Mon Sep 17 00:00:00 2001
+From: SEO Engineer <seo@vilasento.ir>
+Date: Sat, 28 Nov 2026 07:02:59 +0000
+Subject: [PATCH 2/8] feat(seo): add Mashhad local landing page
+ (buy-villa-mashhad) with city filter support
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- landings.ts: Landing.cities filter + new /l/buy-villa-mashhad targeting
+  «خرید ویلا/باغ‌ویلا در مشهد» — real inventory only (6 published SALE villas),
+  factual Mashhad/Sentoo-road content, FAQ without fabricated price averages,
+  related links to /city/mashhad and priority regions (santoo-road, chahar-fasl, razaviyeh)
+- seoIndexability.landingInventoryCount: city-scoped inventory counting
+- l/[slug] page: render city-filtered listings + deep-link searchHref with cityId
+---
+ src/app/l/[slug]/page.tsx     | 13 ++++++++++++-
+ src/lib/landings.ts           | 29 +++++++++++++++++++++++++++++
+ src/server/seoIndexability.ts | 14 ++++++++++++--
+ 3 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/src/app/l/[slug]/page.tsx b/src/app/l/[slug]/page.tsx
+index 9178807..7659e58 100644
+--- a/src/app/l/[slug]/page.tsx
++++ b/src/app/l/[slug]/page.tsx
+@@ -38,8 +38,18 @@ export default async function LandingPage({ params }: Props) {
+   if (!l) notFound();
+ 
+   let items: PropertyCardData[] = [];
++  let cityIdParam: string | null = null;
+ 
+-  if (l.provinces?.length) {
++  if (l.cities?.length) {
++    const cts = await db.city.findMany({ where: { name: { in: l.cities } }, select: { id: true } });
++    cityIdParam = cts[0]?.id ?? null;
++    const results = await Promise.all(
++      cts.map((c) =>
++        searchProperties({ transactionTypes: l.tt, types: l.types, cityId: c.id, pageSize: 8, sort: "NEWEST" })
++      )
++    );
++    items = JSON.parse(JSON.stringify(results.flatMap((r) => r.items))).slice(0, 12);
++  } else if (l.provinces?.length) {
+     const provs = await db.province.findMany({ where: { name: { in: l.provinces } }, select: { id: true } });
+     const results = await Promise.all(
+       provs.map((p) =>
+@@ -60,6 +70,7 @@ export default async function LandingPage({ params }: Props) {
+   const searchParams = new URLSearchParams();
+   if (l.tt.length) searchParams.set("tt", l.tt.join(","));
+   if (l.types.length) searchParams.set("types", l.types.join(","));
++  if (cityIdParam) searchParams.set("cityId", cityIdParam);
+   const searchHref = `/#/search?${searchParams.toString()}`;
+ 
+   const breadcrumb = breadcrumbJsonLd([
+diff --git a/src/lib/landings.ts b/src/lib/landings.ts
+index 565bf47..93a489a 100644
+--- a/src/lib/landings.ts
++++ b/src/lib/landings.ts
+@@ -16,6 +16,8 @@ export type Landing = {
+   types: string[];
+   /** province names filter (empty = all) */
+   provinces?: string[];
++  /** city names filter (empty = all) — Local SEO focus areas */
++  cities?: string[];
+   faq: { q: string; a: string }[];
+   related: { label: string; href: string }[];
+ };
+@@ -24,6 +26,33 @@ const LINK_SELL = { label: "ثبت آگهی فروش ملک", href: "/new-listin
+ const LINK_SEARCH = { label: "جستجوی همه املاک", href: "/#/search" };
+ 
+ export const LANDINGS: Landing[] = [
++  {
++    slug: "buy-villa-mashhad",
++    h1: "خرید ویلا و باغ‌ویلا در مشهد",
++    title: "خرید ویلا در مشهد | خرید باغ‌ویلا مشهد و جاده سنتو | ویلاسنتو",
++    description:
++      "خرید ویلا و باغ‌ویلا در مشهد با آگهی‌های واقعی و تأییدشده؛ مناطق جاده سنتو، چهارفصل، رضویه و شاهنامه با متراژ زمین و بنا، وضعیت سند و قیمت دقیق در هر آگهی.",
++    intro: [
++      "مشهد و محورهای پیرامون آن — جاده سنتو (جاده ۲۲ مشهد–قوچان)، شاندیز و طرقبه — از مناطق فعال خرید ویلا و باغ‌ویلا در خراسان رضوی هستند. در ویلاسنتو آگهی‌های این محدوده‌ها شامل متراژ زمین، متراژ زیربنا، تعداد اتاق خواب، سال ساخت و وضعیت سند است تا پیش از تماس، تصویر دقیقی از ملک داشته باشید.",
++      "مناطق پرتقاضای این صفحه — جاده سنتو، چهارفصل، رضویه و شاهنامه — هر کدام صفحه اختصاصی خود را دارند و فهرست زیر عیناً آگهی‌های فعال و واقعی دیتابیس ویلاسنتو است؛ بدون عدد میانگین یا قیمت فرضی. برای دیدن جزئیات هر ملک، تصاویر و اطلاعات تماس آگهی‌دهنده، روی همان آگهی کلیک کنید.",
++    ],
++    tt: ["SALE"],
++    types: ["VILLA", "GARDEN_VILLA"],
++    cities: ["مشهد"],
++    faq: [
++      { q: "مناطق اصلی خرید ویلا و باغ‌ویلا در اطراف مشهد کدام‌اند؟", a: "محور جاده سنتو (جاده ۲۲ مشهد–قوچان) با مناطق چهارفصل، رضویه، ناظریه و شاهنامه، به‌همراه شاندیز و طرقبه در جنوب مشهد، از محدوده‌های فعال این دست از آگهی‌ها هستند. آگهی‌های فعال هر محدوده در صفحه همان منطقه فهرست می‌شود." },
++      { q: "قیمت باغ‌ویلا در مشهد چقدر است؟", a: "قیمت هر ملک به متراژ زمین و بنا، سن بنا، دسترسی، امکانات و وضعیت سند بستگی دارد؛ به همین دلیل قیمت دقیق و کامل در هر آگهی درج می‌شود. ویلاسنتو بدون منبع معتبر، عدد میانگین یا روند بازار اعلام نمی‌کند." },
++      { q: "چطور وضعیت سند ملک را بررسی کنم؟", a: "در هر آگهی فیلد «وضعیت سند» استاندارد درج شده است (مالکیتی، شش‌دانگ، تک‌برگ و…). برای اطمینان نهایی، استعلام رسمی از اداره ثبت و در صورت نیاز مشاوره حقوقی توصیه می‌شود." },
++    ],
++    related: [
++      { label: "املاک مشهد", href: "/city/mashhad" },
++      { label: "املاک جاده سنتو", href: "/region/santoo-road" },
++      { label: "املاک چهارفصل", href: "/region/chahar-fasl" },
++      { label: "املاک رضویه", href: "/region/razaviyeh" },
++      LINK_SELL,
++      LINK_SEARCH,
++    ],
++  },
+   {
+     slug: "buy-villa",
+     h1: "خرید ویلا و باغ‌ویلا",
+diff --git a/src/server/seoIndexability.ts b/src/server/seoIndexability.ts
+index 801860a..ab4ffd4 100644
+--- a/src/server/seoIndexability.ts
++++ b/src/server/seoIndexability.ts
+@@ -18,9 +18,19 @@ export function publishedPropertyWhere(now = new Date()): Prisma.PropertyWhereIn
+ }
+ 
+ 
+-export async function landingInventoryCount(landing: Pick<Landing, "tt" | "types" | "provinces">, now = new Date()) {
++export async function landingInventoryCount(
++  landing: Pick<Landing, "tt" | "types" | "provinces" | "cities">,
++  now = new Date()
++) {
+   let cityIds: string[] | undefined;
+-  if (landing.provinces?.length) {
++  if (landing.cities?.length) {
++    const cities = await db.city.findMany({
++      where: { name: { in: landing.cities } },
++      select: { id: true },
++    });
++    if (!cities.length) return 0;
++    cityIds = cities.map((city) => city.id);
++  } else if (landing.provinces?.length) {
+     const provinces = await db.province.findMany({
+       where: { name: { in: landing.provinces } },
+       select: { id: true },
+-- 
+2.47.3
+

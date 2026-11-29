@@ -52,7 +52,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   // (NestJS backend compiles to CommonJS in dist/ — Next.js lint rules don't apply)
   ignores: [
     // plain Node runtime scripts (CJS require) — not TypeScript source
-    "server.js", "test-frontend-prisma.cjs",
+    "server.js", "server-next.js", "**/*.cjs",
     "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts",
     "examples/**", "skills", "work/**", "tool-results/**", "upload/**",
     "download/**", "tests/**", "db/**", "uploads/**",

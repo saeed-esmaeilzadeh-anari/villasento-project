@@ -17,7 +17,7 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
+  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, cityMaxUpdates, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
     db.property.findMany({
       where: publishedPropertyWhere(now),
       select: { slug: true, updatedAt: true },
@@ -52,6 +52,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       where: { ...publishedPropertyWhere(now), cityId: { not: null } },
       _count: { _all: true },
     }),
+    // real lastModified per city = newest published listing update
+    db.property.groupBy({
+      by: ["cityId"],
+      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+      _max: { updatedAt: true },
+    }),
     // ── stays (bookable accommodations, /stay section) ──
     db.property.findMany({
       where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
@@ -72,7 +78,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
 
   const indexableArticleCount = articles.filter((article) => isIndexableArticle(article.content)).length;
-  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/") }];
+  // Root URL without trailing slash — must match the rendered <link rel="canonical">
+  // exactly (Next.js metadata normalizes the root canonical to no trailing slash).
+  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/").replace(/\/$/, "") }];
   if (indexableArticleCount >= MIN_INDEXABLE_LISTINGS) entries.push({ url: siteUrl("/articles") });
 
   for (const landing of LANDINGS) {
@@ -86,10 +94,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const row of cityCounts) {
     if (row.cityId) cityInventory.set(row.cityId, row._count._all);
   }
+  const cityLastModified = new Map<string, Date>();
+  for (const row of cityMaxUpdates) {
+    if (row.cityId && row._max.updatedAt) cityLastModified.set(row.cityId, row._max.updatedAt);
+  }
   for (const city of cities) {
     const slug = cityNameToSlug(city.name);
     if ((cityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
-      entries.push({ url: siteUrl("/city/" + slug) });
+      const lastModified = cityLastModified.get(city.id);
+      entries.push({ url: siteUrl("/city/" + slug), ...(lastModified ? { lastModified } : {}) });
     }
   }
 

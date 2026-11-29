@@ -6,7 +6,6 @@ import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
 
 
-
 const FALLBACK = {
   title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
   description:
@@ -35,6 +34,13 @@ export async function generateMetadata(): Promise<Metadata> {
   } catch {
     /* DB not reachable (e.g. build sandbox) — use defaults */
   }
+
+  // Google Search Console verification: DB setting first, then the
+  // GOOGLE_SITE_VERIFICATION environment variable (zero-host-config deploys).
+  googleVerification =
+    googleVerification ||
+    process.env.GOOGLE_SITE_VERIFICATION?.trim() ||
+    undefined;
 
   return {
     metadataBase: new URL(siteUrl("/")),

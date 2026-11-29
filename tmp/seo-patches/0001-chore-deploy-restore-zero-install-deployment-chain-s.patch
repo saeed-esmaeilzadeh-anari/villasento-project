@@ -1,0 +1,3450 @@
+From 23ae669aac287e8f2ae4fb6a5a55c9b4f422fa70 Mon Sep 17 00:00:00 2001
+From: SEO Engineer <seo@vilasento.ir>
+Date: Sat, 28 Nov 2026 07:01:29 +0000
+Subject: [PATCH 1/8] chore(deploy): restore zero-install deployment chain
+ (start.cjs, package-deploy, Linux engine tracing)
+
+- start.cjs: boot wrapper for cPanel (loads .env, absolute DATABASE_URL fallback)
+- scripts/package-deploy.mjs + npm run package/deploy: assemble self-contained deploy package
+- next.config.ts: serverExternalPackages + outputFileTracingIncludes so ALL Prisma
+  binaryTargets engines (incl. rhel/debian Linux) reach .next/standalone on a Windows build
+- .gitignore: keep .env.example tracked
+- docs/deploy-standalone.md: full zero-install deploy guide
+---
+ .env.example                              |  53 +++
+ .gitignore                                | 125 ++++----
+ docs/deploy-standalone.md                 |  98 ++++++
+ mini-services/vilasa-backend/.env.example |  43 +++
+ next.config.ts                            | 103 ++++--
+ package.json                              | 226 ++++++-------
+ scripts/package-deploy.mjs                | 239 ++++++++++++++
+ src/app/city/[slug]/page.tsx              | 302 ++++++++---------
+ src/app/l/[slug]/page.tsx                 | 294 ++++++++---------
+ src/app/layout.tsx                        | 256 +++++++--------
+ src/app/sitemap.ts                        | 332 +++++++++----------
+ src/components/site/Footer.tsx            | 172 +++++-----
+ src/lib/landings.ts                       | 374 +++++++++++-----------
+ src/lib/seoJson.ts                        | 332 +++++++++----------
+ src/server/seoIndexability.ts             | 292 ++++++++---------
+ start.cjs                                 |  85 +++++
+ 16 files changed, 1943 insertions(+), 1383 deletions(-)
+ create mode 100644 .env.example
+ create mode 100644 docs/deploy-standalone.md
+ create mode 100644 mini-services/vilasa-backend/.env.example
+ create mode 100644 scripts/package-deploy.mjs
+ create mode 100644 start.cjs
+
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..0f1c254
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,53 @@
++# ═══════════════════════════════════════════════════════════════════
++#  VILLASENTO — FRONTEND (Next.js)  ·  .env.example  ·  TEMPLATE
++#  الگوی متغیرهای محیطی فرانت‌اند — این فایل را به ‎.env.local‎ (توسعه)
++#  کپی کرده و مقادیر را تنظیم کنید. مرجع کامل: docs/env-guide.md
++#  ⚠ فایل‌های ‎.env*‎ واقعی هرگز commit نمی‌شوند.
++# ═══════════════════════════════════════════════════════════════════
++
++# ── 1) DATABASE (Prisma) ───────────────────────────────────────────
++# توسعه (SQLite — نسخه قابل‌حمل؛ نسبت به پوشه prisma/ حل می‌شود):
++DATABASE_URL="file:../db/custom.db"
++# ویندوز (مسیر مطلق):
++# DATABASE_URL="file:///H:/path/to/project/db/custom.db"
++# لینوکس (Production):
++# DATABASE_URL="file:/var/www/villasento/db/custom.db"
++# PostgreSQL (پس از تغییر provider در prisma/schema.prisma):
++# DATABASE_URL="postgresql://user:password@host:5432/villasento"
++
++# ── 2) AUTH / SESSION ──────────────────────────────────────────────
++# کلید امضای کوکی نشست — در Production الزامی و باید قوی باشد:
++#   openssl rand -hex 32
++# ⚠ MUST دقیقاً با AUTH_SECRET بک‌اند (NestJS) یکسان باشد → SSO.
++AUTH_SECRET="change-me-to-a-long-random-string"
++
++# نام کوکی نشست — ⚠ MUST با بک‌اند یکسان باشد (پیش‌فرض هر دو: villasento_session)
++SESSION_COOKIE_NAME="villasento_session"
++
++# ── 3) PUBLIC SITE URL ─────────────────────────────────────────────
++# برای sitemap.xml ، canonical و OG (بدون اسلش انتها). متغیرهای
++# NEXT_PUBLIC_* هنگام build جای‌گذاری می‌شوند → پس از تغییر rebuild کنید.
++NEXT_PUBLIC_SITE_URL="https://villasento.example"
++
++# ── 4) NESTJS BACKEND ──────────────────────────────────────────────
++# آدرس API بک‌اند (توسط scripts/test-nest.mjs استفاده می‌شود)
++NEST_URL="http://localhost:3002"
++
++# ── 5) RUNTIME ─────────────────────────────────────────────────────
++# Next.js مقدار NODE_ENV را از دستور اجرا می‌گیرد؛ در فایل env نیاز نیست.
++# NODE_ENV="development"
++
++# ═══════════════════════════════════════════════════════════════════
++#  RESERVED — برای آینده (فعلاً در کد استفاده نمی‌شوند)
++# ═══════════════════════════════════════════════════════════════════
++# SMS_PROVIDER="kavenegar"          # یا "smsir"
++# SMS_API_KEY=""
++# SMS_OTP_SENDER=""
++# PAYMENT_GATEWAY="zarinpal"        # یا "zibal"
++# PAYMENT_MERCHANT_ID=""
++# PAYMENT_CALLBACK_URL="https://villasento.example/pay/callback"
++# MAP_API_KEY=""
++# ── 6) BOOTSTRAP ADMIN ─────────────────────────────────────────────
++# شماره و رمز مدیر اصلی — مقدار واقعی فقط در .env.local/.env (هرگز commit نشود)
++INITIAL_ADMIN_PHONE="09xxxxxxxxx"
++INITIAL_ADMIN_PASSWORD="change-me-strong-initial-admin-password"
+diff --git a/.gitignore b/.gitignore
+index 68b0ec6..c36eb73 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,62 +1,63 @@
+-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+-
+-# dependencies
+-node_modules
+-/.pnp
+-.pnp.*
+-.yarn/*
+-!.yarn/patches
+-!.yarn/plugins
+-!.yarn/releases
+-!.yarn/versions
+-
+-# testing
+-/coverage
+-
+-# next.js
+-/.next/
+-/out/
+-
+-# production
+-/build
+-
+-# misc
+-.DS_Store
+-*.pem
+-
+-# debug
+-npm-debug.log*
+-yarn-debug.log*
+-yarn-error.log*
+-.pnpm-debug.log*
+-
+-# env files (can opt-in for committing if needed)
+-.env*
+-
+-# vercel
+-.vercel
+-
+-# SQLite database + runtime temp files (never commit, never let tools scan)
+-/db/*.db
+-/db/*.db-shm
+-/db/*.db-wal
+-/db/*.db-journal
+-
+-
+-# typescript
+-*.tsbuildinfo
+-next-env.d.ts
+-local-*
+-.claude
+-.z-ai-config
+-*.log
+-dev.log
+-dev.out.log
+-test
+-prompt
+-
+-server.log
+-# Skills directory
+-/skills/
+-# user-uploaded media
+-uploads/
++# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
++
++# dependencies
++node_modules
++/.pnp
++.pnp.*
++.yarn/*
++!.yarn/patches
++!.yarn/plugins
++!.yarn/releases
++!.yarn/versions
++
++# testing
++/coverage
++
++# next.js
++/.next/
++/out/
++
++# production
++/build
++
++# misc
++.DS_Store
++*.pem
++
++# debug
++npm-debug.log*
++yarn-debug.log*
++yarn-error.log*
++.pnpm-debug.log*
++
++# env files (can opt-in for committing if needed)
++.env*
++!.env.example
++
++# vercel
++.vercel
++
++# SQLite database + runtime temp files (never commit, never let tools scan)
++/db/*.db
++/db/*.db-shm
++/db/*.db-wal
++/db/*.db-journal
++
++
++# typescript
++*.tsbuildinfo
++next-env.d.ts
++local-*
++.claude
++.z-ai-config
++*.log
++dev.log
++dev.out.log
++test
++prompt
++
++server.log
++# Skills directory
++/skills/
++# user-uploaded media
++uploads/
+diff --git a/docs/deploy-standalone.md b/docs/deploy-standalone.md
+new file mode 100644
+index 0000000..95cb0b9
+--- /dev/null
++++ b/docs/deploy-standalone.md
+@@ -0,0 +1,98 @@
++# انتشار Zero-Install با استندالون (بدون نصب و بدون کدنویسی روی هاست)
++
++این راهنما، روش جدید انتشار ویلاسنتو است: **کل برنامه به‌صورت یک پکیج آماده Standalone ساخته و آپلود می‌شود و روی هاست هیچ چیزی نصب یا اجرا نمی‌شود** — نه `npm install`، نه `prisma generate`، نه `db push`، نه `next build`، نه ویرایش هیچ فایلی. هاست فقط به Node.js نیاز دارد.
++
++راهنمای قدیمی (`docs/deploy.md`) همچنان برای روش build روی هاست معتبر است؛ این سند جایگزین آن برای روش پیشنهادی است.
++
++## ۱) این روش چه چیزی را حل می‌کند؟
++
++- **موتورهای Prisma همراه پکیج‌اند:** `prisma/schema.prisma` حالا موتور کوئری برای همه پلتفرم‌های رایج هاست (Debian/RHEL با OpenSSL 1 و 3 + پلتفرم خودِ ماشین build) را داخل خروجی standalone می‌گذارد؛ بنابراین روی هاست هیچ `prisma generate`ای لازم نیست و خطای «موتور برای این پلتفرم وجود ندارد» رخ نمی‌دهد.
++- **Tracing کامل Prisma Client:** `next.config.ts` با `outputFileTracingIncludes` کل `node_modules/.prisma/client` (همه موتورها + اسکیما) را در خروجی standalone تضمین می‌کند.
++- **اسکریپت شروع بدون تنظیمات:** فایل `start.cjs` در ریشه، هنگام اجرا مسیر مطلق دیتابیس (`db/custom.db`) را خودکار تنظیم می‌کند، فایل `.env` را می‌خواند (بدون بازنویسی متغیرهای محیطی که از cPanel آمده‌اند) و سرور standalone را بالا می‌آورد.
++- **دیتابیس همراه پکیج:** یک نسخه آماده از `db/custom.db` (هم‌اسکیما با کد، شامل جدول‌های پشتیبانی آنلاین) داخل پکیج هست؛ فقط برای اولین راه‌اندازی استفاده می‌شود و روی هاست‌هایی که دیتابیس دارند، هرگز بازنویسی نمی‌شود.
++- **اسکریپت cPanel بدون build:** `.cpanel.yml` فقط صحت پکیج را بررسی و Passenger را restart می‌کند.
++
++## ۲) ساخت پکیج (فقط یک بار، روی کامپیوتر خودتان)
++
++پیش‌نیاز: Node.js 20+ و npm روی سیستم شما.
++
++```bash
++npm ci          # فقط بار اول یا بعد از تغییر package.json
++npm run deploy  # build کامل + ساخت پکیج deploy
++```
++
++`npm run deploy` معادل `npm run build` + `npm run package` است. در پایان:
++
++- خروجی کنسول، Build ID، فهرست موتورهای همراه‌شده و اندازه پکیج را نشان می‌دهد.
++- پکیج نهایی در مسیر **`.next/deploy/`** ساخته می‌شود.
++- اگر ابزار `zip` موجود باشد، فایل **`.next/deploy/villasento-deploy-<BUILD_ID>.zip`** هم ساخته می‌شود؛ در ویندوز می‌توانید پوشه را دستی Zip کنید (راست‌کلیک → Send to → Compressed folder).
++
++### ساختار پکیج
++
++```
++villasento-deploy/
++├─ start.cjs            ← فایل شروع در cPanel
++├─ server.js            ← سرور Next.js standalone (ساخته‌شده)
++├─ .next/               ← کد سرور + فایل‌های static
++├─ node_modules/        ← فقط وابستگی‌های لازم + کل Prisma Client و موتورها
++├─ public/              ← فایل‌های عمومی
++├─ db/custom.db         ← دیتابیس آماده (فقط برای اولین راه‌اندازی)
++├─ .env                 ← تولید خودکار با AUTH_SECRET تصادفی (یا فایل خودتان)
++├─ .env.example         ← الگوی متغیرهای محیطی
++└─ tmp/                 ← سیگنال restart برای Passenger
++```
++
++### `.env` اختصاصی (اختیاری)
++
++به‌طور خودکار یک `.env` با `AUTH_SECRET` تصادفی ساخته می‌شود. اگر می‌خواهید مقدار مشخص بدهید، فایلی با نام `.env.production` کنار پروژه بسازید یا صریحاً بدهید:
++
++```bash
++node scripts/package-deploy.mjs --env=/path/to/.env.production
++```
++
++`NEXT_PUBLIC_SITE_URL` در زمان build داخل باندل کلاینت ثابت می‌شود؛ اگر می‌خواهید مقدار آن دقیق باشد، قبل از `npm run deploy` در `.env` سیستم خودتان تنظیمش کنید.
++
++## ۳) انتشار روی هاست cPanel
++
++1. **بکاپ:** قبل از هر انتشار، از `db/custom.db` و پوشه `uploads/` روی هاست نسخه پشتیبان بگیرید (در File Manager کپی ساده کافی است).
++2. **آپلود:** فایل zip پکیج را در File Manager داخل **Application Root** (مثلاً `/home/vilasen1/villasento-project` — خارج از `public_html`) آپلود و **Extract** کنید. Extract بازنویسی می‌کند، پس اگر پوشه‌ای مثل `uploads/` روی هاست وجود دارد که در zip نیست، دست‌نخورده می‌ماند.
++3. **فایل شروع:** در cPanel → **Setup Node.js App** برنامه ویلاسنتو را باز کنید و مطمئن شوید:
++   - Application startup file: `start.cjs`
++   - Node.js version: 20 یا بالاتر
++4. **Restart:** دکمه Restart را بزنید (یا دستور `touch tmp/restart.txt`). Passenger پورت را خودش از طریق متغیر `PORT` به `server.js` می‌رساند.
++5. **بررسی:** صفحه اصلی سایت، یک صفحه ملک و `GET /api/support/presence` را باز کنید؛ باید JSON سالم برگردد.
++
++> روی هاست هیچ دستوری اجرا نمی‌شود؛ همه‌چیز فقط کپی فایل + Restart است.
++
++## ۴) انتشار نسخه‌های بعدی (بدون دست‌زدن به داده‌ها)
++
++- پکیج جدید را Extract کنید. فایل‌های **`.env`**، **`db/`**، **`uploads/`** و **`tmp/`** هاست را فقط اگر در zip نباشند دست‌نخورده می‌گذارد؛ برای اطمینان می‌توانید قبل از Extract از این چهار مورد کپی موقت بگیرید.
++- **هرگز `db/custom.db` پکیج را روی دیتابیس هاست کپی نکنید**؛ آن فایل فقط وقتی استفاده می‌شود که روی هاست دیتابیس وجود نداشته باشد.
++- بعد از Extract فقط Restart لازم است.
++
++## ۵) تغییر اسکیمای دیتابیس (مثلاً قابلیت‌های جدید)
++
++در روش zero-install، `db push` روی هاست اجرا نمی‌شود. دو حالت دارید:
++
++- **اگر هاست از قبل دیتابیس دارد:** اسکیمای دیتابیس هاست باید با کد هم‌اسکیما شود. ساده‌ترین مسیر: قبل از build، روی کپی محلیِ همان دیتابیس، `npm run db:push` را اجرا کنید، فایل دیتابیس به‌روز را در مخزن commit کنید (مانند روال فعلی)، و در انتشار بعدی فقط همان فایل را با دیتابیس هاست جایگزین کنید — البته پس از بکاپ و اطمینان از اینکه داده جدیدی روی هاست تولید نشده است. برای سایت‌های با ثبت‌نام/رزرو زنده، جایگزینی کامل فایل دیتابیس را فقط در بازه کم‌ترافیک و پس از بکاپ انجام دهید.
++- **اگر هاست هنوز دیتابیس ندارد:** پکیج خودش `db/custom.db` آماده (هم‌اسکیما، شامل جدول‌های پشتیبانی) را می‌گذارد و هیچ کاری لازم نیست.
++
++## ۶) عیب‌یابی
++
++| نشانه | علت احتمالی | راه‌حل |
++|---|---|---|
++| خطای `Query engine binary ... could not be located` | موتور لینوکس در پکیج نیست | مطمئن شوید `binaryTargets` در `prisma/schema.prisma` کامل است و با `npm run deploy` دوباره پکیج گرفته‌اید؛ خروجی `npm run deploy` فهرست موتورها را چاپ می‌کند |
++| خطای `P2021/P2022` یا `SUPPORT_SCHEMA_NOT_READY` | دیتابیس هاست قدیمی‌تر از کد است | دیتابیس هاست را با نسخه هم‌اسکیما جایگزین کنید (بخش ۵) |
++| برنامه بالا می‌آید ولی دیتابیس خالی است | `DATABASE_URL` در `.env` هاست به فایل دیگری اشاره می‌کند | مقدار درست را در `.env` هاست یا متغیرهای cPanel بگذارید؛ `start.cjs` مقدار متغیر محیطی را بر `.env` ترجیح می‌دهد |
++| پیام `Cannot read properties of undefined (reading 'findMany')` در پشتیبانی | Prisma Client داخل پکیج قدیمی است | کل پکیج را باهم منتشر کنید (`server.js` + `.next` + `node_modules` هم‌زمان)، نه بخشی از آن |
++| پورت/شروع ناموفق در Passenger | فایل شروع اشتباه | Application startup file باید دقیقاً `start.cjs` باشد |
++
++## ۷) چک‌لیست نهایی انتشار
++
++- [ ] بکاپ `db/` + `uploads/` + `.env` روی هاست
++- [ ] `npm run deploy` بدون خطا؛ فهرست موتورهای Prisma در کنسول دیده می‌شود
++- [ ] Extract پکیج در Application Root
++- [ ] Application startup file = `start.cjs`
++- [ ] Restart برنامه از cPanel
++- [ ] بررسی صفحه اصلی + `/api/support/presence`
++- [ ] بررسی ورود کارشناس پشتیبانی و heartbeat آنلاین
+diff --git a/mini-services/vilasa-backend/.env.example b/mini-services/vilasa-backend/.env.example
+new file mode 100644
+index 0000000..8d5c2cb
+--- /dev/null
++++ b/mini-services/vilasa-backend/.env.example
+@@ -0,0 +1,43 @@
++# ═══════════════════════════════════════════════════════════════════
++#  VILLASENTO — NESTJS BACKEND  ·  .env.example  ·  TEMPLATE
++#  الگوی متغیرهای محیطی بک‌اند — کپی به ‎.env‎ و تنظیم مقادیر.
++#  مرجع کامل: docs/env-guide.md
++# ═══════════════════════════════════════════════════════════════════
++
++# ── 1) APPLICATION ─────────────────────────────────────────────────
++NODE_ENV="development"
++# در Production:  NODE_ENV="production"   (کوکی نشست secure می‌شود)
++PORT="3002"
++
++# ── 2) DATABASE ────────────────────────────────────────────────────
++# ⚠ MUST همان فایلی باشد که فرانت‌اند استفاده می‌کند (دیتابیس مشترک).
++# توسعه (SQLite — قابل‌حمل، نسبت به پوشه prisma/ بک‌اند):
++DATABASE_URL="file:../../../db/custom.db"
++# ویندوز:
++# DATABASE_URL="file:///H:/path/to/project/db/custom.db"
++# لینوکس (Production):
++# DATABASE_URL="file:/var/www/villasento/db/custom.db"
++# PostgreSQL (پس از تغییر provider در prisma/schema.prisma):
++# DATABASE_URL="postgresql://user:password@host:5432/villasento"
++
++# ── 3) AUTH / SESSION ──────────────────────────────────────────────
++# در Production الزامی و قوی:  openssl rand -hex 32
++# ⚠ MUST دقیقاً با AUTH_SECRET فرانت‌اند یکسان باشد → SSO.
++AUTH_SECRET="change-me-to-a-long-random-string"
++# ⚠ MUST با SESSION_COOKIE_NAME فرانت‌اند یکسان باشد.
++SESSION_COOKIE_NAME="villasento_session"
++
++# ── 4) CORS ────────────────────────────────────────────────────────
++# خالی/حذف‌شده = بازتاب هر مبدأ (توسعه). در Production محدود کنید:
++# CORS_ORIGIN="https://villasento.example,https://www.villasento.example"
++CORS_ORIGIN=""
++
++# ═══════════════════════════════════════════════════════════════════
++#  RESERVED — برای آینده (فعلاً در کد استفاده نمی‌شوند)
++# ═══════════════════════════════════════════════════════════════════
++# SMS_PROVIDER="kavenegar"          # یا "smsir"
++# SMS_API_KEY=""
++# SMS_OTP_SENDER=""
++# PAYMENT_GATEWAY="zarinpal"        # یا "zibal"
++# PAYMENT_MERCHANT_ID=""
++# PAYMENT_CALLBACK_URL="https://villasento.example/pay/callback"
+diff --git a/next.config.ts b/next.config.ts
+index 2e81900..e7691dd 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -1,32 +1,71 @@
+-import type { NextConfig } from "next";
+-
+-const nextConfig: NextConfig = {
+-  output: "standalone",
+-  reactStrictMode: false,
+-
+-  // ── Security headers (baseline hardening) ──
+-  async headers() {
+-    return [
+-      {
+-        source: "/(.*)",
+-        headers: [
+-          { key: "X-Content-Type-Options", value: "nosniff" },
+-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+-          { key: "X-DNS-Prefetch-Control", value: "on" },
+-        ],
+-      },
+-    ];
+-  },
+-
+-  // experimental: {
+-  //   cpus: 16,
+-  // },
+-
+-  turbopack: {
+-    root: process.cwd(),
+-  },
+-};
+-
+-export default nextConfig;
++import type { NextConfig } from "next";
++
++const nextConfig: NextConfig = {
++  output: "standalone",
++  reactStrictMode: false,
++
++  // ── Zero-install standalone deployment ──
++  // Prisma Client is loaded at runtime from node_modules, so it must stay
++  // external (not bundled), and the traced standalone output must include
++  // the generated client with EVERY query-engine binary from binaryTargets.
++  // File tracing only follows the "native" engine; this glob pulls in the
++  // Linux engines too, so the deploy package runs on any cPanel/Linux host
++  // without installing Prisma or running prisma generate.
++  serverExternalPackages: ["@prisma/client", ".prisma/client"],
++  outputFileTracingIncludes: {
++    "/**": [
++      "./node_modules/.prisma/client/**",
++      "./node_modules/@prisma/client/**",
++    ],
++    "/": [
++      "./node_modules/.prisma/client/**",
++      "./node_modules/@prisma/client/**",
++    ],
++  },
++
++  // ── SEO: single canonical host (non-www → www, permanent 301) ──
++  // Consolidates crawl signals on https://www.vilasento.ir; works in
++  // standalone output and is safe to keep alongside any host-level redirect.
++  async redirects() {
++    return [
++      {
++        source: "/:path*",
++        has: [{ type: "host", value: "vilasento.ir" }],
++        destination: "https://www.vilasento.ir/:path*",
++        permanent: true,
++      },
++    ];
++  },
++
++  // ── Security headers (baseline hardening) ──
++  async headers() {
++    return [
++      {
++        // SEO hardening: API endpoints never belong in the index. robots.txt
++        // already disallows /api/; this header is defense in depth.
++        source: "/api/:path*",
++        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
++      },
++      {
++        source: "/(.*)",
++        headers: [
++          { key: "X-Content-Type-Options", value: "nosniff" },
++          { key: "X-Frame-Options", value: "SAMEORIGIN" },
++          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
++          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
++          { key: "X-DNS-Prefetch-Control", value: "on" },
++        ],
++      },
++    ];
++  },
++
++  // experimental: {
++  //   cpus: 16,
++  // },
++
++  turbopack: {
++    root: process.cwd(),
++  },
++};
++
++export default nextConfig;
+diff --git a/package.json b/package.json
+index 9562700..a552e4f 100644
+--- a/package.json
++++ b/package.json
+@@ -1,112 +1,114 @@
+-{
+-  "name": "nextjs_tailwind_shadcn_ts",
+-  "version": "0.2.1",
+-  "private": true,
+-  "scripts": {
+-    "dev": "next dev -p 3000",
+-    "build": "prisma generate && node scripts/verify-prisma-client.mjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
+-    "start": "node server.js",
+-    "lint": "eslint .",
+-    "db:push": "prisma db push",
+-    "db:generate": "prisma generate && node scripts/verify-prisma-client.mjs",
+-    "db:migrate": "prisma migrate dev",
+-    "db:reset": "prisma migrate reset",
+-    "db:seed": "bun scripts/seed.ts",
+-    "sitemap": "bun scripts/sitemap.ts",
+-    "typecheck": "prisma generate && node scripts/verify-prisma-client.mjs && tsc --noEmit",
+-    "admin:bootstrap": "bun scripts/bootstrap-admin.ts",
+-    "test:property-videos": "node --experimental-strip-types --experimental-default-type=module scripts/test-property-videos.mjs",
+-    "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
+-    "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
+-    "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
+-    "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",
+-    "test:production-bootstrap": "node scripts/test-production-bootstrap.mjs"
+-  },
+-  "dependencies": {
+-    "@dnd-kit/core": "^6.3.1",
+-    "@dnd-kit/sortable": "^10.0.0",
+-    "@dnd-kit/utilities": "^3.2.2",
+-    "@hookform/resolvers": "^5.1.1",
+-    "@mdxeditor/editor": "^3.39.1",
+-    "@neshan-maps-platform/maplibre-sdk": "^5.24.4",
+-    "@prisma/client": "6.19.3",
+-    "@radix-ui/react-accordion": "^1.2.11",
+-    "@radix-ui/react-alert-dialog": "^1.1.14",
+-    "@radix-ui/react-aspect-ratio": "^1.1.7",
+-    "@radix-ui/react-avatar": "^1.1.10",
+-    "@radix-ui/react-checkbox": "^1.3.2",
+-    "@radix-ui/react-collapsible": "^1.1.11",
+-    "@radix-ui/react-context-menu": "^2.2.15",
+-    "@radix-ui/react-dialog": "^1.1.14",
+-    "@radix-ui/react-dropdown-menu": "^2.1.15",
+-    "@radix-ui/react-hover-card": "^1.1.14",
+-    "@radix-ui/react-label": "^2.1.7",
+-    "@radix-ui/react-menubar": "^1.1.15",
+-    "@radix-ui/react-navigation-menu": "^1.2.13",
+-    "@radix-ui/react-popover": "^1.1.14",
+-    "@radix-ui/react-progress": "^1.1.7",
+-    "@radix-ui/react-radio-group": "^1.3.7",
+-    "@radix-ui/react-scroll-area": "^1.2.9",
+-    "@radix-ui/react-select": "^2.2.5",
+-    "@radix-ui/react-separator": "^1.1.7",
+-    "@radix-ui/react-slider": "^1.3.5",
+-    "@radix-ui/react-slot": "^1.2.3",
+-    "@radix-ui/react-switch": "^1.2.5",
+-    "@radix-ui/react-tabs": "^1.1.12",
+-    "@radix-ui/react-toast": "^1.2.14",
+-    "@radix-ui/react-toggle": "^1.1.9",
+-    "@radix-ui/react-toggle-group": "^1.1.10",
+-    "@radix-ui/react-tooltip": "^1.2.7",
+-    "@reactuses/core": "^6.0.5",
+-    "@tanstack/react-query": "^5.82.0",
+-    "@tanstack/react-table": "^8.21.3",
+-    "@types/leaflet": "^1.9.22",
+-    "bcryptjs": "^3.0.2",
+-    "class-variance-authority": "^0.7.1",
+-    "clsx": "^2.1.1",
+-    "cmdk": "^1.1.1",
+-    "date-fns": "^4.1.0",
+-    "embla-carousel-react": "^8.6.0",
+-    "framer-motion": "^12.23.2",
+-    "input-otp": "^1.4.2",
+-    "jalaali-js": "^2.0.1",
+-    "leaflet": "^1.9.4",
+-    "lucide-react": "^0.525.0",
+-    "maplibre-gl": "^5.24.1",
+-    "next": "^16.1.1",
+-    "next-auth": "^4.24.11",
+-    "next-intl": "^4.3.4",
+-    "next-themes": "^0.4.6",
+-    "prisma": "6.19.3",
+-    "react": "^19.0.0",
+-    "react-day-picker": "^9.8.0",
+-    "react-dom": "^19.0.0",
+-    "react-hook-form": "^7.60.0",
+-    "react-leaflet": "^5.0.0",
+-    "react-markdown": "^10.1.0",
+-    "react-resizable-panels": "^3.0.3",
+-    "react-syntax-highlighter": "^15.6.1",
+-    "recharts": "^2.15.4",
+-    "sharp": "^0.34.3",
+-    "sonner": "^2.0.6",
+-    "tailwind-merge": "^3.3.1",
+-    "tailwindcss-animate": "^1.0.7",
+-    "uuid": "^11.1.0",
+-    "vaul": "^1.1.2",
+-    "vazirmatn": "^33.0.3",
+-    "z-ai-web-dev-sdk": "^0.0.18",
+-    "zod": "^4.0.2",
+-    "zustand": "^5.0.6"
+-  },
+-  "devDependencies": {
+-    "@tailwindcss/postcss": "^4",
+-    "@types/react": "^19",
+-    "@types/react-dom": "^19",
+-    "bun-types": "^1.3.4",
+-    "eslint": "^9",
+-    "eslint-config-next": "^16.1.1",
+-    "tailwindcss": "^4",
+-    "tw-animate-css": "^1.3.5",
+-    "typescript": "^5"
+-  }
+-}
++{
++  "name": "nextjs_tailwind_shadcn_ts",
++  "version": "0.2.1",
++  "private": true,
++  "scripts": {
++    "dev": "next dev -p 3000",
++    "build": "prisma generate && node scripts/verify-prisma-client.mjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
++    "package": "node scripts/package-deploy.mjs",
++    "deploy": "npm run build && npm run package",
++    "start": "node server.js",
++    "lint": "eslint .",
++    "db:push": "prisma db push",
++    "db:generate": "prisma generate && node scripts/verify-prisma-client.mjs",
++    "db:migrate": "prisma migrate dev",
++    "db:reset": "prisma migrate reset",
++    "db:seed": "bun scripts/seed.ts",
++    "sitemap": "bun scripts/sitemap.ts",
++    "typecheck": "prisma generate && node scripts/verify-prisma-client.mjs && tsc --noEmit",
++    "admin:bootstrap": "bun scripts/bootstrap-admin.ts",
++    "test:property-videos": "node --experimental-strip-types --experimental-default-type=module scripts/test-property-videos.mjs",
++    "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
++    "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
++    "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
++    "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",
++    "test:production-bootstrap": "node scripts/test-production-bootstrap.mjs"
++  },
++  "dependencies": {
++    "@dnd-kit/core": "^6.3.1",
++    "@dnd-kit/sortable": "^10.0.0",
++    "@dnd-kit/utilities": "^3.2.2",
++    "@hookform/resolvers": "^5.1.1",
++    "@mdxeditor/editor": "^3.39.1",
++    "@neshan-maps-platform/maplibre-sdk": "^5.24.4",
++    "@prisma/client": "6.19.3",
++    "@radix-ui/react-accordion": "^1.2.11",
++    "@radix-ui/react-alert-dialog": "^1.1.14",
++    "@radix-ui/react-aspect-ratio": "^1.1.7",
++    "@radix-ui/react-avatar": "^1.1.10",
++    "@radix-ui/react-checkbox": "^1.3.2",
++    "@radix-ui/react-collapsible": "^1.1.11",
++    "@radix-ui/react-context-menu": "^2.2.15",
++    "@radix-ui/react-dialog": "^1.1.14",
++    "@radix-ui/react-dropdown-menu": "^2.1.15",
++    "@radix-ui/react-hover-card": "^1.1.14",
++    "@radix-ui/react-label": "^2.1.7",
++    "@radix-ui/react-menubar": "^1.1.15",
++    "@radix-ui/react-navigation-menu": "^1.2.13",
++    "@radix-ui/react-popover": "^1.1.14",
++    "@radix-ui/react-progress": "^1.1.7",
++    "@radix-ui/react-radio-group": "^1.3.7",
++    "@radix-ui/react-scroll-area": "^1.2.9",
++    "@radix-ui/react-select": "^2.2.5",
++    "@radix-ui/react-separator": "^1.1.7",
++    "@radix-ui/react-slider": "^1.3.5",
++    "@radix-ui/react-slot": "^1.2.3",
++    "@radix-ui/react-switch": "^1.2.5",
++    "@radix-ui/react-tabs": "^1.1.12",
++    "@radix-ui/react-toast": "^1.2.14",
++    "@radix-ui/react-toggle": "^1.1.9",
++    "@radix-ui/react-toggle-group": "^1.1.10",
++    "@radix-ui/react-tooltip": "^1.2.7",
++    "@reactuses/core": "^6.0.5",
++    "@tanstack/react-query": "^5.82.0",
++    "@tanstack/react-table": "^8.21.3",
++    "@types/leaflet": "^1.9.22",
++    "bcryptjs": "^3.0.2",
++    "class-variance-authority": "^0.7.1",
++    "clsx": "^2.1.1",
++    "cmdk": "^1.1.1",
++    "date-fns": "^4.1.0",
++    "embla-carousel-react": "^8.6.0",
++    "framer-motion": "^12.23.2",
++    "input-otp": "^1.4.2",
++    "jalaali-js": "^2.0.1",
++    "leaflet": "^1.9.4",
++    "lucide-react": "^0.525.0",
++    "maplibre-gl": "^5.24.1",
++    "next": "^16.1.1",
++    "next-auth": "^4.24.11",
++    "next-intl": "^4.3.4",
++    "next-themes": "^0.4.6",
++    "prisma": "6.19.3",
++    "react": "^19.0.0",
++    "react-day-picker": "^9.8.0",
++    "react-dom": "^19.0.0",
++    "react-hook-form": "^7.60.0",
++    "react-leaflet": "^5.0.0",
++    "react-markdown": "^10.1.0",
++    "react-resizable-panels": "^3.0.3",
++    "react-syntax-highlighter": "^15.6.1",
++    "recharts": "^2.15.4",
++    "sharp": "^0.34.3",
++    "sonner": "^2.0.6",
++    "tailwind-merge": "^3.3.1",
++    "tailwindcss-animate": "^1.0.7",
++    "uuid": "^11.1.0",
++    "vaul": "^1.1.2",
++    "vazirmatn": "^33.0.3",
++    "z-ai-web-dev-sdk": "^0.0.18",
++    "zod": "^4.0.2",
++    "zustand": "^5.0.6"
++  },
++  "devDependencies": {
++    "@tailwindcss/postcss": "^4",
++    "@types/react": "^19",
++    "@types/react-dom": "^19",
++    "bun-types": "^1.3.4",
++    "eslint": "^9",
++    "eslint-config-next": "^16.1.1",
++    "tailwindcss": "^4",
++    "tw-animate-css": "^1.3.5",
++    "typescript": "^5"
++  }
++}
+diff --git a/scripts/package-deploy.mjs b/scripts/package-deploy.mjs
+new file mode 100644
+index 0000000..909ad92
+--- /dev/null
++++ b/scripts/package-deploy.mjs
+@@ -0,0 +1,239 @@
++/**
++ * Assemble the VillaSento zero-install deployment package.
++ *
++ * Run AFTER `npm run build` (which already runs `scripts/copy-standalone.mjs`):
++ *
++ *   node scripts/package-deploy.mjs
++ *   node scripts/package-deploy.mjs --env=/path/to/.env.production
++ *
++ * Produces `.next/deploy/` containing a fully self-contained runtime:
++ *   server.js + start.cjs + .next/ (incl. static) + node_modules
++ *   (with Prisma query engines for every binaryTarget) + public/ + db/
++ *   + .env (generated or provided) + .env.example
++ *
++ * The package never contains a developer .env (dev DATABASE_URL paths would
++ * break on the host) and never overwrites the production database when the
++ * host already has one. Upload the folder (or its zip) into the cPanel
++ * application root and start the app with startup file `start.cjs`.
++ * Nothing is installed or built on the host.
++ */
++import { spawnSync } from "node:child_process";
++import crypto from "node:crypto";
++import fs from "node:fs";
++import path from "node:path";
++
++const projectRoot = process.cwd();
++const standaloneDir = path.join(projectRoot, ".next", "standalone");
++const deployRoot =
++  process.env.STANDALONE_DEPLOY_DIR && !process.env.STANDALONE_DEPLOY_DIR.startsWith(projectRoot)
++    ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
++    : path.join(projectRoot, ".next", "deploy");
++
++const envArg = process.argv.find((a) => a.startsWith("--env="));
++const envSource = envArg ? path.resolve(envArg.slice("--env=".length)) : null;
++const envProductionCandidate = path.join(projectRoot, ".env.production");
++
++function exists(target) {
++  try {
++    fs.accessSync(target);
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++function copyDir(source, destination) {
++  if (!exists(source)) return;
++  fs.cpSync(source, destination, {
++    recursive: true,
++    force: true,
++    dereference: true,
++  });
++}
++
++function fail(message) {
++  console.error(`[PACKAGE-DEPLOY] FAILED: ${message}`);
++  process.exitCode = 1;
++}
++
++function main() {
++  // ── Preconditions ──────────────────────────────────────────────────────
++  if (!exists(path.join(standaloneDir, "server.js"))) {
++    return fail(
++      `${standaloneDir}/server.js not found. Run "npm run build" first.`
++    );
++  }
++  if (!exists(path.join(standaloneDir, ".next", "BUILD_ID"))) {
++    return fail("standalone .next/BUILD_ID missing — build output incomplete.");
++  }
++
++  const buildId = fs
++    .readFileSync(path.join(standaloneDir, ".next", "BUILD_ID"), "utf8")
++    .trim();
++
++  // ── Fresh deploy folder ────────────────────────────────────────────────
++  if (exists(deployRoot)) {
++    fs.rmSync(deployRoot, { recursive: true, force: true });
++  }
++  fs.mkdirSync(deployRoot, { recursive: true });
++
++  // Copy the complete standalone runtime (server.js, .next, node_modules,
++  // package.json, public/, static already merged by copy-standalone.mjs).
++  for (const entry of fs.readdirSync(standaloneDir, { withFileTypes: true })) {
++    if (entry.name === ".env" || entry.name.startsWith(".env.")) continue;
++    copyDir(
++      path.join(standaloneDir, entry.name),
++      path.join(deployRoot, entry.name)
++    );
++  }
++
++  // ── Boot wrapper ───────────────────────────────────────────────────────
++  fs.copyFileSync(
++    path.join(projectRoot, "start.cjs"),
++    path.join(deployRoot, "start.cjs")
++  );
++
++  // ── Environment file ───────────────────────────────────────────────────
++  // Never ship the developer .env. Order: --env=... > .env.production >
++  // generated .env with a fresh random AUTH_SECRET.
++  let envChosen = "generated";
++  const generatedEnv = [
++    "# VillaSento production environment (auto-generated by package-deploy)",
++    "# Edit on the host if needed; start.cjs reads this file automatically.",
++    "# DATABASE_URL is optional: when omitted, start.cjs uses the bundled",
++    "# SQLite database at <app root>/db/custom.db with an absolute path.",
++    "# DATABASE_URL=\"file:/home/USER/villasento-project/db/custom.db\"",
++    "",
++    `AUTH_SECRET="${crypto.randomBytes(32).toString("hex")}"`,
++    "SESSION_COOKIE_NAME=villasento_session",
++    "NODE_ENV=production",
++  ].join("\n");
++
++  if (envSource) {
++    if (!exists(envSource)) {
++      return fail(`--env file not found: ${envSource}`);
++    }
++    fs.copyFileSync(envSource, path.join(deployRoot, ".env"));
++    envChosen = path.basename(envSource);
++  } else if (exists(envProductionCandidate)) {
++    fs.copyFileSync(envProductionCandidate, path.join(deployRoot, ".env"));
++    envChosen = ".env.production";
++  } else {
++    fs.writeFileSync(path.join(deployRoot, ".env"), `${generatedEnv}\n`);
++  }
++
++  if (exists(path.join(projectRoot, ".env.example"))) {
++    fs.copyFileSync(
++      path.join(projectRoot, ".env.example"),
++      path.join(deployRoot, ".env.example")
++    );
++  }
++
++  // ── Bundled database (first-boot fallback; host data is never replaced) ─
++  if (exists(path.join(projectRoot, "db", "custom.db"))) {
++    fs.mkdirSync(path.join(deployRoot, "db"), { recursive: true });
++    fs.copyFileSync(
++      path.join(projectRoot, "db", "custom.db"),
++      path.join(deployRoot, "db", "custom.db")
++    );
++  } else {
++    console.warn(
++      "[PACKAGE-DEPLOY] WARNING: db/custom.db not found — deploy package has no fallback database."
++    );
++  }
++
++  fs.mkdirSync(path.join(deployRoot, "tmp"), { recursive: true });
++
++  // ── Verification ───────────────────────────────────────────────────────
++  const clientDir = path.join(
++    deployRoot,
++    "node_modules",
++    ".prisma",
++    "client"
++  );
++  const engines = exists(clientDir)
++    ? fs
++        .readdirSync(clientDir)
++        .filter(
++          (f) =>
++            f.startsWith("libquery_engine") ||
++            f.startsWith("query_engine") ||
++            f.startsWith("libquery_engine-") ||
++            f.endsWith(".node") ||
++            f.endsWith(".so") ||
++            f.endsWith(".dylib") ||
++            f.endsWith(".dll")
++        )
++    : [];
++  const linuxEngines = engines.filter(
++    (f) => f.includes("linux") || f.includes("debian") || f.includes("rhel")
++  );
++
++  console.log("[PACKAGE-DEPLOY] Prisma engines bundled:");
++  for (const e of engines) console.log(`  - ${e}`);
++  if (engines.length === 0) {
++    return fail("No Prisma query engine found in the deploy package.");
++  }
++  if (linuxEngines.length === 0) {
++    return fail(
++      "No Linux Prisma engine in the deploy package — check binaryTargets in prisma/schema.prisma."
++    );
++  }
++
++  const verify = spawnSync(
++    process.execPath,
++    [path.join(projectRoot, "scripts", "verify-prisma-client.mjs"), "--deploy-root"],
++    {
++      cwd: projectRoot,
++      env: { ...process.env, STANDALONE_DEPLOY_DIR: deployRoot },
++      encoding: "utf8",
++    }
++  );
++  if (verify.status !== 0) {
++    process.stdout.write(verify.stdout || "");
++    process.stderr.write(verify.stderr || "");
++    return fail("Prisma Client verification inside the deploy package failed.");
++  }
++  process.stdout.write(verify.stdout || "");
++
++  // ── Optional zip ───────────────────────────────────────────────────────
++  let zipPath = null;
++  const zip = spawnSync(
++    "zip",
++    ["-rq", `villasento-deploy-${buildId}.zip`, "."],
++    { cwd: deployRoot, encoding: "utf8" }
++  );
++  if (zip.status === 0) {
++    zipPath = path.join(deployRoot, `villasento-deploy-${buildId}.zip`);
++  } else {
++    console.warn(
++      "[PACKAGE-DEPLOY] 'zip' CLI unavailable — the ready folder is in .next/deploy; compress it manually (e.g. right-click → Compress on Windows)."
++    );
++  }
++
++  const sizeOf = (p) => {
++    let total = 0;
++    const walk = (dir) => {
++      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
++        const full = path.join(dir, e.name);
++        if (e.isDirectory()) walk(full);
++        else total += fs.statSync(full).size;
++      }
++    };
++    try {
++      walk(p);
++    } catch {}
++    return total;
++  };
++
++  console.log("VillaSento zero-install deploy package assembled.");
++  console.log(`  Deploy folder : ${deployRoot}`);
++  console.log(`  Deploy zip    : ${zipPath ?? "(manual compression needed)"}`);
++  console.log(`  Build ID      : ${buildId}`);
++  console.log(`  Runtime size  : ${(sizeOf(deployRoot) / 1024 / 1024).toFixed(1)} MB (zip excluded)`);
++  console.log(`  .env source   : ${envChosen}`);
++  console.log(`  Bundled DB    : ${exists(path.join(deployRoot, "db", "custom.db")) ? "db/custom.db" : "MISSING"}`);
++  console.log("  Host startup  : cPanel → Setup Node.js App → Application startup file = start.cjs");
++}
++
++main();
+diff --git a/src/app/city/[slug]/page.tsx b/src/app/city/[slug]/page.tsx
+index 8ff1624..68ad997 100644
+--- a/src/app/city/[slug]/page.tsx
++++ b/src/app/city/[slug]/page.tsx
+@@ -1,151 +1,151 @@
+-import type { Metadata } from "next";
+-import { notFound } from "next/navigation";
+-import Link from "next/link";
+-import { searchProperties, citySlugToName, cityNameToSlug, type PropertyCardData } from "@/server/services/properties";
+-import { db } from "@/lib/db";
+-import { PropertyCard } from "@/components/site/PropertyCard";
+-import { breadcrumbJsonLd, serializeJsonLd } from "@/lib/seoJson";
+-import { faNum, priceLine } from "@/lib/fa";
+-import { cityInventoryCount, MIN_INDEXABLE_LISTINGS } from "@/server/seoIndexability";
+-
+-type Props = { params: Promise<{ slug: string }> };
+-
+-export const revalidate = 300;
+-
+-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+-  const { slug } = await params;
+-  const name = citySlugToName(slug);
+-  const city = await db.city.findFirst({ where: { name }, include: { province: true } });
+-  if (!city) return { title: "شهر یافت نشد", robots: { index: false, follow: false } };
+-  const inventoryCount = await cityInventoryCount(city.id);
+-
+-  const title = { absolute: `املاک ${city.name} | خرید، فروش، رهن و اجاره ${city.name} | ویلاسنتو` };
+-  const description = `فهرست آگهی‌های تأییدشده املاک ${city.name} در استان ${city.province.name}؛ خرید و فروش، رهن کامل و رهن و اجاره ویلا، باغ‌ویلا، خانه و آپارتمان با مشخصات کامل سند و تماس مستقیم با مالک یا مشاور.`;
+-  return {
+-    title,
+-    description,
+-    alternates: { canonical: `/city/${cityNameToSlug(city.name)}` },
+-    robots: { index: inventoryCount >= MIN_INDEXABLE_LISTINGS, follow: true },
+-    openGraph: { title, description, url: `/city/${cityNameToSlug(city.name)}`, type: "website" },
+-    twitter: { card: "summary_large_image", title, description },
+-  };
+-}
+-
+-export default async function CityPage({ params }: Props) {
+-  const { slug } = await params;
+-  const name = citySlugToName(slug);
+-  const city = await db.city.findFirst({ where: { name }, include: { province: true } });
+-  if (!city) notFound();
+-
+-  const [res, areas, topCities] = await Promise.all([
+-    searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
+-    db.area.findMany({ where: { cityId: city.id }, orderBy: { sort: "asc" }, take: 20 }),
+-    db.city.findMany({
+-      where: { properties: { some: { status: "PUBLISHED" } }, id: { not: city.id } },
+-      select: { name: true },
+-      take: 11,
+-    }),
+-  ]);
+-
+-  const breadcrumb = breadcrumbJsonLd([
+-    { name: "خانه", path: "/" },
+-    { name: `املاک ${city.name}`, path: `/city/${cityNameToSlug(city.name)}` },
+-  ]);
+-
+-  return (
+-    <div className="mx-auto max-w-7xl px-4 py-8">
+-      <script
+-        id="vs-jsonld-breadcrumb-ssr"
+-        type="application/ld+json"
+-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
+-      />
+-
+-      <nav className="text-xs text-muted-foreground flex items-center gap-1 mb-4" aria-label="مسیر">
+-        <Link href="/" className="hover:text-primary">خانه</Link>
+-        <span>/</span>
+-        <Link href="/#/search" className="hover:text-primary">املاک</Link>
+-        <span>/</span>
+-        <span className="text-foreground">املاک {city.name}</span>
+-      </nav>
+-
+-      <header className="max-w-3xl">
+-        <h1 className="text-2xl md:text-3xl font-black leading-relaxed">
+-          املاک {city.name}؛ خرید، فروش، رهن و اجاره
+-        </h1>
+-        <p className="text-sm leading-8 text-muted-foreground mt-4">
+-          فهرست آگهی‌های تأییدشده املاک {city.name} در استان {city.province.name}؛ {faNum(res.total)} آگهی فعال
+-          شامل ویلا، باغ‌ویلا، خانه و آپارتمان برای خرید و فروش، رهن کامل و رهن و اجاره. در هر آگهی متراژ، اتاق خواب،
+-          وضعیت سند و قیمت دقیق درج شده است و ارتباط با مالک یا مشاور بدون واسطه انجام می‌شود.
+-        </p>
+-      </header>
+-
+-      <div className="flex flex-wrap gap-2 mt-6">
+-        <a href={`/#/search?cityId=${city.id}`} className="rounded-xl bg-primary text-primary-foreground text-sm font-bold px-4 py-2.5 hover:opacity-90 transition-opacity">
+-          جستجوی پیشرفته در {city.name}
+-        </a>
+-        <a href="/#/new-listing" className="rounded-xl border text-sm font-bold px-4 py-2.5 hover:border-primary/40 transition-colors">
+-          ثبت آگهی در {city.name}
+-        </a>
+-      </div>
+-
+-      {/* areas (internal linking) */}
+-      {areas.length > 0 && (
+-        <section className="mt-8">
+-          <h2 className="text-sm font-black mb-3">مناطق {city.name}</h2>
+-          <div className="flex flex-wrap gap-2">
+-            {areas.map((a) => (
+-              <a key={a.id} href={`/#/search?cityId=${city.id}&areaId=${a.id}`}
+-                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+-                املاک {a.name}
+-              </a>
+-            ))}
+-          </div>
+-        </section>
+-      )}
+-
+-      {/* listings */}
+-      <section className="mt-10">
+-        <h2 className="text-lg font-black mb-4">جدیدترین آگهی‌های {city.name}</h2>
+-        {res.items.length === 0 ? (
+-          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+-            در حال حاضر آگهی فعالی برای {city.name} ثبت نشده است.
+-          </div>
+-        ) : (
+-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-4">
+-            {res.items.map((p) => <PropertyCard key={p.id} p={JSON.parse(JSON.stringify(p))} />)}
+-          </div>
+-        )}
+-      </section>
+-
+-      {/* price overview */}
+-      {res.items.length > 0 && (
+-        <section className="mt-10 rounded-2xl border bg-card p-5">
+-          <h2 className="text-sm font-black mb-3">نمای کلی قیمت‌ها در {city.name}</h2>
+-          <div className="grid sm:grid-cols-2 gap-3 text-sm">
+-            {res.items.slice(0, 4).map((p) => (
+-              <div key={p.id} className="flex items-center justify-between gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5">
+-                <span className="text-xs text-muted-foreground truncate">{p.typeLabel} — {p.area ?? p.city}</span>
+-                <span className="font-bold text-primary text-xs shrink-0">{priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}</span>
+-              </div>
+-            ))}
+-          </div>
+-        </section>
+-      )}
+-
+-      {/* other cities (internal linking) */}
+-      {topCities.length > 0 && (
+-        <section className="mt-10">
+-          <h2 className="text-sm font-black mb-3">املاک در شهرهای دیگر</h2>
+-          <div className="flex flex-wrap gap-2">
+-            {topCities.map((c) => (
+-              <Link key={c.name} href={`/city/${cityNameToSlug(c.name)}`}
+-                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+-                املاک {c.name}
+-              </Link>
+-            ))}
+-          </div>
+-        </section>
+-      )}
+-    </div>
+-  );
+-}
++import type { Metadata } from "next";
++import { notFound } from "next/navigation";
++import Link from "next/link";
++import { searchProperties, citySlugToName, cityNameToSlug, type PropertyCardData } from "@/server/services/properties";
++import { db } from "@/lib/db";
++import { PropertyCard } from "@/components/site/PropertyCard";
++import { breadcrumbJsonLd, serializeJsonLd } from "@/lib/seoJson";
++import { faNum, priceLine } from "@/lib/fa";
++import { cityInventoryCount, MIN_INDEXABLE_LISTINGS } from "@/server/seoIndexability";
++
++type Props = { params: Promise<{ slug: string }> };
++
++export const revalidate = 300;
++
++export async function generateMetadata({ params }: Props): Promise<Metadata> {
++  const { slug } = await params;
++  const name = citySlugToName(slug);
++  const city = await db.city.findFirst({ where: { name }, include: { province: true } });
++  if (!city) return { title: "شهر یافت نشد", robots: { index: false, follow: false } };
++  const inventoryCount = await cityInventoryCount(city.id);
++
++  const title = { absolute: `املاک ${city.name} | خرید، فروش، رهن و اجاره ${city.name} | ویلاسنتو` };
++  const description = `فهرست آگهی‌های تأییدشده املاک ${city.name} در استان ${city.province.name}؛ خرید و فروش، رهن کامل و رهن و اجاره ویلا، باغ‌ویلا، خانه و آپارتمان با مشخصات کامل سند و تماس مستقیم با مالک یا مشاور.`;
++  return {
++    title,
++    description,
++    alternates: { canonical: `/city/${cityNameToSlug(city.name)}` },
++    robots: { index: inventoryCount >= MIN_INDEXABLE_LISTINGS, follow: true },
++    openGraph: { title, description, url: `/city/${cityNameToSlug(city.name)}`, type: "website" },
++    twitter: { card: "summary_large_image", title, description },
++  };
++}
++
++export default async function CityPage({ params }: Props) {
++  const { slug } = await params;
++  const name = citySlugToName(slug);
++  const city = await db.city.findFirst({ where: { name }, include: { province: true } });
++  if (!city) notFound();
++
++  const [res, areas, topCities] = await Promise.all([
++    searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
++    db.area.findMany({ where: { cityId: city.id }, orderBy: { sort: "asc" }, take: 20 }),
++    db.city.findMany({
++      where: { properties: { some: { status: "PUBLISHED" } }, id: { not: city.id } },
++      select: { name: true },
++      take: 11,
++    }),
++  ]);
++
++  const breadcrumb = breadcrumbJsonLd([
++    { name: "خانه", path: "/" },
++    { name: `املاک ${city.name}`, path: `/city/${cityNameToSlug(city.name)}` },
++  ]);
++
++  return (
++    <div className="mx-auto max-w-7xl px-4 py-8">
++      <script
++        id="vs-jsonld-breadcrumb-ssr"
++        type="application/ld+json"
++        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
++      />
++
++      <nav className="text-xs text-muted-foreground flex items-center gap-1 mb-4" aria-label="مسیر">
++        <Link href="/" className="hover:text-primary">خانه</Link>
++        <span>/</span>
++        <Link href="/#/search" className="hover:text-primary">املاک</Link>
++        <span>/</span>
++        <span className="text-foreground">املاک {city.name}</span>
++      </nav>
++
++      <header className="max-w-3xl">
++        <h1 className="text-2xl md:text-3xl font-black leading-relaxed">
++          املاک {city.name}؛ خرید، فروش، رهن و اجاره
++        </h1>
++        <p className="text-sm leading-8 text-muted-foreground mt-4">
++          فهرست آگهی‌های تأییدشده املاک {city.name} در استان {city.province.name}؛ {faNum(res.total)} آگهی فعال
++          شامل ویلا، باغ‌ویلا، خانه و آپارتمان برای خرید و فروش، رهن کامل و رهن و اجاره. در هر آگهی متراژ، اتاق خواب،
++          وضعیت سند و قیمت دقیق درج شده است و ارتباط با مالک یا مشاور بدون واسطه انجام می‌شود.
++        </p>
++      </header>
++
++      <div className="flex flex-wrap gap-2 mt-6">
++        <a href={`/#/search?cityId=${city.id}`} className="rounded-xl bg-primary text-primary-foreground text-sm font-bold px-4 py-2.5 hover:opacity-90 transition-opacity">
++          جستجوی پیشرفته در {city.name}
++        </a>
++        <a href="/#/new-listing" className="rounded-xl border text-sm font-bold px-4 py-2.5 hover:border-primary/40 transition-colors">
++          ثبت آگهی در {city.name}
++        </a>
++      </div>
++
++      {/* areas (internal linking) */}
++      {areas.length > 0 && (
++        <section className="mt-8">
++          <h2 className="text-sm font-black mb-3">مناطق {city.name}</h2>
++          <div className="flex flex-wrap gap-2">
++            {areas.map((a) => (
++              <a key={a.id} href={`/#/search?cityId=${city.id}&areaId=${a.id}`}
++                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
++                املاک {a.name}
++              </a>
++            ))}
++          </div>
++        </section>
++      )}
++
++      {/* listings */}
++      <section className="mt-10">
++        <h2 className="text-lg font-black mb-4">جدیدترین آگهی‌های {city.name}</h2>
++        {res.items.length === 0 ? (
++          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
++            در حال حاضر آگهی فعالی برای {city.name} ثبت نشده است.
++          </div>
++        ) : (
++          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-4">
++            {res.items.map((p) => <PropertyCard key={p.id} p={JSON.parse(JSON.stringify(p))} />)}
++          </div>
++        )}
++      </section>
++
++      {/* price overview */}
++      {res.items.length > 0 && (
++        <section className="mt-10 rounded-2xl border bg-card p-5">
++          <h2 className="text-sm font-black mb-3">نمای کلی قیمت‌ها در {city.name}</h2>
++          <div className="grid sm:grid-cols-2 gap-3 text-sm">
++            {res.items.slice(0, 4).map((p) => (
++              <div key={p.id} className="flex items-center justify-between gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5">
++                <span className="text-xs text-muted-foreground truncate">{p.typeLabel} — {p.area ?? p.city}</span>
++                <span className="font-bold text-primary text-xs shrink-0">{priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}</span>
++              </div>
++            ))}
++          </div>
++        </section>
++      )}
++
++      {/* other cities (internal linking) */}
++      {topCities.length > 0 && (
++        <section className="mt-10">
++          <h2 className="text-sm font-black mb-3">املاک در شهرهای دیگر</h2>
++          <div className="flex flex-wrap gap-2">
++            {topCities.map((c) => (
++              <Link key={c.name} href={`/city/${cityNameToSlug(c.name)}`}
++                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
++                املاک {c.name}
++              </Link>
++            ))}
++          </div>
++        </section>
++      )}
++    </div>
++  );
++}
+diff --git a/src/app/l/[slug]/page.tsx b/src/app/l/[slug]/page.tsx
+index 53a94a1..9178807 100644
+--- a/src/app/l/[slug]/page.tsx
++++ b/src/app/l/[slug]/page.tsx
+@@ -1,147 +1,147 @@
+-import type { Metadata } from "next";
+-import { notFound } from "next/navigation";
+-import Link from "next/link";
+-import { searchProperties, type PropertyCardData } from "@/server/services/properties";
+-import { db } from "@/lib/db";
+-import { getLanding, LANDINGS } from "@/lib/landings";
+-import { PropertyCard } from "@/components/site/PropertyCard";
+-import { breadcrumbJsonLd, faqJsonLd, serializeJsonLd } from "@/lib/seoJson";
+-import { PlusCircle, ChevronLeft } from "lucide-react";
+-import { landingInventoryCount, MIN_INDEXABLE_LISTINGS } from "@/server/seoIndexability";
+-
+-type Props = { params: Promise<{ slug: string }> };
+-
+-export const revalidate = 300;
+-
+-export async function generateStaticParams() {
+-  return LANDINGS.map((l) => ({ slug: l.slug }));
+-}
+-
+-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+-  const { slug } = await params;
+-  const l = getLanding(slug);
+-  if (!l) return { title: "صفحه یافت نشد", robots: { index: false, follow: false } };
+-  const inventoryCount = await landingInventoryCount(l);
+-  return {
+-    title: { absolute: l.title },
+-    description: l.description,
+-    alternates: { canonical: `/l/${l.slug}` },
+-    robots: { index: inventoryCount >= MIN_INDEXABLE_LISTINGS, follow: true },
+-    openGraph: { title: l.title, description: l.description, url: `/l/${l.slug}`, type: "website" },
+-    twitter: { card: "summary_large_image", title: l.title, description: l.description },
+-  };
+-}
+-
+-export default async function LandingPage({ params }: Props) {
+-  const { slug } = await params;
+-  const l = getLanding(slug);
+-  if (!l) notFound();
+-
+-  let items: PropertyCardData[] = [];
+-
+-  if (l.provinces?.length) {
+-    const provs = await db.province.findMany({ where: { name: { in: l.provinces } }, select: { id: true } });
+-    const results = await Promise.all(
+-      provs.map((p) =>
+-        searchProperties({ transactionTypes: l.tt, types: l.types, provinceId: p.id, pageSize: 8, sort: "NEWEST" })
+-      )
+-    );
+-    items = JSON.parse(JSON.stringify(results.flatMap((r) => r.items))).slice(0, 12);
+-  } else {
+-    const res = await searchProperties({
+-      transactionTypes: l.tt,
+-      types: l.types,
+-      pageSize: 12,
+-      sort: "NEWEST",
+-    });
+-    items = JSON.parse(JSON.stringify(res.items));
+-  }
+-
+-  const searchParams = new URLSearchParams();
+-  if (l.tt.length) searchParams.set("tt", l.tt.join(","));
+-  if (l.types.length) searchParams.set("types", l.types.join(","));
+-  const searchHref = `/#/search?${searchParams.toString()}`;
+-
+-  const breadcrumb = breadcrumbJsonLd([
+-    { name: "خانه", path: "/" },
+-    { name: l.h1, path: `/l/${l.slug}` },
+-  ]);
+-
+-  return (
+-    <div className="mx-auto max-w-7xl px-4 py-8">
+-      <script
+-        id="vs-jsonld-faq-ssr"
+-        type="application/ld+json"
+-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd(l.faq.map((f) => ({ question: f.q, answer: f.a })))) }}
+-      />
+-      <script
+-        id="vs-jsonld-breadcrumb-ssr"
+-        type="application/ld+json"
+-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
+-      />
+-
+-      {/* breadcrumb */}
+-      <nav className="text-xs text-muted-foreground flex items-center gap-1 mb-4" aria-label="مسیر">
+-        <Link href="/" className="hover:text-primary">خانه</Link>
+-        <span>/</span>
+-        <span className="text-foreground">{l.h1}</span>
+-      </nav>
+-
+-      <header className="max-w-3xl">
+-        <h1 className="text-2xl md:text-3xl font-black leading-relaxed">{l.h1}</h1>
+-        {l.intro.map((p, i) => (
+-          <p key={i} className="text-sm leading-8 text-muted-foreground mt-4">{p}</p>
+-        ))}
+-      </header>
+-
+-      <div className="flex flex-wrap gap-2 mt-6">
+-        <a href={searchHref} className="rounded-xl bg-primary text-primary-foreground text-sm font-bold px-4 py-2.5 hover:opacity-90 transition-opacity">
+-          مشاهده همه در جستجوی پیشرفته
+-        </a>
+-        <a href="/#/new-listing" className="rounded-xl border text-sm font-bold px-4 py-2.5 hover:border-primary/40 transition-colors flex items-center gap-1.5">
+-          <PlusCircle className="h-4 w-4 text-primary" /> ثبت آگهی رایگان
+-        </a>
+-      </div>
+-
+-      {/* real listings */}
+-      <section className="mt-10">
+-        <h2 className="text-lg font-black mb-4">آخرین آگهی‌های مرتبط</h2>
+-        {items.length === 0 ? (
+-          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+-            در حال حاضر آگهی مرتبطی منتشر نشده است — با <a className="text-primary hover:underline" href={searchHref}>جستجوی پیشرفته</a> همه آگهی‌ها را ببینید.
+-          </div>
+-        ) : (
+-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-4">
+-            {items.map((p) => <PropertyCard key={p.id} p={p} />)}
+-          </div>
+-        )}
+-      </section>
+-
+-      {/* FAQ (semantic details — crawlable without JS) */}
+-      <section className="mt-12 max-w-3xl">
+-        <h2 className="text-lg font-black mb-4">سؤالات متداول</h2>
+-        <div className="space-y-2">
+-          {l.faq.map((f) => (
+-            <details key={f.q} className="rounded-2xl border bg-card px-4 py-3">
+-              <summary className="text-sm font-bold cursor-pointer">{f.q}</summary>
+-              <p className="text-sm leading-7 text-muted-foreground mt-2">{f.a}</p>
+-            </details>
+-          ))}
+-        </div>
+-      </section>
+-
+-      {/* internal links */}
+-      <section className="mt-10">
+-        <h2 className="text-sm font-black mb-3">مسیرهای مرتبط</h2>
+-        <div className="flex flex-wrap gap-2">
+-          {l.related.map((r) => (
+-            <a key={r.href + r.label} href={r.href}
+-              className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors flex items-center gap-1">
+-              {r.label} <ChevronLeft className="h-3 w-3" />
+-            </a>
+-          ))}
+-        </div>
+-      </section>
+-    </div>
+-  );
+-}
++import type { Metadata } from "next";
++import { notFound } from "next/navigation";
++import Link from "next/link";
++import { searchProperties, type PropertyCardData } from "@/server/services/properties";
++import { db } from "@/lib/db";
++import { getLanding, LANDINGS } from "@/lib/landings";
++import { PropertyCard } from "@/components/site/PropertyCard";
++import { breadcrumbJsonLd, faqJsonLd, serializeJsonLd } from "@/lib/seoJson";
++import { PlusCircle, ChevronLeft } from "lucide-react";
++import { landingInventoryCount, MIN_INDEXABLE_LISTINGS } from "@/server/seoIndexability";
++
++type Props = { params: Promise<{ slug: string }> };
++
++export const revalidate = 300;
++
++export async function generateStaticParams() {
++  return LANDINGS.map((l) => ({ slug: l.slug }));
++}
++
++export async function generateMetadata({ params }: Props): Promise<Metadata> {
++  const { slug } = await params;
++  const l = getLanding(slug);
++  if (!l) return { title: "صفحه یافت نشد", robots: { index: false, follow: false } };
++  const inventoryCount = await landingInventoryCount(l);
++  return {
++    title: { absolute: l.title },
++    description: l.description,
++    alternates: { canonical: `/l/${l.slug}` },
++    robots: { index: inventoryCount >= MIN_INDEXABLE_LISTINGS, follow: true },
++    openGraph: { title: l.title, description: l.description, url: `/l/${l.slug}`, type: "website" },
++    twitter: { card: "summary_large_image", title: l.title, description: l.description },
++  };
++}
++
++export default async function LandingPage({ params }: Props) {
++  const { slug } = await params;
++  const l = getLanding(slug);
++  if (!l) notFound();
++
++  let items: PropertyCardData[] = [];
++
++  if (l.provinces?.length) {
++    const provs = await db.province.findMany({ where: { name: { in: l.provinces } }, select: { id: true } });
++    const results = await Promise.all(
++      provs.map((p) =>
++        searchProperties({ transactionTypes: l.tt, types: l.types, provinceId: p.id, pageSize: 8, sort: "NEWEST" })
++      )
++    );
++    items = JSON.parse(JSON.stringify(results.flatMap((r) => r.items))).slice(0, 12);
++  } else {
++    const res = await searchProperties({
++      transactionTypes: l.tt,
++      types: l.types,
++      pageSize: 12,
++      sort: "NEWEST",
++    });
++    items = JSON.parse(JSON.stringify(res.items));
++  }
++
++  const searchParams = new URLSearchParams();
++  if (l.tt.length) searchParams.set("tt", l.tt.join(","));
++  if (l.types.length) searchParams.set("types", l.types.join(","));
++  const searchHref = `/#/search?${searchParams.toString()}`;
++
++  const breadcrumb = breadcrumbJsonLd([
++    { name: "خانه", path: "/" },
++    { name: l.h1, path: `/l/${l.slug}` },
++  ]);
++
++  return (
++    <div className="mx-auto max-w-7xl px-4 py-8">
++      <script
++        id="vs-jsonld-faq-ssr"
++        type="application/ld+json"
++        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd(l.faq.map((f) => ({ question: f.q, answer: f.a })))) }}
++      />
++      <script
++        id="vs-jsonld-breadcrumb-ssr"
++        type="application/ld+json"
++        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
++      />
++
++      {/* breadcrumb */}
++      <nav className="text-xs text-muted-foreground flex items-center gap-1 mb-4" aria-label="مسیر">
++        <Link href="/" className="hover:text-primary">خانه</Link>
++        <span>/</span>
++        <span className="text-foreground">{l.h1}</span>
++      </nav>
++
++      <header className="max-w-3xl">
++        <h1 className="text-2xl md:text-3xl font-black leading-relaxed">{l.h1}</h1>
++        {l.intro.map((p, i) => (
++          <p key={i} className="text-sm leading-8 text-muted-foreground mt-4">{p}</p>
++        ))}
++      </header>
++
++      <div className="flex flex-wrap gap-2 mt-6">
++        <a href={searchHref} className="rounded-xl bg-primary text-primary-foreground text-sm font-bold px-4 py-2.5 hover:opacity-90 transition-opacity">
++          مشاهده همه در جستجوی پیشرفته
++        </a>
++        <a href="/#/new-listing" className="rounded-xl border text-sm font-bold px-4 py-2.5 hover:border-primary/40 transition-colors flex items-center gap-1.5">
++          <PlusCircle className="h-4 w-4 text-primary" /> ثبت آگهی رایگان
++        </a>
++      </div>
++
++      {/* real listings */}
++      <section className="mt-10">
++        <h2 className="text-lg font-black mb-4">آخرین آگهی‌های مرتبط</h2>
++        {items.length === 0 ? (
++          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
++            در حال حاضر آگهی مرتبطی منتشر نشده است — با <a className="text-primary hover:underline" href={searchHref}>جستجوی پیشرفته</a> همه آگهی‌ها را ببینید.
++          </div>
++        ) : (
++          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-4">
++            {items.map((p) => <PropertyCard key={p.id} p={p} />)}
++          </div>
++        )}
++      </section>
++
++      {/* FAQ (semantic details — crawlable without JS) */}
++      <section className="mt-12 max-w-3xl">
++        <h2 className="text-lg font-black mb-4">سؤالات متداول</h2>
++        <div className="space-y-2">
++          {l.faq.map((f) => (
++            <details key={f.q} className="rounded-2xl border bg-card px-4 py-3">
++              <summary className="text-sm font-bold cursor-pointer">{f.q}</summary>
++              <p className="text-sm leading-7 text-muted-foreground mt-2">{f.a}</p>
++            </details>
++          ))}
++        </div>
++      </section>
++
++      {/* internal links */}
++      <section className="mt-10">
++        <h2 className="text-sm font-black mb-3">مسیرهای مرتبط</h2>
++        <div className="flex flex-wrap gap-2">
++          {l.related.map((r) => (
++            <a key={r.href + r.label} href={r.href}
++              className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors flex items-center gap-1">
++              {r.label} <ChevronLeft className="h-3 w-3" />
++            </a>
++          ))}
++        </div>
++      </section>
++    </div>
++  );
++}
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 1eb1c98..0e86366 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,128 +1,128 @@
+-import type { Metadata, Viewport } from "next";
+-import "./globals.css";
+-import { Toaster } from "@/components/ui/sonner";
+-import { SupportMount } from "@/components/site/support/SupportMount";
+-import { getAllSettings } from "@/server/settings";
+-import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
+-
+-
+-
+-const FALLBACK = {
+-  title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
+-  description:
+-    "ویلاسنتو مرجع تخصصی املاک تفریحی و مسکونی؛ آگهی‌های تأییدشده خرید و فروش، رهن کامل، رهن و اجاره باغ، ویلا، باغ‌ویلا با مشاوران معتمد و درخواست بازدید آنلاین.",
+-};
+-
+-/** Settings-driven metadata (falls back to safe defaults when DB is unavailable) */
+-export async function generateMetadata(): Promise<Metadata> {
+-  let siteName = "ویلاسنتو";
+-  let title = FALLBACK.title;
+-  let description = FALLBACK.description;
+-  let keywords: string[] = [
+-    "ویلاسنتو", "VillaSento", "خرید ویلا", "فروش ویلا", "اجاره ویلا", "خرید باغ", "خرید زمین", "املاک تفریحی",
+-  ];
+-  let googleVerification: string | undefined;
+-  let ogImage: string | undefined;
+-
+-  try {
+-    const s = await getAllSettings();
+-    if (s["site.name"]) siteName = s["site.name"];
+-    if (s["seo.defaultTitle"]) title = s["seo.defaultTitle"];
+-    if (s["seo.defaultDescription"]) description = s["seo.defaultDescription"];
+-    if (s["seo.keywords"]) keywords = s["seo.keywords"].split(",").map((k) => k.trim()).filter(Boolean);
+-    if (s["seo.googleVerification"]) googleVerification = s["seo.googleVerification"];
+-    if (s["seo.ogImage"]) ogImage = s["seo.ogImage"];
+-  } catch {
+-    /* DB not reachable (e.g. build sandbox) — use defaults */
+-  }
+-
+-  return {
+-    metadataBase: new URL(siteUrl("/")),
+-    title: { default: title, template: `%s | ${siteName}` },
+-    description,
+-    keywords,
+-    applicationName: siteName,
+-    authors: [{ name: siteName, url: siteUrl("/") }],
+-    creator: siteName,
+-    publisher: siteName,
+-    robots: {
+-      index: true,
+-      follow: true,
+-      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+-    },
+-    manifest: "/manifest.webmanifest",
+-    icons: { icon: "/icon.svg", apple: "/icon.svg" },
+-    alternates: { canonical: siteUrl("/") },
+-    ...(googleVerification ? { verification: { google: googleVerification } } : {}),
+-    openGraph: {
+-      title,
+-      description,
+-      type: "website",
+-      locale: "fa_IR",
+-      siteName,
+-      url: siteUrl("/"),
+-      images: [{ url: ogImage ?? "/og-cover.png", width: 1200, height: 630, alt: siteName }],
+-    },
+-    twitter: {
+-      card: "summary_large_image",
+-      title,
+-      description,
+-      images: [ogImage ?? "/og-cover.png"],
+-    },
+-    formatDetection: { telephone: false },
+-  };
+-}
+-
+-export const viewport: Viewport = {
+-  themeColor: "#0d5c46",
+-  width: "device-width",
+-  initialScale: 1,
+-};
+-
+-/** Applies saved theme (mode/palette/fontsize/density/radius) BEFORE first paint — prevents FOUC */
+-const THEME_BOOTSTRAP = `(function(){try{var p=JSON.parse(localStorage.getItem("villasento-theme")||"null");if(p&&typeof p==="object"){var d=document.documentElement;var m=p.mode||"auto";var dark=m==="dark";if(m==="system"){dark=window.matchMedia("(prefers-color-scheme: dark)").matches}else if(m==="auto"){var ds=Number(p.dayStart==null?7:p.dayStart),de=Number(p.dayEnd==null?19:p.dayEnd),h=new Date().getHours();var day=ds<=de?(h>=ds&&h<de):(h>=ds||h<de);dark=!day}d.classList.toggle("dark",dark);if(p.palette)d.setAttribute("data-palette",String(p.palette));if(p.fontSize)d.setAttribute("data-fontsize",String(p.fontSize));if(p.density)d.setAttribute("data-density",String(p.density));if(p.radius)d.setAttribute("data-radius",String(p.radius));if(p.palette==="custom"&&p.customColor&&/^#[0-9a-fA-F]{6}$/.test(p.customColor)){d.style.setProperty("--custom-primary",p.customColor)}}}catch(e){}})();`;
+-
+-/** Server-rendered JSON-LD so crawlers see it without executing JS */
+-async function SiteJsonLd() {
+-  let phone: string | undefined;
+-  let address: string | undefined;
+-  try {
+-    const s = await getAllSettings();
+-    if (s["site.supportPhone"]) phone = s["site.supportPhone"];
+-    if (s["site.address"]) address = s["site.address"];
+-  } catch { /* defaults */ }
+-  const org = organizationJsonLd(phone, address, siteUrl("/"));
+-  const website = websiteJsonLd();
+-  return (
+-    <>
+-      <script
+-        type="application/ld+json"
+-        id="vs-jsonld-org"
+-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(org) }}
+-      />
+-      <script
+-        type="application/ld+json"
+-        id="vs-jsonld-website"
+-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(website) }}
+-      />
+-    </>
+-  );
+-}
+-
+-export default function RootLayout({
+-  children,
+-}: Readonly<{ children: React.ReactNode }>) {
+-  return (
+-    <html lang="fa" dir="rtl" suppressHydrationWarning>
+-      <head>
+-        <SiteJsonLd />
+-      </head>
+-      <body className="antialiased bg-background text-foreground font-sans min-h-screen">
+-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+-        {children}
+-        <SupportMount />
+-        <Toaster position="top-center" richColors closeButton dir="rtl" />
+-      </body>
+-    </html>
+-  );
+-}
++import type { Metadata, Viewport } from "next";
++import "./globals.css";
++import { Toaster } from "@/components/ui/sonner";
++import { SupportMount } from "@/components/site/support/SupportMount";
++import { getAllSettings } from "@/server/settings";
++import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
++
++
++
++const FALLBACK = {
++  title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
++  description:
++    "ویلاسنتو مرجع تخصصی املاک تفریحی و مسکونی؛ آگهی‌های تأییدشده خرید و فروش، رهن کامل، رهن و اجاره باغ، ویلا، باغ‌ویلا با مشاوران معتمد و درخواست بازدید آنلاین.",
++};
++
++/** Settings-driven metadata (falls back to safe defaults when DB is unavailable) */
++export async function generateMetadata(): Promise<Metadata> {
++  let siteName = "ویلاسنتو";
++  let title = FALLBACK.title;
++  let description = FALLBACK.description;
++  let keywords: string[] = [
++    "ویلاسنتو", "VillaSento", "خرید ویلا", "فروش ویلا", "اجاره ویلا", "خرید باغ", "خرید زمین", "املاک تفریحی",
++  ];
++  let googleVerification: string | undefined;
++  let ogImage: string | undefined;
++
++  try {
++    const s = await getAllSettings();
++    if (s["site.name"]) siteName = s["site.name"];
++    if (s["seo.defaultTitle"]) title = s["seo.defaultTitle"];
++    if (s["seo.defaultDescription"]) description = s["seo.defaultDescription"];
++    if (s["seo.keywords"]) keywords = s["seo.keywords"].split(",").map((k) => k.trim()).filter(Boolean);
++    if (s["seo.googleVerification"]) googleVerification = s["seo.googleVerification"];
++    if (s["seo.ogImage"]) ogImage = s["seo.ogImage"];
++  } catch {
++    /* DB not reachable (e.g. build sandbox) — use defaults */
++  }
++
++  return {
++    metadataBase: new URL(siteUrl("/")),
++    title: { default: title, template: `%s | ${siteName}` },
++    description,
++    keywords,
++    applicationName: siteName,
++    authors: [{ name: siteName, url: siteUrl("/") }],
++    creator: siteName,
++    publisher: siteName,
++    robots: {
++      index: true,
++      follow: true,
++      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
++    },
++    manifest: "/manifest.webmanifest",
++    icons: { icon: "/icon.svg", apple: "/icon.svg" },
++    alternates: { canonical: siteUrl("/") },
++    ...(googleVerification ? { verification: { google: googleVerification } } : {}),
++    openGraph: {
++      title,
++      description,
++      type: "website",
++      locale: "fa_IR",
++      siteName,
++      url: siteUrl("/"),
++      images: [{ url: ogImage ?? "/og-cover.png", width: 1200, height: 630, alt: siteName }],
++    },
++    twitter: {
++      card: "summary_large_image",
++      title,
++      description,
++      images: [ogImage ?? "/og-cover.png"],
++    },
++    formatDetection: { telephone: false },
++  };
++}
++
++export const viewport: Viewport = {
++  themeColor: "#0d5c46",
++  width: "device-width",
++  initialScale: 1,
++};
++
++/** Applies saved theme (mode/palette/fontsize/density/radius) BEFORE first paint — prevents FOUC */
++const THEME_BOOTSTRAP = `(function(){try{var p=JSON.parse(localStorage.getItem("villasento-theme")||"null");if(p&&typeof p==="object"){var d=document.documentElement;var m=p.mode||"auto";var dark=m==="dark";if(m==="system"){dark=window.matchMedia("(prefers-color-scheme: dark)").matches}else if(m==="auto"){var ds=Number(p.dayStart==null?7:p.dayStart),de=Number(p.dayEnd==null?19:p.dayEnd),h=new Date().getHours();var day=ds<=de?(h>=ds&&h<de):(h>=ds||h<de);dark=!day}d.classList.toggle("dark",dark);if(p.palette)d.setAttribute("data-palette",String(p.palette));if(p.fontSize)d.setAttribute("data-fontsize",String(p.fontSize));if(p.density)d.setAttribute("data-density",String(p.density));if(p.radius)d.setAttribute("data-radius",String(p.radius));if(p.palette==="custom"&&p.customColor&&/^#[0-9a-fA-F]{6}$/.test(p.customColor)){d.style.setProperty("--custom-primary",p.customColor)}}}catch(e){}})();`;
++
++/** Server-rendered JSON-LD so crawlers see it without executing JS */
++async function SiteJsonLd() {
++  let phone: string | undefined;
++  let address: string | undefined;
++  try {
++    const s = await getAllSettings();
++    if (s["site.supportPhone"]) phone = s["site.supportPhone"];
++    if (s["site.address"]) address = s["site.address"];
++  } catch { /* defaults */ }
++  const org = organizationJsonLd(phone, address, siteUrl("/"));
++  const website = websiteJsonLd();
++  return (
++    <>
++      <script
++        type="application/ld+json"
++        id="vs-jsonld-org"
++        dangerouslySetInnerHTML={{ __html: serializeJsonLd(org) }}
++      />
++      <script
++        type="application/ld+json"
++        id="vs-jsonld-website"
++        dangerouslySetInnerHTML={{ __html: serializeJsonLd(website) }}
++      />
++    </>
++  );
++}
++
++export default function RootLayout({
++  children,
++}: Readonly<{ children: React.ReactNode }>) {
++  return (
++    <html lang="fa" dir="rtl" suppressHydrationWarning>
++      <head>
++        <SiteJsonLd />
++      </head>
++      <body className="antialiased bg-background text-foreground font-sans min-h-screen">
++        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
++        {children}
++        <SupportMount />
++        <Toaster position="top-center" richColors closeButton dir="rtl" />
++      </body>
++    </html>
++  );
++}
+diff --git a/src/app/sitemap.ts b/src/app/sitemap.ts
+index 77f6dfa..f1050ba 100644
+--- a/src/app/sitemap.ts
++++ b/src/app/sitemap.ts
+@@ -1,166 +1,166 @@
+-import type { MetadataRoute } from "next";
+-import { db } from "@/lib/db";
+-import { LANDINGS } from "@/lib/landings";
+-import { cityNameToSlug } from "@/server/services/properties";
+-import {
+-  indexableRegions,
+-  isIndexableArticle,
+-  isIndexableCmsPage,
+-  isValidSitemapSegment,
+-  landingInventoryCount,
+-  MIN_INDEXABLE_LISTINGS,
+-  publishedPropertyWhere,
+-} from "@/server/seoIndexability";
+-import { siteUrl } from "@/lib/seoJson";
+-
+-export const revalidate = 3600;
+-
+-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+-  const now = new Date();
+-  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
+-    db.property.findMany({
+-      where: publishedPropertyWhere(now),
+-      select: { slug: true, updatedAt: true },
+-      take: 50000,
+-      orderBy: { updatedAt: "desc" },
+-    }),
+-    db.article.findMany({
+-      where: { isPublished: true },
+-      select: { slug: true, content: true, updatedAt: true },
+-      take: 5000,
+-      orderBy: { updatedAt: "desc" },
+-    }),
+-    db.cmsPage.findMany({
+-      where: { isPublished: true },
+-      select: { slug: true, content: true, updatedAt: true },
+-      take: 1000,
+-      orderBy: { updatedAt: "desc" },
+-    }),
+-    db.city.findMany({
+-      where: { properties: { some: publishedPropertyWhere(now) } },
+-      select: { id: true, name: true },
+-      take: 2000,
+-      orderBy: { name: "asc" },
+-    }),
+-    indexableRegions(now),
+-    Promise.all(LANDINGS.map(async (landing) => ({
+-      slug: landing.slug,
+-      count: await landingInventoryCount(landing, now),
+-    }))),
+-    db.property.groupBy({
+-      by: ["cityId"],
+-      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+-      _count: { _all: true },
+-    }),
+-    // ── stays (bookable accommodations, /stay section) ──
+-    db.property.findMany({
+-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
+-      select: { slug: true, updatedAt: true },
+-      take: 50000,
+-      orderBy: { updatedAt: "desc" },
+-    }),
+-    db.property.groupBy({
+-      by: ["cityId"],
+-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, cityId: { not: null } },
+-      _count: { _all: true },
+-    }),
+-    db.property.groupBy({
+-      by: ["regionId"],
+-      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, regionId: { not: null } },
+-      _count: { _all: true },
+-    }),
+-  ]);
+-
+-  const indexableArticleCount = articles.filter((article) => isIndexableArticle(article.content)).length;
+-  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/") }];
+-  if (indexableArticleCount >= MIN_INDEXABLE_LISTINGS) entries.push({ url: siteUrl("/articles") });
+-
+-  for (const landing of LANDINGS) {
+-    const count = landingCounts.find((entry) => entry.slug === landing.slug)?.count ?? 0;
+-    if (count >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(landing.slug)) {
+-      entries.push({ url: siteUrl("/l/" + landing.slug) });
+-    }
+-  }
+-
+-  const cityInventory = new Map<string, number>();
+-  for (const row of cityCounts) {
+-    if (row.cityId) cityInventory.set(row.cityId, row._count._all);
+-  }
+-  for (const city of cities) {
+-    const slug = cityNameToSlug(city.name);
+-    if ((cityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
+-      entries.push({ url: siteUrl("/city/" + slug) });
+-    }
+-  }
+-
+-  for (const region of regions) {
+-    if (isValidSitemapSegment(region.nameEn)) {
+-      entries.push({ url: siteUrl("/region/" + region.nameEn), lastModified: region.updatedAt });
+-    }
+-  }
+-
+-  for (const property of properties) {
+-    const segment = isValidSitemapSegment(property.slug) ? property.slug : null;
+-    if (segment) {
+-      entries.push({
+-        url: siteUrl("/property/" + encodeURIComponent(segment)),
+-        lastModified: property.updatedAt,
+-      });
+-    }
+-  }
+-
+-  for (const article of articles) {
+-    if (isValidSitemapSegment(article.slug) && isIndexableArticle(article.content)) {
+-      entries.push({
+-        url: siteUrl("/article/" + encodeURIComponent(article.slug)),
+-        lastModified: article.updatedAt,
+-      });
+-    }
+-  }
+-
+-  for (const page of pages) {
+-    if (isValidSitemapSegment(page.slug) && isIndexableCmsPage(page.content)) {
+-      entries.push({
+-        url: siteUrl("/page/" + encodeURIComponent(page.slug)),
+-        lastModified: page.updatedAt,
+-      });
+-    }
+-  }
+-
+-  // ── stay pages: index page + place pages with real inventory + stay details ──
+-  const stayCityInventory = new Map<string, number>();
+-  for (const row of stayCityCounts) {
+-    if (row.cityId) stayCityInventory.set(row.cityId, row._count._all);
+-  }
+-  if (stayProperties.length >= MIN_INDEXABLE_LISTINGS) {
+-    entries.push({ url: siteUrl("/stay") });
+-    for (const city of cities) {
+-      const slug = cityNameToSlug(city.name);
+-      if ((stayCityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
+-        entries.push({ url: siteUrl("/stay/" + slug) });
+-      }
+-    }
+-    const stayRegionInventory = new Map<string, number>();
+-    for (const row of stayRegionCounts) {
+-      if (row.regionId) stayRegionInventory.set(row.regionId, row._count._all);
+-    }
+-    for (const region of regions) {
+-      if (isValidSitemapSegment(region.nameEn) && (stayRegionInventory.get(region.id) ?? 0) >= MIN_INDEXABLE_LISTINGS) {
+-        entries.push({ url: siteUrl("/stay/" + region.nameEn) });
+-      }
+-    }
+-  }
+-  for (const stay of stayProperties) {
+-    const segment = isValidSitemapSegment(stay.slug) ? stay.slug : null;
+-    if (segment) {
+-      entries.push({
+-        url: siteUrl("/stay/" + encodeURIComponent(segment)),
+-        lastModified: stay.updatedAt,
+-      });
+-    }
+-  }
+-
+-  const unique = new Map<string, MetadataRoute.Sitemap[number]>();
+-  for (const entry of entries) unique.set(entry.url, entry);
+-  return [...unique.values()];
+-}
++import type { MetadataRoute } from "next";
++import { db } from "@/lib/db";
++import { LANDINGS } from "@/lib/landings";
++import { cityNameToSlug } from "@/server/services/properties";
++import {
++  indexableRegions,
++  isIndexableArticle,
++  isIndexableCmsPage,
++  isValidSitemapSegment,
++  landingInventoryCount,
++  MIN_INDEXABLE_LISTINGS,
++  publishedPropertyWhere,
++} from "@/server/seoIndexability";
++import { siteUrl } from "@/lib/seoJson";
++
++export const revalidate = 3600;
++
++export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
++  const now = new Date();
++  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
++    db.property.findMany({
++      where: publishedPropertyWhere(now),
++      select: { slug: true, updatedAt: true },
++      take: 50000,
++      orderBy: { updatedAt: "desc" },
++    }),
++    db.article.findMany({
++      where: { isPublished: true },
++      select: { slug: true, content: true, updatedAt: true },
++      take: 5000,
++      orderBy: { updatedAt: "desc" },
++    }),
++    db.cmsPage.findMany({
++      where: { isPublished: true },
++      select: { slug: true, content: true, updatedAt: true },
++      take: 1000,
++      orderBy: { updatedAt: "desc" },
++    }),
++    db.city.findMany({
++      where: { properties: { some: publishedPropertyWhere(now) } },
++      select: { id: true, name: true },
++      take: 2000,
++      orderBy: { name: "asc" },
++    }),
++    indexableRegions(now),
++    Promise.all(LANDINGS.map(async (landing) => ({
++      slug: landing.slug,
++      count: await landingInventoryCount(landing, now),
++    }))),
++    db.property.groupBy({
++      by: ["cityId"],
++      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
++      _count: { _all: true },
++    }),
++    // ── stays (bookable accommodations, /stay section) ──
++    db.property.findMany({
++      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 } },
++      select: { slug: true, updatedAt: true },
++      take: 50000,
++      orderBy: { updatedAt: "desc" },
++    }),
++    db.property.groupBy({
++      by: ["cityId"],
++      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, cityId: { not: null } },
++      _count: { _all: true },
++    }),
++    db.property.groupBy({
++      by: ["regionId"],
++      where: { ...publishedPropertyWhere(now), basePrice: { gt: 0 }, regionId: { not: null } },
++      _count: { _all: true },
++    }),
++  ]);
++
++  const indexableArticleCount = articles.filter((article) => isIndexableArticle(article.content)).length;
++  const entries: MetadataRoute.Sitemap = [{ url: siteUrl("/") }];
++  if (indexableArticleCount >= MIN_INDEXABLE_LISTINGS) entries.push({ url: siteUrl("/articles") });
++
++  for (const landing of LANDINGS) {
++    const count = landingCounts.find((entry) => entry.slug === landing.slug)?.count ?? 0;
++    if (count >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(landing.slug)) {
++      entries.push({ url: siteUrl("/l/" + landing.slug) });
++    }
++  }
++
++  const cityInventory = new Map<string, number>();
++  for (const row of cityCounts) {
++    if (row.cityId) cityInventory.set(row.cityId, row._count._all);
++  }
++  for (const city of cities) {
++    const slug = cityNameToSlug(city.name);
++    if ((cityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
++      entries.push({ url: siteUrl("/city/" + slug) });
++    }
++  }
++
++  for (const region of regions) {
++    if (isValidSitemapSegment(region.nameEn)) {
++      entries.push({ url: siteUrl("/region/" + region.nameEn), lastModified: region.updatedAt });
++    }
++  }
++
++  for (const property of properties) {
++    const segment = isValidSitemapSegment(property.slug) ? property.slug : null;
++    if (segment) {
++      entries.push({
++        url: siteUrl("/property/" + encodeURIComponent(segment)),
++        lastModified: property.updatedAt,
++      });
++    }
++  }
++
++  for (const article of articles) {
++    if (isValidSitemapSegment(article.slug) && isIndexableArticle(article.content)) {
++      entries.push({
++        url: siteUrl("/article/" + encodeURIComponent(article.slug)),
++        lastModified: article.updatedAt,
++      });
++    }
++  }
++
++  for (const page of pages) {
++    if (isValidSitemapSegment(page.slug) && isIndexableCmsPage(page.content)) {
++      entries.push({
++        url: siteUrl("/page/" + encodeURIComponent(page.slug)),
++        lastModified: page.updatedAt,
++      });
++    }
++  }
++
++  // ── stay pages: index page + place pages with real inventory + stay details ──
++  const stayCityInventory = new Map<string, number>();
++  for (const row of stayCityCounts) {
++    if (row.cityId) stayCityInventory.set(row.cityId, row._count._all);
++  }
++  if (stayProperties.length >= MIN_INDEXABLE_LISTINGS) {
++    entries.push({ url: siteUrl("/stay") });
++    for (const city of cities) {
++      const slug = cityNameToSlug(city.name);
++      if ((stayCityInventory.get(city.id) ?? 0) >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(slug)) {
++        entries.push({ url: siteUrl("/stay/" + slug) });
++      }
++    }
++    const stayRegionInventory = new Map<string, number>();
++    for (const row of stayRegionCounts) {
++      if (row.regionId) stayRegionInventory.set(row.regionId, row._count._all);
++    }
++    for (const region of regions) {
++      if (isValidSitemapSegment(region.nameEn) && (stayRegionInventory.get(region.id) ?? 0) >= MIN_INDEXABLE_LISTINGS) {
++        entries.push({ url: siteUrl("/stay/" + region.nameEn) });
++      }
++    }
++  }
++  for (const stay of stayProperties) {
++    const segment = isValidSitemapSegment(stay.slug) ? stay.slug : null;
++    if (segment) {
++      entries.push({
++        url: siteUrl("/stay/" + encodeURIComponent(segment)),
++        lastModified: stay.updatedAt,
++      });
++    }
++  }
++
++  const unique = new Map<string, MetadataRoute.Sitemap[number]>();
++  for (const entry of entries) unique.set(entry.url, entry);
++  return [...unique.values()];
++}
+diff --git a/src/components/site/Footer.tsx b/src/components/site/Footer.tsx
+index 6661eb5..acd9304 100644
+--- a/src/components/site/Footer.tsx
++++ b/src/components/site/Footer.tsx
+@@ -1,86 +1,86 @@
+-"use client";
+-
+-import { Link } from "@/lib/router";
+-import { useQuery } from "@tanstack/react-query";
+-import { api } from "@/lib/api";
+-import { faNum, BRAND, nowJalali } from "@/lib/fa";
+-import { Phone, Mail, MapPin, Clock } from "lucide-react";
+-
+-type HomeData = {
+-  site?: { name: string; tagline: string; supportPhone: string; email: string; address: string };
+-  social?: { label: string; url: string }[];
+-};
+-
+-export function Footer() {
+-  const { data: pages } = useQuery({
+-    queryKey: ["cms-all"],
+-    queryFn: () => api.get<{ slug: string; title: string }[]>("/api/cms/all"),
+-  });
+-  const { data: home } = useQuery({
+-    queryKey: ["home-footer"],
+-    queryFn: () => api.get<HomeData>("/api/home"),
+-    staleTime: 5 * 60 * 1000,
+-  });
+-  const j = nowJalali();
+-  const site = home?.site;
+-
+-  return (
+-    <footer className="mt-auto border-t bg-card">
+-      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 text-sm">
+-        <div>
+-          <div className="flex items-center gap-2 mb-3">
+-            <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-black text-sm">VS</span>
+-            <span className="font-black text-primary text-lg">{site?.name ?? BRAND}</span>
+-          </div>
+-          <p className="text-muted-foreground leading-6 text-xs">
+-            {site?.tagline ?? "مرجع خرید، فروش، رهن و اجاره باغ، ویلا، باغ‌ویلا و املاک تفریحی و مسکونی با آگهی‌های تأییدشده."}
+-          </p>
+-          {!!home?.social?.length && (
+-            <div className="flex flex-wrap gap-2 mt-3">
+-              {home.social.map((s) => (
+-                <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" className="text-xs rounded-lg border px-2.5 py-1.5 text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+-                  {s.label}
+-                </a>
+-              ))}
+-            </div>
+-          )}
+-        </div>
+-        <div>
+-          <div className="font-bold mb-3">دسترسی سریع</div>
+-          <ul className="space-y-2 text-muted-foreground">
+-            <li><Link to="/search" className="hover:text-primary">جستجوی املاک</Link></li>
+-            <li><Link to="/search?tt=SALE" className="hover:text-primary">املاک برای فروش</Link></li>
+-            <li><Link to="/search?tt=RAHN" className="hover:text-primary">رهن کامل</Link></li>
+-            <li><a href="/l/buy-villa" className="hover:text-primary">خرید ویلا</a></li>
+-            <li><a href="/l/rent-villa" className="hover:text-primary">رهن و اجاره ویلا</a></li>
+-            <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی رایگان</Link></li>
+-            <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
+-          </ul>
+-        </div>
+-        <div>
+-          <div className="font-bold mb-3">راهنما و قوانین</div>
+-          <ul className="space-y-2 text-muted-foreground">
+-            {(pages ?? []).map((p) => (
+-              <li key={p.slug}><Link to={`/page/${p.slug}`} className="hover:text-primary">{p.title}</Link></li>
+-            ))}
+-          </ul>
+-        </div>
+-        <div>
+-          <div className="font-bold mb-3">ارتباط با ما</div>
+-          <ul className="space-y-2.5 text-muted-foreground text-xs leading-6">
+-            <li className="flex items-center gap-2">
+-              <Phone className="h-3.5 w-3.5 shrink-0" />
+-              <a href={`tel:${(site?.supportPhone ?? "09356966365").replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`} className="hover:text-primary transition-colors" dir="ltr">
+-                {site?.supportPhone ? faNum(site.supportPhone) : faNum("09356966365")}
+-              </a>
+-            </li>
+-            <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 shrink-0" /> {site?.email ?? "info@vilasento.ir"}</li>
+-            <li className="flex items-start gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 mt-1" /> {site?.address ?? "تهران"}</li>
+-            <li className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 shrink-0" /> شنبه تا پنجشنبه ۹ تا ۱۸</li>
+-            <li className="pt-2 text-[11px]">© {faNum(j.jy)} {site?.name ?? BRAND} — تمامی حقوق محفوظ است</li>
+-          </ul>
+-        </div>
+-      </div>
+-    </footer>
+-  );
+-}
++"use client";
++
++import { Link } from "@/lib/router";
++import { useQuery } from "@tanstack/react-query";
++import { api } from "@/lib/api";
++import { faNum, BRAND, nowJalali } from "@/lib/fa";
++import { Phone, Mail, MapPin, Clock } from "lucide-react";
++
++type HomeData = {
++  site?: { name: string; tagline: string; supportPhone: string; email: string; address: string };
++  social?: { label: string; url: string }[];
++};
++
++export function Footer() {
++  const { data: pages } = useQuery({
++    queryKey: ["cms-all"],
++    queryFn: () => api.get<{ slug: string; title: string }[]>("/api/cms/all"),
++  });
++  const { data: home } = useQuery({
++    queryKey: ["home-footer"],
++    queryFn: () => api.get<HomeData>("/api/home"),
++    staleTime: 5 * 60 * 1000,
++  });
++  const j = nowJalali();
++  const site = home?.site;
++
++  return (
++    <footer className="mt-auto border-t bg-card">
++      <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 text-sm">
++        <div>
++          <div className="flex items-center gap-2 mb-3">
++            <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-black text-sm">VS</span>
++            <span className="font-black text-primary text-lg">{site?.name ?? BRAND}</span>
++          </div>
++          <p className="text-muted-foreground leading-6 text-xs">
++            {site?.tagline ?? "مرجع خرید، فروش، رهن و اجاره باغ، ویلا، باغ‌ویلا و املاک تفریحی و مسکونی با آگهی‌های تأییدشده."}
++          </p>
++          {!!home?.social?.length && (
++            <div className="flex flex-wrap gap-2 mt-3">
++              {home.social.map((s) => (
++                <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" className="text-xs rounded-lg border px-2.5 py-1.5 text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
++                  {s.label}
++                </a>
++              ))}
++            </div>
++          )}
++        </div>
++        <div>
++          <div className="font-bold mb-3">دسترسی سریع</div>
++          <ul className="space-y-2 text-muted-foreground">
++            <li><Link to="/search" className="hover:text-primary">جستجوی املاک</Link></li>
++            <li><Link to="/search?tt=SALE" className="hover:text-primary">املاک برای فروش</Link></li>
++            <li><Link to="/search?tt=RAHN" className="hover:text-primary">رهن کامل</Link></li>
++            <li><a href="/l/buy-villa" className="hover:text-primary">خرید ویلا</a></li>
++            <li><a href="/l/rent-villa" className="hover:text-primary">رهن و اجاره ویلا</a></li>
++            <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی رایگان</Link></li>
++            <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
++          </ul>
++        </div>
++        <div>
++          <div className="font-bold mb-3">راهنما و قوانین</div>
++          <ul className="space-y-2 text-muted-foreground">
++            {(pages ?? []).map((p) => (
++              <li key={p.slug}><Link to={`/page/${p.slug}`} className="hover:text-primary">{p.title}</Link></li>
++            ))}
++          </ul>
++        </div>
++        <div>
++          <div className="font-bold mb-3">ارتباط با ما</div>
++          <ul className="space-y-2.5 text-muted-foreground text-xs leading-6">
++            <li className="flex items-center gap-2">
++              <Phone className="h-3.5 w-3.5 shrink-0" />
++              <a href={`tel:${(site?.supportPhone ?? "09356966365").replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`} className="hover:text-primary transition-colors" dir="ltr">
++                {site?.supportPhone ? faNum(site.supportPhone) : faNum("09356966365")}
++              </a>
++            </li>
++            <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 shrink-0" /> {site?.email ?? "info@vilasento.ir"}</li>
++            <li className="flex items-start gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 mt-1" /> {site?.address ?? "تهران"}</li>
++            <li className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 shrink-0" /> شنبه تا پنجشنبه ۹ تا ۱۸</li>
++            <li className="pt-2 text-[11px]">© {faNum(j.jy)} {site?.name ?? BRAND} — تمامی حقوق محفوظ است</li>
++          </ul>
++        </div>
++      </div>
++    </footer>
++  );
++}
+diff --git a/src/lib/landings.ts b/src/lib/landings.ts
+index e40a5b2..565bf47 100644
+--- a/src/lib/landings.ts
++++ b/src/lib/landings.ts
+@@ -1,187 +1,187 @@
+-/**
+- * SEO landing pages registry — real search intents mapped to real listing
+- * filters. Every page renders REAL listings from the database; there is no
+- * artificial/doorway content. Extend this list to add more landing pages.
+- */
+-
+-export type Landing = {
+-  slug: string;
+-  h1: string;
+-  title: string;
+-  description: string;
+-  intro: string[];
+-  /** transaction types filter (empty = all) */
+-  tt: string[];
+-  /** property types filter (empty = all) */
+-  types: string[];
+-  /** province names filter (empty = all) */
+-  provinces?: string[];
+-  faq: { q: string; a: string }[];
+-  related: { label: string; href: string }[];
+-};
+-
+-const LINK_SELL = { label: "ثبت آگهی فروش ملک", href: "/new-listing" };
+-const LINK_SEARCH = { label: "جستجوی همه املاک", href: "/#/search" };
+-
+-export const LANDINGS: Landing[] = [
+-  {
+-    slug: "buy-villa",
+-    h1: "خرید ویلا و باغ‌ویلا",
+-    title: "خرید ویلا | خرید باغ‌ویلا و ویلا با مشخصات کامل سند | ویلاسنتو",
+-    description:
+-      "خرید ویلا و باغ‌ویلا با آگهی‌های تأییدشده؛ متراژ زمین و بنا، وضعیت سند، سال ساخت و قیمت دقیق در هر آگهی مشخص است. فهرست کامل ویلاهای قابل خرید را ببینید و مستقیم با مالک یا مشاور در تماس باشید.",
+-    intro: [
+-      "ویلاسنتو پلتفرم تخصصی خرید ویلا، باغ‌ویلا و املاک تفریحی است. در هر آگهی مشخصات کلیدی مانند متراژ زمین، متراژ زیربنا، تعداد اتاق خواب، سال ساخت و مهم‌تر از همه وضعیت سند (مالکیتی، شش‌دانگ، تک‌برگ و…) به‌صورت استاندارد درج می‌شود تا پیش از تماس، تصویر دقیقی از ملک داشته باشید.",
+-      "برای خرید ویلا کافی است فهرست زیر را مرور کنید، آگهی‌های مناسب را در علاقه‌مندی‌ها ذخیره کنید و از طریق دکمه تماس یا ارسال پیام، مستقیم با مالک یا مشاور معتمد گفتگو کنید. درخواست بازدید حضوری نیز به‌صورت آنلاین ثبت می‌شود.",
+-    ],
+-    tt: ["SALE"],
+-    types: ["VILLA", "GARDEN_VILLA"],
+-    faq: [
+-      { q: "برای خرید ویلا از کدام نکات شروع کنم؟", a: "ابتدا بودجه و کاربری (مسکونی یا سرمایه‌گذاری) را مشخص کنید، سپس وضعیت سند و متراژ زمین را بررسی کنید. در ویلاسنتو فیلترهای قیمت، متراژ، اتاق خواب و نوع سند این کار را ساده می‌کنند." },
+-      { q: "آیا آگهی‌های خرید ویلا تأیید شده‌اند؟", a: "بله؛ هر آگهی پیش از انتشار توسط کارشناسان ویلاسنتو بررسی می‌شود تا اطلاعات تماس و مشخصات ملک واقعی باشد." },
+-      { q: "چطور وقت بازدید ویلا بگیرم؟", a: "در صفحه هر آگهی دکمه «درخواست بازدید ملک» را بزنید؛ زمان پیشنهادی خود را ثبت می‌کنید و مالک یا مشاور برای هماهنگی تماس می‌گیرد." },
+-    ],
+-    related: [LINK_SELL, LINK_SEARCH, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }, { label: "خرید باغ", href: "/l/buy-garden" }],
+-  },
+-  {
+-    slug: "sell-villa",
+-    h1: "فروش ویلا؛ آگهی خود را رایگان ثبت کنید",
+-    title: "فروش ویلا | ثبت آگهی فروش ویلا و باغ‌ویلا | ویلاسنتو",
+-    description:
+-      "فروش ویلا و باغ‌ویلا با ثبت آگهی رایگان در ویلاسنتو؛ آگهی شما پس از تأیید کارشناسان برای هزاران جستجوی خرید ویلا نمایش داده می‌شود.",
+-    intro: [
+-      "اگر قصد فروش ویلا یا باغ‌ویلا دارید، ویلاسنتو آگهی شما را در معرض دید خریداران واقعی قرار می‌دهد. ثبت آگهی رایگان است و پس از تأیید کارشناسان منتشر می‌شود؛ شماره تماس شما فقط به بازدیدکنندگان آگهی نمایش داده می‌شود.",
+-      "برای فروش سریع‌تر، تصاویر باکیفیت، توضیحات دقیق از امکانات ملک، وضعیت سند و قیمت منصفانه مهم‌ترین عوامل هستند. پس از ثبت آگهی، آمار بازدید را می‌توانید در پنل کاربری دنبال کنید.",
+-    ],
+-    tt: ["SALE"],
+-    types: ["VILLA", "GARDEN_VILLA"],
+-    faq: [
+-      { q: "ثبت آگهی فروش ویلا چقدر هزینه دارد؟", a: "ثبت آگهی در ویلاسنتو رایگان است؛ فقط کافی است در سایت حساب بسازید و اطلاعات ملک را وارد کنید." },
+-      { q: "آگهی من چه زمانی منتشر می‌شود؟", a: "پس از ارسال برای تأیید، کارشناسان حداکثر ظرف یک روز کاری بررسی و منتشر می‌کنند." },
+-      { q: "چگونه آگهی خود را ویرایش کنم؟", a: "از پنل کاربری → آگهی‌های من، روی «ویرایش» بزنید؛ عنوان، قیمت، توضیحات و تصاویر را می‌توانید تغییر دهید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }],
+-  },
+-  {
+-    slug: "rent-villa",
+-    h1: "رهن و اجاره ویلا و باغ‌ویلا",
+-    title: "اجاره ویلا | رهن و اجاره باغ‌ویلا و ویلا | ویلاسنتو",
+-    description:
+-      "اجاره ویلا و رهن و اجاره باغ‌ویلا با مبلغ ودیعه و اجاره ماهانه شفاف؛ فیلتر بر اساس قیمت رهن، مبلغ اجاره و متراژ، و تماس مستقیم با مالک.",
+-    intro: [
+-      "اجاره ویلا و باغ‌ویلا در ویلاسنتو با شفافیت کامل انجام می‌شود؛ در هر آگهی مبلغ ودیعه (رهن) و اجاره ماهانه به‌صورت جداگانه درج شده و می‌توانید بر اساس بودجه خود فیلتر کنید.",
+-      "برای رهن کامل، رهن و اجاره یا اجاره ماهانه کافی است نوع معامله مورد نظر را انتخاب کنید. هر آگهی پس از تأیید کارشناسان منتشر می‌شود و ارتباط با مالک بدون واسطه امکان‌پذیر است.",
+-    ],
+-    tt: ["RAHN", "RAHN_RENT", "RENT"],
+-    types: ["VILLA", "GARDEN_VILLA"],
+-    faq: [
+-      { q: "تفاوت رهن کامل و رهن و اجاره چیست؟", a: "در رهن کامل، کل مبلغ به‌عنوان ودیعه پرداخت می‌شود و اجاره ماهانه وجود ندارد؛ در رهن و اجاره، بخشی ودیعه و بخشی اجاره ماهانه است." },
+-      { q: "آیا قیمت‌ها قابل توافق هستند؟", a: "آگهی‌هایی که برچسب «قابل توافق» دارند، مالک برای مذاکره روی قیمت آماده است." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "رهن ویلا", href: "/l/rahn-villa" }],
+-  },
+-  {
+-    slug: "rahn-villa",
+-    h1: "رهن ویلا (ودیعه کامل)",
+-    title: "رهن ویلا | ودیعه کامل برای ویلا و باغ‌ویلا | ویلاسنتو",
+-    description:
+-      "رهن ویلا با ودیعه کامل؛ فهرست ویلاها و باغ‌ویلاهای قابل رهن با مبلغ ودیعه مشخص و تماس مستقیم با مالک یا مشاور.",
+-    intro: [
+-      "اگر به دنبال رهن ویلا با ودیعه کامل هستید، این فهرست آگهی‌هایی را نشان می‌دهد که بدون اجاره ماهانه، فقط با پرداخت ودیعه تحویل می‌شوند. مبلغ رهن هر آگهی در همان کارت مشخص است و می‌توانید بر اساس بودجه فیلتر کنید.",
+-    ],
+-    tt: ["RAHN"],
+-    types: ["VILLA", "GARDEN_VILLA"],
+-    faq: [
+-      { q: "در رهن کامل، هزینه نگهداری با کیست؟", a: "معمولاً بر اساس توافق در قرارداد؛ پیش از عقد قرارداد از مالک درباره هزینه‌های نگهداری و آب و برق بپرسید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }, { label: "خرید ویلا", href: "/l/buy-villa" }],
+-  },
+-  {
+-    slug: "buy-garden",
+-    h1: "خرید باغ",
+-    title: "خرید باغ | خرید باغ تفریحی و کشاورزی با سند معتبر | ویلاسنتو",
+-    description:
+-      "خرید باغ با آگهی‌های تأییدشده ویلاسنتو؛ باغ‌های تفریحی و کشاورزی با متراژ دقیق زمین، منبع آب و وضعیت سند در هر آگهی.",
+-    intro: [
+-      "خرید باغ به‌عنوان یک سرمایه‌گذاری بلندمدت یا محلی برای گذراندن تعطیلات، طرفداران زیادی دارد. در آگهی‌های باغ ویلاسنتو، متراژ زمین، وضعیت منبع آب، نوع سند و موقعیت جغرافیایی درج شده است.",
+-      "پیش از خرید باغ حتماً وضعیت سند و کاربری زمین را بررسی کنید؛ فیلتر «وضعیت سند» در جستجوی ویلاسنتو کمک می‌کند آگهی‌های دارای سند مالکیتی یا شش‌دانگ را جدا کنید.",
+-    ],
+-    tt: ["SALE"],
+-    types: ["GARDEN"],
+-    faq: [
+-      { q: "مهم‌ترین نکته در خرید باغ چیست؟", a: "اصالت سند و تطابق کاربری زمین؛ سپس منبع آب و دسترسی جاده. این موارد را پیش از پرداخت وجه با استعلام رسمی بررسی کنید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "خرید زمین و کلنگی", href: "/l/buy-land" }],
+-  },
+-  {
+-    slug: "buy-house",
+-    h1: "خرید خانه ویلایی و آپارتمان",
+-    title: "خرید خانه | خرید خانه ویلایی و آپارتمان | ویلاسنتو",
+-    description:
+-      "خرید خانه ویلایی و آپارتمان مسکونی با مشخصات کامل؛ متراژ، اتاق خواب، سال ساخت، وضعیت سند و قیمت در هر آگهی.",
+-    intro: [
+-      "برای خرید خانه ویلایی یا آپارتمان مسکونی، ویلاسنتو فهرست آگهی‌های تأییدشده با مشخصات کامل ارائه می‌کند. با فیلترهای قیمت، متراژ بنا و تعداد اتاق خواب می‌توانید گزینه‌های مناسب را سریع پیدا کنید.",
+-    ],
+-    tt: ["SALE"],
+-    types: ["HOUSE", "APARTMENT"],
+-    faq: [
+-      { q: "تفاوت خانه ویلایی و باغ‌ویلا چیست؟", a: "خانه ویلایی معمولاً در بافت مسکونی شهر قرار دارد؛ باغ‌ویلا در زمین بزرگ‌تر با فضای سبز و کاربری تفریحی-مسکونی است." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "اجاره خانه", href: "/l/rent-house" }],
+-  },
+-  {
+-    slug: "rent-house",
+-    h1: "رهن و اجاره خانه و آپارتمان",
+-    title: "اجاره خانه | رهن و اجاره خانه و آپارتمان مسکونی | ویلاسنتو",
+-    description:
+-      "رهن و اجاره خانه و آپارتمان با مبلغ ودیعه و اجاره ماهانه شفاف؛ فیلتر بر اساس بودجه، متراژ و اتاق خواب.",
+-    intro: [
+-      "آگهی‌های رهن و اجاره خانه و آپارتمان در ویلاسنتو با درج دقیق ودیعه و اجاره ماهانه منتشر می‌شوند. با انتخاب نوع معامله و بازه قیمت، گزینه‌های در بودجه خود را ببینید و مستقیم با مالک تماس بگیرید.",
+-    ],
+-    tt: ["RAHN", "RAHN_RENT", "RENT"],
+-    types: ["HOUSE", "APARTMENT"],
+-    faq: [
+-      { q: "چطور آگهی اجاره در بودجه من را پیدا کنم؟", a: "در صفحه جستجو، نوع معامله را «رهن و اجاره» بگذارید و بازه قیمت دلخواه را وارد کنید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید خانه", href: "/l/buy-house" }, { label: "اجاره ویلا", href: "/l/rent-villa" }],
+-  },
+-  {
+-    slug: "buy-land",
+-    h1: "خرید زمین و ملک کلنگی",
+-    title: "خرید زمین | زمین و ملک کلنگی با سند معتبر | ویلاسنتو",
+-    description:
+-      "خرید زمین و ملک کلنگی؛ آگهی‌های تأییدشده با متراژ زمین دقیق، کاربری و وضعیت سند برای ساخت‌وساز یا سرمایه‌گذاری.",
+-    intro: [
+-      "خرید زمین کلنگی برای ساخت ویلا یا سرمایه‌گذاری، نیازمند اطلاعات دقیق از متراژ، کاربری و سند است. آگهی‌های زمین ویلاسنتو این مشخصات را استاندارد درج می‌کنند تا مقایسه آسان‌تر شود.",
+-    ],
+-    tt: ["SALE"],
+-    types: ["LAND"],
+-    faq: [
+-      { q: "پیش از خرید زمین چه چیزهایی را بررسی کنم؟", a: "کاربری زمین، امکان صدور پروانه ساخت، دسترسی به جاده و وضعیت سند؛ در صورت نیاز استعلام شهرداری و اداره ثبت بگیرید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید باغ", href: "/l/buy-garden" }, { label: "خرید ویلا", href: "/l/buy-villa" }],
+-  },
+-  {
+-    slug: "villas-north",
+-    h1: "ویلا شمال؛ خرید و اجاره ویلا در شمال کشور",
+-    title: "ویلا شمال | خرید و اجاره ویلا در مازندران و گیلان | ویلاسنتو",
+-    description:
+-      "ویلا شمال؛ آگهی‌های خرید، فروش، رهن و اجاره ویلا و باغ‌ویلا در استان‌های مازندران و گیلان با مشخصات کامل سند و تماس مستقیم با مالک.",
+-    intro: [
+-      "شمال کشور با طبیعت سرسبز و نزدیکی به تهران، محبوب‌ترین مقصد خرید و اجاره ویلا است. در ویلاسنتو آگهی‌های ویلا در استان‌های مازندران و گیلان — از رامسر و تنکابن تا نوشهر، چالوس، بابل، آمل و رشت — یکجا جمع شده‌اند.",
+-      "برای ویلا شمال می‌توانید بر اساس بودجه، متراژ زمین و تعداد اتاق فیلتر کنید؛ همچنین آگهی‌های دارای ویدیوی معرفی یا موقعیت نقشه‌ای را به‌راحتی تشخیص می‌دهید.",
+-    ],
+-    tt: [],
+-    types: ["VILLA", "GARDEN_VILLA", "GARDEN"],
+-    provinces: ["مازندران", "گیلان"],
+-    faq: [
+-      { q: "کدام شهرهای شمال برای خرید ویلا پرمتقاضی‌تر هستند؟", a: "رامسر، تنکابن، نوشهر و چالوس در مازندران و مناطق ساحلی و جنگلی گیلان همیشه متقاضی بالایی دارند." },
+-      { q: "اجاره ویلا شمال چگونه محاسبه می‌شود؟", a: "بر اساس ودیعه (رهن) و در صورت توافق، اجاره ماهانه؛ برای اجاره‌های کوتاه‌مدت با مالک هماهنگ کنید." },
+-    ],
+-    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "اجاره ویلا", href: "/l/rent-villa" }],
+-  },
+-];
+-
+-export function getLanding(slug: string): Landing | undefined {
+-  return LANDINGS.find((l) => l.slug === slug);
+-}
++/**
++ * SEO landing pages registry — real search intents mapped to real listing
++ * filters. Every page renders REAL listings from the database; there is no
++ * artificial/doorway content. Extend this list to add more landing pages.
++ */
++
++export type Landing = {
++  slug: string;
++  h1: string;
++  title: string;
++  description: string;
++  intro: string[];
++  /** transaction types filter (empty = all) */
++  tt: string[];
++  /** property types filter (empty = all) */
++  types: string[];
++  /** province names filter (empty = all) */
++  provinces?: string[];
++  faq: { q: string; a: string }[];
++  related: { label: string; href: string }[];
++};
++
++const LINK_SELL = { label: "ثبت آگهی فروش ملک", href: "/new-listing" };
++const LINK_SEARCH = { label: "جستجوی همه املاک", href: "/#/search" };
++
++export const LANDINGS: Landing[] = [
++  {
++    slug: "buy-villa",
++    h1: "خرید ویلا و باغ‌ویلا",
++    title: "خرید ویلا | خرید باغ‌ویلا و ویلا با مشخصات کامل سند | ویلاسنتو",
++    description:
++      "خرید ویلا و باغ‌ویلا با آگهی‌های تأییدشده؛ متراژ زمین و بنا، وضعیت سند، سال ساخت و قیمت دقیق در هر آگهی مشخص است. فهرست کامل ویلاهای قابل خرید را ببینید و مستقیم با مالک یا مشاور در تماس باشید.",
++    intro: [
++      "ویلاسنتو پلتفرم تخصصی خرید ویلا، باغ‌ویلا و املاک تفریحی است. در هر آگهی مشخصات کلیدی مانند متراژ زمین، متراژ زیربنا، تعداد اتاق خواب، سال ساخت و مهم‌تر از همه وضعیت سند (مالکیتی، شش‌دانگ، تک‌برگ و…) به‌صورت استاندارد درج می‌شود تا پیش از تماس، تصویر دقیقی از ملک داشته باشید.",
++      "برای خرید ویلا کافی است فهرست زیر را مرور کنید، آگهی‌های مناسب را در علاقه‌مندی‌ها ذخیره کنید و از طریق دکمه تماس یا ارسال پیام، مستقیم با مالک یا مشاور معتمد گفتگو کنید. درخواست بازدید حضوری نیز به‌صورت آنلاین ثبت می‌شود.",
++    ],
++    tt: ["SALE"],
++    types: ["VILLA", "GARDEN_VILLA"],
++    faq: [
++      { q: "برای خرید ویلا از کدام نکات شروع کنم؟", a: "ابتدا بودجه و کاربری (مسکونی یا سرمایه‌گذاری) را مشخص کنید، سپس وضعیت سند و متراژ زمین را بررسی کنید. در ویلاسنتو فیلترهای قیمت، متراژ، اتاق خواب و نوع سند این کار را ساده می‌کنند." },
++      { q: "آیا آگهی‌های خرید ویلا تأیید شده‌اند؟", a: "بله؛ هر آگهی پیش از انتشار توسط کارشناسان ویلاسنتو بررسی می‌شود تا اطلاعات تماس و مشخصات ملک واقعی باشد." },
++      { q: "چطور وقت بازدید ویلا بگیرم؟", a: "در صفحه هر آگهی دکمه «درخواست بازدید ملک» را بزنید؛ زمان پیشنهادی خود را ثبت می‌کنید و مالک یا مشاور برای هماهنگی تماس می‌گیرد." },
++    ],
++    related: [LINK_SELL, LINK_SEARCH, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }, { label: "خرید باغ", href: "/l/buy-garden" }],
++  },
++  {
++    slug: "sell-villa",
++    h1: "فروش ویلا؛ آگهی خود را رایگان ثبت کنید",
++    title: "فروش ویلا | ثبت آگهی فروش ویلا و باغ‌ویلا | ویلاسنتو",
++    description:
++      "فروش ویلا و باغ‌ویلا با ثبت آگهی رایگان در ویلاسنتو؛ آگهی شما پس از تأیید کارشناسان برای هزاران جستجوی خرید ویلا نمایش داده می‌شود.",
++    intro: [
++      "اگر قصد فروش ویلا یا باغ‌ویلا دارید، ویلاسنتو آگهی شما را در معرض دید خریداران واقعی قرار می‌دهد. ثبت آگهی رایگان است و پس از تأیید کارشناسان منتشر می‌شود؛ شماره تماس شما فقط به بازدیدکنندگان آگهی نمایش داده می‌شود.",
++      "برای فروش سریع‌تر، تصاویر باکیفیت، توضیحات دقیق از امکانات ملک، وضعیت سند و قیمت منصفانه مهم‌ترین عوامل هستند. پس از ثبت آگهی، آمار بازدید را می‌توانید در پنل کاربری دنبال کنید.",
++    ],
++    tt: ["SALE"],
++    types: ["VILLA", "GARDEN_VILLA"],
++    faq: [
++      { q: "ثبت آگهی فروش ویلا چقدر هزینه دارد؟", a: "ثبت آگهی در ویلاسنتو رایگان است؛ فقط کافی است در سایت حساب بسازید و اطلاعات ملک را وارد کنید." },
++      { q: "آگهی من چه زمانی منتشر می‌شود؟", a: "پس از ارسال برای تأیید، کارشناسان حداکثر ظرف یک روز کاری بررسی و منتشر می‌کنند." },
++      { q: "چگونه آگهی خود را ویرایش کنم؟", a: "از پنل کاربری → آگهی‌های من، روی «ویرایش» بزنید؛ عنوان، قیمت، توضیحات و تصاویر را می‌توانید تغییر دهید." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }],
++  },
++  {
++    slug: "rent-villa",
++    h1: "رهن و اجاره ویلا و باغ‌ویلا",
++    title: "اجاره ویلا | رهن و اجاره باغ‌ویلا و ویلا | ویلاسنتو",
++    description:
++      "اجاره ویلا و رهن و اجاره باغ‌ویلا با مبلغ ودیعه و اجاره ماهانه شفاف؛ فیلتر بر اساس قیمت رهن، مبلغ اجاره و متراژ، و تماس مستقیم با مالک.",
++    intro: [
++      "اجاره ویلا و باغ‌ویلا در ویلاسنتو با شفافیت کامل انجام می‌شود؛ در هر آگهی مبلغ ودیعه (رهن) و اجاره ماهانه به‌صورت جداگانه درج شده و می‌توانید بر اساس بودجه خود فیلتر کنید.",
++      "برای رهن کامل، رهن و اجاره یا اجاره ماهانه کافی است نوع معامله مورد نظر را انتخاب کنید. هر آگهی پس از تأیید کارشناسان منتشر می‌شود و ارتباط با مالک بدون واسطه امکان‌پذیر است.",
++    ],
++    tt: ["RAHN", "RAHN_RENT", "RENT"],
++    types: ["VILLA", "GARDEN_VILLA"],
++    faq: [
++      { q: "تفاوت رهن کامل و رهن و اجاره چیست؟", a: "در رهن کامل، کل مبلغ به‌عنوان ودیعه پرداخت می‌شود و اجاره ماهانه وجود ندارد؛ در رهن و اجاره، بخشی ودیعه و بخشی اجاره ماهانه است." },
++      { q: "آیا قیمت‌ها قابل توافق هستند؟", a: "آگهی‌هایی که برچسب «قابل توافق» دارند، مالک برای مذاکره روی قیمت آماده است." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "رهن ویلا", href: "/l/rahn-villa" }],
++  },
++  {
++    slug: "rahn-villa",
++    h1: "رهن ویلا (ودیعه کامل)",
++    title: "رهن ویلا | ودیعه کامل برای ویلا و باغ‌ویلا | ویلاسنتو",
++    description:
++      "رهن ویلا با ودیعه کامل؛ فهرست ویلاها و باغ‌ویلاهای قابل رهن با مبلغ ودیعه مشخص و تماس مستقیم با مالک یا مشاور.",
++    intro: [
++      "اگر به دنبال رهن ویلا با ودیعه کامل هستید، این فهرست آگهی‌هایی را نشان می‌دهد که بدون اجاره ماهانه، فقط با پرداخت ودیعه تحویل می‌شوند. مبلغ رهن هر آگهی در همان کارت مشخص است و می‌توانید بر اساس بودجه فیلتر کنید.",
++    ],
++    tt: ["RAHN"],
++    types: ["VILLA", "GARDEN_VILLA"],
++    faq: [
++      { q: "در رهن کامل، هزینه نگهداری با کیست؟", a: "معمولاً بر اساس توافق در قرارداد؛ پیش از عقد قرارداد از مالک درباره هزینه‌های نگهداری و آب و برق بپرسید." },
++    ],
++    related: [LINK_SEARCH, { label: "رهن و اجاره ویلا", href: "/l/rent-villa" }, { label: "خرید ویلا", href: "/l/buy-villa" }],
++  },
++  {
++    slug: "buy-garden",
++    h1: "خرید باغ",
++    title: "خرید باغ | خرید باغ تفریحی و کشاورزی با سند معتبر | ویلاسنتو",
++    description:
++      "خرید باغ با آگهی‌های تأییدشده ویلاسنتو؛ باغ‌های تفریحی و کشاورزی با متراژ دقیق زمین، منبع آب و وضعیت سند در هر آگهی.",
++    intro: [
++      "خرید باغ به‌عنوان یک سرمایه‌گذاری بلندمدت یا محلی برای گذراندن تعطیلات، طرفداران زیادی دارد. در آگهی‌های باغ ویلاسنتو، متراژ زمین، وضعیت منبع آب، نوع سند و موقعیت جغرافیایی درج شده است.",
++      "پیش از خرید باغ حتماً وضعیت سند و کاربری زمین را بررسی کنید؛ فیلتر «وضعیت سند» در جستجوی ویلاسنتو کمک می‌کند آگهی‌های دارای سند مالکیتی یا شش‌دانگ را جدا کنید.",
++    ],
++    tt: ["SALE"],
++    types: ["GARDEN"],
++    faq: [
++      { q: "مهم‌ترین نکته در خرید باغ چیست؟", a: "اصالت سند و تطابق کاربری زمین؛ سپس منبع آب و دسترسی جاده. این موارد را پیش از پرداخت وجه با استعلام رسمی بررسی کنید." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "خرید زمین و کلنگی", href: "/l/buy-land" }],
++  },
++  {
++    slug: "buy-house",
++    h1: "خرید خانه ویلایی و آپارتمان",
++    title: "خرید خانه | خرید خانه ویلایی و آپارتمان | ویلاسنتو",
++    description:
++      "خرید خانه ویلایی و آپارتمان مسکونی با مشخصات کامل؛ متراژ، اتاق خواب، سال ساخت، وضعیت سند و قیمت در هر آگهی.",
++    intro: [
++      "برای خرید خانه ویلایی یا آپارتمان مسکونی، ویلاسنتو فهرست آگهی‌های تأییدشده با مشخصات کامل ارائه می‌کند. با فیلترهای قیمت، متراژ بنا و تعداد اتاق خواب می‌توانید گزینه‌های مناسب را سریع پیدا کنید.",
++    ],
++    tt: ["SALE"],
++    types: ["HOUSE", "APARTMENT"],
++    faq: [
++      { q: "تفاوت خانه ویلایی و باغ‌ویلا چیست؟", a: "خانه ویلایی معمولاً در بافت مسکونی شهر قرار دارد؛ باغ‌ویلا در زمین بزرگ‌تر با فضای سبز و کاربری تفریحی-مسکونی است." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "اجاره خانه", href: "/l/rent-house" }],
++  },
++  {
++    slug: "rent-house",
++    h1: "رهن و اجاره خانه و آپارتمان",
++    title: "اجاره خانه | رهن و اجاره خانه و آپارتمان مسکونی | ویلاسنتو",
++    description:
++      "رهن و اجاره خانه و آپارتمان با مبلغ ودیعه و اجاره ماهانه شفاف؛ فیلتر بر اساس بودجه، متراژ و اتاق خواب.",
++    intro: [
++      "آگهی‌های رهن و اجاره خانه و آپارتمان در ویلاسنتو با درج دقیق ودیعه و اجاره ماهانه منتشر می‌شوند. با انتخاب نوع معامله و بازه قیمت، گزینه‌های در بودجه خود را ببینید و مستقیم با مالک تماس بگیرید.",
++    ],
++    tt: ["RAHN", "RAHN_RENT", "RENT"],
++    types: ["HOUSE", "APARTMENT"],
++    faq: [
++      { q: "چطور آگهی اجاره در بودجه من را پیدا کنم؟", a: "در صفحه جستجو، نوع معامله را «رهن و اجاره» بگذارید و بازه قیمت دلخواه را وارد کنید." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید خانه", href: "/l/buy-house" }, { label: "اجاره ویلا", href: "/l/rent-villa" }],
++  },
++  {
++    slug: "buy-land",
++    h1: "خرید زمین و ملک کلنگی",
++    title: "خرید زمین | زمین و ملک کلنگی با سند معتبر | ویلاسنتو",
++    description:
++      "خرید زمین و ملک کلنگی؛ آگهی‌های تأییدشده با متراژ زمین دقیق، کاربری و وضعیت سند برای ساخت‌وساز یا سرمایه‌گذاری.",
++    intro: [
++      "خرید زمین کلنگی برای ساخت ویلا یا سرمایه‌گذاری، نیازمند اطلاعات دقیق از متراژ، کاربری و سند است. آگهی‌های زمین ویلاسنتو این مشخصات را استاندارد درج می‌کنند تا مقایسه آسان‌تر شود.",
++    ],
++    tt: ["SALE"],
++    types: ["LAND"],
++    faq: [
++      { q: "پیش از خرید زمین چه چیزهایی را بررسی کنم؟", a: "کاربری زمین، امکان صدور پروانه ساخت، دسترسی به جاده و وضعیت سند؛ در صورت نیاز استعلام شهرداری و اداره ثبت بگیرید." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید باغ", href: "/l/buy-garden" }, { label: "خرید ویلا", href: "/l/buy-villa" }],
++  },
++  {
++    slug: "villas-north",
++    h1: "ویلا شمال؛ خرید و اجاره ویلا در شمال کشور",
++    title: "ویلا شمال | خرید و اجاره ویلا در مازندران و گیلان | ویلاسنتو",
++    description:
++      "ویلا شمال؛ آگهی‌های خرید، فروش، رهن و اجاره ویلا و باغ‌ویلا در استان‌های مازندران و گیلان با مشخصات کامل سند و تماس مستقیم با مالک.",
++    intro: [
++      "شمال کشور با طبیعت سرسبز و نزدیکی به تهران، محبوب‌ترین مقصد خرید و اجاره ویلا است. در ویلاسنتو آگهی‌های ویلا در استان‌های مازندران و گیلان — از رامسر و تنکابن تا نوشهر، چالوس، بابل، آمل و رشت — یکجا جمع شده‌اند.",
++      "برای ویلا شمال می‌توانید بر اساس بودجه، متراژ زمین و تعداد اتاق فیلتر کنید؛ همچنین آگهی‌های دارای ویدیوی معرفی یا موقعیت نقشه‌ای را به‌راحتی تشخیص می‌دهید.",
++    ],
++    tt: [],
++    types: ["VILLA", "GARDEN_VILLA", "GARDEN"],
++    provinces: ["مازندران", "گیلان"],
++    faq: [
++      { q: "کدام شهرهای شمال برای خرید ویلا پرمتقاضی‌تر هستند؟", a: "رامسر، تنکابن، نوشهر و چالوس در مازندران و مناطق ساحلی و جنگلی گیلان همیشه متقاضی بالایی دارند." },
++      { q: "اجاره ویلا شمال چگونه محاسبه می‌شود؟", a: "بر اساس ودیعه (رهن) و در صورت توافق، اجاره ماهانه؛ برای اجاره‌های کوتاه‌مدت با مالک هماهنگ کنید." },
++    ],
++    related: [LINK_SEARCH, { label: "خرید ویلا", href: "/l/buy-villa" }, { label: "اجاره ویلا", href: "/l/rent-villa" }],
++  },
++];
++
++export function getLanding(slug: string): Landing | undefined {
++  return LANDINGS.find((l) => l.slug === slug);
++}
+diff --git a/src/lib/seoJson.ts b/src/lib/seoJson.ts
+index efc75f4..30f22f6 100644
+--- a/src/lib/seoJson.ts
++++ b/src/lib/seoJson.ts
+@@ -1,166 +1,166 @@
+-/**
+- * Pure SEO helpers (JSON-LD builders + canonical URLs).
+- * NO "use client" — safe to call from server components AND client components.
+- */
+-
+-const PRODUCTION_SITE_URL = "https://www.vilasento.ir";
+-
+-function configuredSiteUrl() {
+-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+-  if (!configured) return process.env.NODE_ENV === "production" ? PRODUCTION_SITE_URL : "http://localhost:3000";
+-
+-  try {
+-    const parsed = new URL(configured);
+-    const localHost = ["localhost", "127.0.0.1", "0.0.0.0"].includes(parsed.hostname);
+-    if (process.env.NODE_ENV === "production" && localHost) return PRODUCTION_SITE_URL;
+-    return parsed.origin;
+-  } catch {
+-    return PRODUCTION_SITE_URL;
+-  }
+-}
+-
+-const SITE_URL = configuredSiteUrl();
+-
+-export function siteUrl(path = "/"): string {
+-  return new URL(path.startsWith("/") ? path : "/" + path, SITE_URL + "/").toString();
+-}
+-
+-/** Safe JSON-LD serialization for text originating in the database or user input. */
+-export function serializeJsonLd(value: unknown): string {
+-  return JSON.stringify(value)
+-    .replace(/</g, "\\u003c")
+-    .replace(/>/g, "\\u003e")
+-    .replace(/&/g, "\\u0026");
+-}
+-
+-export const JSONLD_IDS = {
+-  org: "vs-jsonld-org",
+-  website: "vs-jsonld-website",
+-  breadcrumb: "vs-jsonld-breadcrumb",
+-  faq: "vs-jsonld-faq",
+-} as const;
+-
+-export function organizationJsonLd(phone?: string, address?: string, siteUrlOverride?: string) {
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "RealEstateAgent",
+-    name: "ویلاسنتو",
+-    alternateName: "VillaSento",
+-    url: siteUrlOverride ?? siteUrl("/"),
+-    ...(phone?.trim() ? { telephone: phone.trim() } : {}),
+-    ...(address?.trim() ? { address: { "@type": "PostalAddress", addressCountry: "IR", streetAddress: address.trim() } } : {}),
+-    areaServed: "IR",
+-  };
+-}
+-
+-/** SearchAction is omitted until the SPA search has a clean, query-addressable URL. */
+-export function websiteJsonLd() {
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "WebSite",
+-    name: "ویلاسنتو",
+-    alternateName: "VillaSento",
+-    url: siteUrl("/"),
+-    inLanguage: "fa-IR",
+-  };
+-}
+-
+-export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "BreadcrumbList",
+-    itemListElement: items.map((it, i) => ({
+-      "@type": "ListItem",
+-      position: i + 1,
+-      name: it.name,
+-      item: siteUrl(it.path),
+-    })),
+-  };
+-}
+-
+-/**
+- * JSON-LD ویژه اقامتگاه‌های قابل رزرو (Accommodation + Offer) — فقط داده واقعی.
+- */
+-export function stayJsonLd(p: {
+-  title: string; description: string; image: string | null;
+-  city?: string | null; province?: string | null; lat: number | null; lng: number | null;
+-  basePrice: number; ratingAvg: number; reviewCount: number;
+-  code: string; slugOrId?: string; checkInTime?: string; checkOutTime?: string;
+-}) {
+-  const offers: Record<string, unknown> = {
+-    "@type": "Offer",
+-    availability: "https://schema.org/InStock",
+-    price: p.basePrice,
+-    priceCurrency: "IRR",
+-    ...(p.checkInTime ? { checkinTime: p.checkInTime } : {}),
+-    ...(p.checkOutTime ? { checkoutTime: p.checkOutTime } : {}),
+-  };
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "Accommodation",
+-    name: p.title,
+-    description: p.description.slice(0, 300),
+-    ...(p.slugOrId ? { url: siteUrl("/stay/" + encodeURIComponent(p.slugOrId)) } : {}),
+-    image: p.image ?? undefined,
+-    address: {
+-      "@type": "PostalAddress",
+-      addressLocality: p.city ?? undefined,
+-      addressRegion: p.province ?? undefined,
+-      addressCountry: "IR",
+-    },
+-    ...(p.lat != null && p.lng != null ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
+-    ...(p.ratingAvg > 0 && p.reviewCount > 0
+-      ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingAvg, reviewCount: p.reviewCount, bestRating: 5 } }
+-      : {}),
+-    offers,
+-    identifier: p.code,
+-  };
+-}
+-
+-export function faqJsonLd(faqs: { question: string; answer: string }[]) {
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "FAQPage",
+-    mainEntity: faqs.map((f) => ({
+-      "@type": "Question",
+-      name: f.question,
+-      acceptedAnswer: { "@type": "Answer", text: f.answer },
+-    })),
+-  };
+-}
+-
+-export function listingJsonLd(p: {
+-  title: string; description: string; image: string | null;
+-  city?: string | null; province?: string | null; lat: number | null; lng: number | null;
+-  transactionType: string; salePrice?: number | null; rentAmount?: number | null;
+-  code: string; updatedAt?: string | Date | null;
+-  slugOrId?: string;
+-}) {
+-  const offers: Record<string, unknown> = {
+-    "@type": "Offer",
+-    availability: "https://schema.org/InStock",
+-    businessFunction: p.transactionType === "SALE" ? "https://schema.org/Sell" : "https://schema.org/LeaseOut",
+-  };
+-  if (p.salePrice) offers.price = p.salePrice;
+-  else if (p.rentAmount) offers.price = p.rentAmount;
+-  if (offers.price) offers.priceCurrency = "IRR";
+-  return {
+-    "@context": "https://schema.org",
+-    "@type": "RealEstateListing",
+-    name: p.title,
+-    description: p.description.slice(0, 300),
+-    ...(p.slugOrId ? { url: siteUrl("/property/" + encodeURIComponent(p.slugOrId)) } : {}),
+-    image: p.image ?? undefined,
+-    datePosted: p.updatedAt ?? undefined,
+-    address: {
+-      "@type": "PostalAddress",
+-      addressLocality: p.city ?? undefined,
+-      addressRegion: p.province ?? undefined,
+-      addressCountry: "IR",
+-    },
+-    ...(p.lat != null && p.lng != null
+-      ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }
+-      : {}),
+-    offers,
+-  };
+-}
++/**
++ * Pure SEO helpers (JSON-LD builders + canonical URLs).
++ * NO "use client" — safe to call from server components AND client components.
++ */
++
++const PRODUCTION_SITE_URL = "https://www.vilasento.ir";
++
++function configuredSiteUrl() {
++  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
++  if (!configured) return process.env.NODE_ENV === "production" ? PRODUCTION_SITE_URL : "http://localhost:3000";
++
++  try {
++    const parsed = new URL(configured);
++    const localHost = ["localhost", "127.0.0.1", "0.0.0.0"].includes(parsed.hostname);
++    if (process.env.NODE_ENV === "production" && localHost) return PRODUCTION_SITE_URL;
++    return parsed.origin;
++  } catch {
++    return PRODUCTION_SITE_URL;
++  }
++}
++
++const SITE_URL = configuredSiteUrl();
++
++export function siteUrl(path = "/"): string {
++  return new URL(path.startsWith("/") ? path : "/" + path, SITE_URL + "/").toString();
++}
++
++/** Safe JSON-LD serialization for text originating in the database or user input. */
++export function serializeJsonLd(value: unknown): string {
++  return JSON.stringify(value)
++    .replace(/</g, "\\u003c")
++    .replace(/>/g, "\\u003e")
++    .replace(/&/g, "\\u0026");
++}
++
++export const JSONLD_IDS = {
++  org: "vs-jsonld-org",
++  website: "vs-jsonld-website",
++  breadcrumb: "vs-jsonld-breadcrumb",
++  faq: "vs-jsonld-faq",
++} as const;
++
++export function organizationJsonLd(phone?: string, address?: string, siteUrlOverride?: string) {
++  return {
++    "@context": "https://schema.org",
++    "@type": "RealEstateAgent",
++    name: "ویلاسنتو",
++    alternateName: "VillaSento",
++    url: siteUrlOverride ?? siteUrl("/"),
++    ...(phone?.trim() ? { telephone: phone.trim() } : {}),
++    ...(address?.trim() ? { address: { "@type": "PostalAddress", addressCountry: "IR", streetAddress: address.trim() } } : {}),
++    areaServed: "IR",
++  };
++}
++
++/** SearchAction is omitted until the SPA search has a clean, query-addressable URL. */
++export function websiteJsonLd() {
++  return {
++    "@context": "https://schema.org",
++    "@type": "WebSite",
++    name: "ویلاسنتو",
++    alternateName: "VillaSento",
++    url: siteUrl("/"),
++    inLanguage: "fa-IR",
++  };
++}
++
++export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
++  return {
++    "@context": "https://schema.org",
++    "@type": "BreadcrumbList",
++    itemListElement: items.map((it, i) => ({
++      "@type": "ListItem",
++      position: i + 1,
++      name: it.name,
++      item: siteUrl(it.path),
++    })),
++  };
++}
++
++/**
++ * JSON-LD ویژه اقامتگاه‌های قابل رزرو (Accommodation + Offer) — فقط داده واقعی.
++ */
++export function stayJsonLd(p: {
++  title: string; description: string; image: string | null;
++  city?: string | null; province?: string | null; lat: number | null; lng: number | null;
++  basePrice: number; ratingAvg: number; reviewCount: number;
++  code: string; slugOrId?: string; checkInTime?: string; checkOutTime?: string;
++}) {
++  const offers: Record<string, unknown> = {
++    "@type": "Offer",
++    availability: "https://schema.org/InStock",
++    price: p.basePrice,
++    priceCurrency: "IRR",
++    ...(p.checkInTime ? { checkinTime: p.checkInTime } : {}),
++    ...(p.checkOutTime ? { checkoutTime: p.checkOutTime } : {}),
++  };
++  return {
++    "@context": "https://schema.org",
++    "@type": "Accommodation",
++    name: p.title,
++    description: p.description.slice(0, 300),
++    ...(p.slugOrId ? { url: siteUrl("/stay/" + encodeURIComponent(p.slugOrId)) } : {}),
++    image: p.image ?? undefined,
++    address: {
++      "@type": "PostalAddress",
++      addressLocality: p.city ?? undefined,
++      addressRegion: p.province ?? undefined,
++      addressCountry: "IR",
++    },
++    ...(p.lat != null && p.lng != null ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
++    ...(p.ratingAvg > 0 && p.reviewCount > 0
++      ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingAvg, reviewCount: p.reviewCount, bestRating: 5 } }
++      : {}),
++    offers,
++    identifier: p.code,
++  };
++}
++
++export function faqJsonLd(faqs: { question: string; answer: string }[]) {
++  return {
++    "@context": "https://schema.org",
++    "@type": "FAQPage",
++    mainEntity: faqs.map((f) => ({
++      "@type": "Question",
++      name: f.question,
++      acceptedAnswer: { "@type": "Answer", text: f.answer },
++    })),
++  };
++}
++
++export function listingJsonLd(p: {
++  title: string; description: string; image: string | null;
++  city?: string | null; province?: string | null; lat: number | null; lng: number | null;
++  transactionType: string; salePrice?: number | null; rentAmount?: number | null;
++  code: string; updatedAt?: string | Date | null;
++  slugOrId?: string;
++}) {
++  const offers: Record<string, unknown> = {
++    "@type": "Offer",
++    availability: "https://schema.org/InStock",
++    businessFunction: p.transactionType === "SALE" ? "https://schema.org/Sell" : "https://schema.org/LeaseOut",
++  };
++  if (p.salePrice) offers.price = p.salePrice;
++  else if (p.rentAmount) offers.price = p.rentAmount;
++  if (offers.price) offers.priceCurrency = "IRR";
++  return {
++    "@context": "https://schema.org",
++    "@type": "RealEstateListing",
++    name: p.title,
++    description: p.description.slice(0, 300),
++    ...(p.slugOrId ? { url: siteUrl("/property/" + encodeURIComponent(p.slugOrId)) } : {}),
++    image: p.image ?? undefined,
++    datePosted: p.updatedAt ?? undefined,
++    address: {
++      "@type": "PostalAddress",
++      addressLocality: p.city ?? undefined,
++      addressRegion: p.province ?? undefined,
++      addressCountry: "IR",
++    },
++    ...(p.lat != null && p.lng != null
++      ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }
++      : {}),
++    offers,
++  };
++}
+diff --git a/src/server/seoIndexability.ts b/src/server/seoIndexability.ts
+index 026fd4c..801860a 100644
+--- a/src/server/seoIndexability.ts
++++ b/src/server/seoIndexability.ts
+@@ -1,146 +1,146 @@
+-import type { Prisma } from "@prisma/client";
+-import { db } from "@/lib/db";
+-import type { Landing } from "@/lib/landings";
+-import {
+-  MIN_REGION_DESCRIPTION_LENGTH,
+-  plainTextLength,
+-  isIndexableArticle,
+-  isIndexableCmsPage,
+-} from "@/lib/seoText";
+-export { MIN_REGION_DESCRIPTION_LENGTH, plainTextLength, isIndexableArticle, isIndexableCmsPage };
+-
+-export const MIN_INDEXABLE_LISTINGS = 3;
+-export function publishedPropertyWhere(now = new Date()): Prisma.PropertyWhereInput {
+-  return {
+-    status: "PUBLISHED",
+-    AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
+-  };
+-}
+-
+-
+-export async function landingInventoryCount(landing: Pick<Landing, "tt" | "types" | "provinces">, now = new Date()) {
+-  let cityIds: string[] | undefined;
+-  if (landing.provinces?.length) {
+-    const provinces = await db.province.findMany({
+-      where: { name: { in: landing.provinces } },
+-      select: { id: true },
+-    });
+-    if (!provinces.length) return 0;
+-    const cities = await db.city.findMany({
+-      where: { provinceId: { in: provinces.map((province) => province.id) } },
+-      select: { id: true },
+-    });
+-    cityIds = cities.map((city) => city.id);
+-    if (!cityIds.length) return 0;
+-  }
+-
+-  const where: Prisma.PropertyWhereInput = {
+-    ...publishedPropertyWhere(now),
+-    ...(landing.tt.length ? { transactionType: { in: landing.tt } } : {}),
+-    ...(landing.types.length ? { type: { in: landing.types } } : {}),
+-    ...(cityIds ? { cityId: { in: cityIds } } : {}),
+-  };
+-  return db.property.count({ where });
+-}
+-
+-export function cityInventoryCount(cityId: string, now = new Date()) {
+-  return db.property.count({
+-    where: { ...publishedPropertyWhere(now), cityId },
+-  });
+-}
+-
+-export async function regionInventoryCount(regionNameEn: string, now = new Date()) {
+-  const root = await db.region.findUnique({
+-    where: { nameEn: regionNameEn },
+-    select: { id: true, isActive: true },
+-  });
+-  if (!root?.isActive) return 0;
+-
+-  const regions = await db.region.findMany({
+-    where: { isActive: true },
+-    select: { id: true, parentId: true },
+-  });
+-  const children = new Map<string, string[]>();
+-  for (const region of regions) {
+-    if (region.parentId) {
+-      const siblings = children.get(region.parentId) ?? [];
+-      siblings.push(region.id);
+-      children.set(region.parentId, siblings);
+-    }
+-  }
+-
+-  const descendants: string[] = [];
+-  const queue = [root.id];
+-  const seen = new Set<string>();
+-  while (queue.length) {
+-    const id = queue.shift()!;
+-    if (seen.has(id)) continue;
+-    seen.add(id);
+-    descendants.push(id);
+-    queue.push(...(children.get(id) ?? []));
+-  }
+-
+-  return db.property.count({
+-    where: { ...publishedPropertyWhere(now), regionId: { in: descendants } },
+-  });
+-}
+-
+-export async function indexableRegions(now = new Date()) {
+-  const [regions, listingGroups] = await Promise.all([
+-    db.region.findMany({
+-      where: { isActive: true },
+-      select: { id: true, nameEn: true, description: true, updatedAt: true, parentId: true, geoStatus: true },
+-      take: 2000,
+-    }),
+-    db.property.groupBy({
+-      by: ["regionId"],
+-      where: { ...publishedPropertyWhere(now), regionId: { not: null } },
+-      _count: { _all: true },
+-    }),
+-  ]);
+-
+-  const directCounts = new Map<string, number>();
+-  for (const group of listingGroups) {
+-    if (group.regionId) directCounts.set(group.regionId, group._count._all);
+-  }
+-
+-  const activeIds = new Set(regions.map((region) => region.id));
+-  const children = new Map<string, string[]>();
+-  for (const region of regions) {
+-    if (region.parentId && activeIds.has(region.parentId)) {
+-      const childIds = children.get(region.parentId) ?? [];
+-      childIds.push(region.id);
+-      children.set(region.parentId, childIds);
+-    }
+-  }
+-
+-  const memo = new Map<string, number>();
+-  const countTree = (id: string, visiting = new Set<string>()): number => {
+-    const cached = memo.get(id);
+-    if (cached !== undefined) return cached;
+-    if (visiting.has(id)) return 0;
+-    const nextVisiting = new Set(visiting);
+-    nextVisiting.add(id);
+-    const total = (directCounts.get(id) ?? 0) +
+-      (children.get(id) ?? []).reduce((sum, childId) => sum + countTree(childId, nextVisiting), 0);
+-    memo.set(id, total);
+-    return total;
+-  };
+-
+-  return regions.filter((region) =>
+-    region.geoStatus === "VERIFIED" &&
+-    plainTextLength(region.description) >= MIN_REGION_DESCRIPTION_LENGTH &&
+-    countTree(region.id) >= MIN_INDEXABLE_LISTINGS
+-  );
+-}
+-
+-/**
+- * Accepts safe Latin or Persian slugs (including Persian ZWNJ) and rejects
+- * path separators, query/fragment characters, whitespace and placeholders.
+- * URL encoding is applied by the sitemap caller.
+- */
+-export function isValidSitemapSegment(value: string | null | undefined): value is string {
+-  if (!value || value !== value.trim() || value.length > 180) return false;
+-  if (["undefined", "null"].includes(value.toLowerCase())) return false;
+-  return /^[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c_-]{0,179}$/u.test(value);
+-}
++import type { Prisma } from "@prisma/client";
++import { db } from "@/lib/db";
++import type { Landing } from "@/lib/landings";
++import {
++  MIN_REGION_DESCRIPTION_LENGTH,
++  plainTextLength,
++  isIndexableArticle,
++  isIndexableCmsPage,
++} from "@/lib/seoText";
++export { MIN_REGION_DESCRIPTION_LENGTH, plainTextLength, isIndexableArticle, isIndexableCmsPage };
++
++export const MIN_INDEXABLE_LISTINGS = 3;
++export function publishedPropertyWhere(now = new Date()): Prisma.PropertyWhereInput {
++  return {
++    status: "PUBLISHED",
++    AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
++  };
++}
++
++
++export async function landingInventoryCount(landing: Pick<Landing, "tt" | "types" | "provinces">, now = new Date()) {
++  let cityIds: string[] | undefined;
++  if (landing.provinces?.length) {
++    const provinces = await db.province.findMany({
++      where: { name: { in: landing.provinces } },
++      select: { id: true },
++    });
++    if (!provinces.length) return 0;
++    const cities = await db.city.findMany({
++      where: { provinceId: { in: provinces.map((province) => province.id) } },
++      select: { id: true },
++    });
++    cityIds = cities.map((city) => city.id);
++    if (!cityIds.length) return 0;
++  }
++
++  const where: Prisma.PropertyWhereInput = {
++    ...publishedPropertyWhere(now),
++    ...(landing.tt.length ? { transactionType: { in: landing.tt } } : {}),
++    ...(landing.types.length ? { type: { in: landing.types } } : {}),
++    ...(cityIds ? { cityId: { in: cityIds } } : {}),
++  };
++  return db.property.count({ where });
++}
++
++export function cityInventoryCount(cityId: string, now = new Date()) {
++  return db.property.count({
++    where: { ...publishedPropertyWhere(now), cityId },
++  });
++}
++
++export async function regionInventoryCount(regionNameEn: string, now = new Date()) {
++  const root = await db.region.findUnique({
++    where: { nameEn: regionNameEn },
++    select: { id: true, isActive: true },
++  });
++  if (!root?.isActive) return 0;
++
++  const regions = await db.region.findMany({
++    where: { isActive: true },
++    select: { id: true, parentId: true },
++  });
++  const children = new Map<string, string[]>();
++  for (const region of regions) {
++    if (region.parentId) {
++      const siblings = children.get(region.parentId) ?? [];
++      siblings.push(region.id);
++      children.set(region.parentId, siblings);
++    }
++  }
++
++  const descendants: string[] = [];
++  const queue = [root.id];
++  const seen = new Set<string>();
++  while (queue.length) {
++    const id = queue.shift()!;
++    if (seen.has(id)) continue;
++    seen.add(id);
++    descendants.push(id);
++    queue.push(...(children.get(id) ?? []));
++  }
++
++  return db.property.count({
++    where: { ...publishedPropertyWhere(now), regionId: { in: descendants } },
++  });
++}
++
++export async function indexableRegions(now = new Date()) {
++  const [regions, listingGroups] = await Promise.all([
++    db.region.findMany({
++      where: { isActive: true },
++      select: { id: true, nameEn: true, description: true, updatedAt: true, parentId: true, geoStatus: true },
++      take: 2000,
++    }),
++    db.property.groupBy({
++      by: ["regionId"],
++      where: { ...publishedPropertyWhere(now), regionId: { not: null } },
++      _count: { _all: true },
++    }),
++  ]);
++
++  const directCounts = new Map<string, number>();
++  for (const group of listingGroups) {
++    if (group.regionId) directCounts.set(group.regionId, group._count._all);
++  }
++
++  const activeIds = new Set(regions.map((region) => region.id));
++  const children = new Map<string, string[]>();
++  for (const region of regions) {
++    if (region.parentId && activeIds.has(region.parentId)) {
++      const childIds = children.get(region.parentId) ?? [];
++      childIds.push(region.id);
++      children.set(region.parentId, childIds);
++    }
++  }
++
++  const memo = new Map<string, number>();
++  const countTree = (id: string, visiting = new Set<string>()): number => {
++    const cached = memo.get(id);
++    if (cached !== undefined) return cached;
++    if (visiting.has(id)) return 0;
++    const nextVisiting = new Set(visiting);
++    nextVisiting.add(id);
++    const total = (directCounts.get(id) ?? 0) +
++      (children.get(id) ?? []).reduce((sum, childId) => sum + countTree(childId, nextVisiting), 0);
++    memo.set(id, total);
++    return total;
++  };
++
++  return regions.filter((region) =>
++    region.geoStatus === "VERIFIED" &&
++    plainTextLength(region.description) >= MIN_REGION_DESCRIPTION_LENGTH &&
++    countTree(region.id) >= MIN_INDEXABLE_LISTINGS
++  );
++}
++
++/**
++ * Accepts safe Latin or Persian slugs (including Persian ZWNJ) and rejects
++ * path separators, query/fragment characters, whitespace and placeholders.
++ * URL encoding is applied by the sitemap caller.
++ */
++export function isValidSitemapSegment(value: string | null | undefined): value is string {
++  if (!value || value !== value.trim() || value.length > 180) return false;
++  if (["undefined", "null"].includes(value.toLowerCase())) return false;
++  return /^[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c_-]{0,179}$/u.test(value);
++}
+diff --git a/start.cjs b/start.cjs
+new file mode 100644
+index 0000000..c363c7f
+--- /dev/null
++++ b/start.cjs
+@@ -0,0 +1,85 @@
++#!/usr/bin/env node
++"use strict";
++
++/**
++ * VillaSento — zero-install boot wrapper.
++ *
++ * Use THIS file as the cPanel "Setup Node.js App" startup file
++ * (Application startup file: start.cjs). It:
++ *   1. Runs from the deployment root (no build steps needed there).
++ *   2. Loads `.env` if present (without overriding variables already set in
++ *      the cPanel UI or the shell — real environment always wins).
++ *   3. If DATABASE_URL is still undefined, points Prisma at the bundled
++ *      SQLite database `<this folder>/db/custom.db` using an ABSOLUTE path
++ *      (relative `file:` URLs resolve against the Prisma client folder and
++ *      break in standalone deployments).
++ *   4. Starts the prebuilt Next.js standalone server (`server.js`).
++ *
++ * The host therefore needs nothing but a Node.js runtime: no npm install,
++ * no prisma generate, no code edits.
++ */
++
++const path = require("path");
++const fs = require("fs");
++
++const ROOT = __dirname;
++
++process.chdir(ROOT);
++process.env.NODE_ENV = process.env.NODE_ENV || "production";
++
++/** Minimal .env reader (KEY=VALUE, optional quotes). Returns {} on error. */
++function readEnvFile(file) {
++  try {
++    const raw = fs.readFileSync(file, "utf8");
++    const out = {};
++    for (const line of raw.split(/\r?\n/)) {
++      if (/^\s*(#|$)/.test(line)) continue;
++      const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
++      if (!m) continue;
++      let v = m[2].trim();
++      if (
++        (v.startsWith('"') && v.endsWith('"')) ||
++        (v.startsWith("'") && v.endsWith("'"))
++      ) {
++        v = v.slice(1, -1);
++      }
++      out[m[1]] = v;
++    }
++    return out;
++  } catch {
++    return {};
++  }
++}
++
++const fileEnv = readEnvFile(path.join(ROOT, ".env"));
++
++// Apply .env values only for variables NOT already present in the real
++// environment (cPanel UI values / shell exports keep priority).
++for (const [key, value] of Object.entries(fileEnv)) {
++  if (process.env[key] === undefined || process.env[key] === "") {
++    process.env[key] = value;
++  }
++}
++
++// Absolute SQLite fallback so a fresh deployment boots even with no .env.
++if (!process.env.DATABASE_URL) {
++  const dbPath = path.join(ROOT, "db", "custom.db");
++  if (fs.existsSync(dbPath)) {
++    process.env.DATABASE_URL = "file:" + dbPath;
++    console.log(
++      `[start.cjs] DATABASE_URL not set — using bundled database: ${dbPath}`
++    );
++  } else {
++    console.warn(
++      "[start.cjs] WARNING: no DATABASE_URL and no db/custom.db found in " +
++        ROOT
++    );
++  }
++}
++
++try {
++  require("./server.js");
++} catch (error) {
++  console.error("[start.cjs] Failed to start server.js:", error);
++  process.exit(1);
++}
+-- 
+2.47.3
+

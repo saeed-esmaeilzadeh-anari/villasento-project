@@ -27,6 +27,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!p) {
     return { title: "آگهی یافت نشد", robots: { index: false, follow: false } };
   }
+  // Bookable stays live at /stay/{slug} (canonical booking surface) — never
+  // emit an indexable /property/{slug} duplicate for the same accommodation.
+  if (p.transactionType === "STAY") {
+    return {
+      title: { absolute: `${p.title} | رزرو آنلاین اقامتگاه | ${SITE_NAME}` },
+      robots: { index: false, follow: true },
+      alternates: { canonical: `/stay/${encodeURIComponent(p.slug ?? p.id)}` },
+    };
+  }
   const title = { absolute: `${listingSeoTitle(p)} | ${SITE_NAME}` };
   const description = listingSeoDescription(p);
   const canonical = `/property/${p.slug ?? p.id}`;
@@ -63,6 +72,10 @@ export default async function PropertyDetailPage({ params }: Props) {
   const p = await safeDetail(id);
   if (!p) notFound();
   if (p.slug && p.slug !== id) permanentRedirect("/property/" + encodeURIComponent(p.slug));
+  // Bookable stays → 308 to the booking page so all signals consolidate on /stay/{slug}.
+  if (p.transactionType === "STAY") {
+    permanentRedirect("/stay/" + encodeURIComponent(p.slug ?? p.id));
+  }
 
   const canonicalPath = `/property/${p.slug ?? p.id}`;
   const isHouse = p.type === "HOUSE" || p.type === "APARTMENT";

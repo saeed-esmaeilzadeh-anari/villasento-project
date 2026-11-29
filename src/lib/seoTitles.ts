@@ -11,6 +11,7 @@ export const TRANSACTION_SEO_VERB: Record<string, string> = {
   RAHN: "رهن",
   RAHN_RENT: "رهن و اجاره",
   RENT: "اجاره",
+  STAY: "رزرو",
 };
 
 /** Ezafe-aware Persian compound: «ویلا» → «ویلای»، «خانه ویلایی» → unchanged */

@@ -78,6 +78,35 @@ export function handler<Args extends unknown[]>(
       }
 
       console.error("[API_ERROR]", err);
+      // Messenger bots + audit trail: critical unexpected API error.
+      // Throttled (max 3/min per error class) inside notifyEvent.
+      void (async () => {
+        try {
+          const message = err instanceof Error ? err.message : String(err);
+          await import("@/server/audit").then((m) =>
+            m.audit({
+              action: "SYSTEM_API_ERROR",
+              entity: "ApiRoute",
+              meta: { message: message.slice(0, 300), prismaCode },
+            })
+          );
+          await import("@/server/bots/audit").then((m) =>
+            m.botAudit({
+              action: "SYSTEM_API_ERROR",
+              entity: "ApiRoute",
+              meta: { message: message.slice(0, 300), prismaCode },
+            })
+          );
+          await import("@/server/bots/events").then((m) =>
+            m.notifyEvent({
+              eventKey: "SYSTEM_ERROR",
+              payload: { path: "api", message: message.slice(0, 300) },
+              dedupeKey: `SYSTEM_ERROR:${message.slice(0, 60)}`,
+              maxPerMinute: 3,
+            })
+          );
+        } catch { /* never break the error path */ }
+      })();
       return NextResponse.json({ error: "خطای غیرمنتظره سرور. لطفاً دوباره تلاش کنید." }, { status: 500 });
     }
   };

@@ -3,6 +3,7 @@ import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import { isAdmin, type SafeUser } from "./properties";
 import { normalizePhone } from "./auth";
+import { notifyEvent } from "@/server/bots/events";
 
 export const VISIT_STATUS: Record<string, string> = {
   NEW: "جدید",
@@ -70,6 +71,15 @@ export async function createVisitRequest(user: SafeUser | null, input: {
   });
 
   await audit({ actorId: user?.id ?? null, action: "VISIT_REQUEST", entity: "VisitRequest", entityId: visit.id, meta: { propertyId: input.propertyId } });
+  void notifyEvent({
+    eventKey: "VISIT_REQUESTED",
+    payload: {
+      propertyTitle: prop.title, code: prop.code,
+      name: visit.name, phone: visit.phone,
+      preferredAt: preferredAt ? preferredAt.toISOString() : "",
+    },
+    dedupeKey: `VISIT_REQUESTED:${visit.id}`,
+  });
   return visit;
 }
 

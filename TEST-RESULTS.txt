@@ -1,0 +1,54 @@
+mock APIs ready on :3911 (telegram) and :3912 (bale)
+bot tables reset
+
+═════════ RESULTS ═════════
+PASS — سایت پاسخ می‌دهد (HTTP 200) (status=200)
+PASS — دسترسی ناشناس به API ربات‌ها رد می‌شود (401) (status=401)
+PASS — ورود مدیر ارشد موفق (status=200 body={"ok":true,"mustChangePassword":false,"user":{"id":"cmwqw2qrk000acxjrohu89iar","phone":"09120000000","fullName":"سعید اس)
+PASS — دو سرویس‌دهنده (بله، تلگرام) در پنل وجود دارند
+PASS — توکن خام در پاسخ API وجود ندارد ({"encryptionReady":true,"webhookBaseUrl":"https://www.vilasento.ir","providers":[{"id":"cmx1u08u50004t0ifsyqpy7r5","provider":"BALE","enabled":false,"configured":false,"tokenMask":null,"botId":null,"b)
+PASS — ذخیره توکن تلگرام موفق ({"ok":true,"tokenMask":"123456789:TE••••••••"})
+PASS — پاسخ ذخیره توکن فقط ماسک دارد (123456789:TE••••••••)
+PASS — توکن ذخیره‌شده در config به‌صورت خام برنمی‌گردد
+PASS — اعتبارسنجی getMe بازو (بله) با API ماک ({"ok":true,"bot":{"botId":"424242","username":"villasento_test_bale","name":"VillaSento Test"}})
+PASS — توکن با قالب نامعتبر رد می‌شود (400) (status=400)
+PASS — اعتبارسنجی getMe با API ماک موفق ({"ok":true,"bot":{"botId":"424242","username":"villasento_test_bot","name":"VillaSento Test"}})
+PASS — تولید کد یک‌بارمصرف با لینک عمیق (ZVP9-HHSY)
+PASS — مسیر وبهوک اشتباه → 403 (status=403)
+PASS — هدر secret_token تلگرام بدون هدر → 403 (status=403)
+PASS — وبهوک معتبر پاسخ 200 می‌دهد (status=200)
+PASS — اتصال چت با کد معتبر انجام شد
+PASS — پیام خوش‌آمد اتصال به چت ارسال شد
+PASS — ارسال مجدد همان Update پذیرفته می‌شود ولی تکراری پردازش نمی‌شود
+PASS — Update تکراری فقط یک‌بار در inbound ثبت شده (rows=1)
+PASS — پاسخ /help ارسال شد
+PASS — همه دستورهای اطلاعاتی پاسخ درست دادند
+PASS — دستور ناشناخته با پیام راهنما پاسخ داده شد
+PASS — یک آگهی در انتظار برای تست تأیید وجود دارد (cmx1u0b050001t0ivtu7w0owd)
+PASS — تأیید دومرحله‌ای: کیبورد تأیید نمایش داده شد
+PASS — تأیید از طریق دکمه شیشه‌ای ملک را منتشر کرد
+PASS — Audit Log ربات ثبت شد (15)
+PASS — رد بدون دلیل → درخواست ذکر دلیل
+PASS — رد با دلیل اعمال شد (وضعیت REJECTED)
+PASS — دلیل رد در دیتابیس ذخیره شد (قیمت نادرست است)
+PASS — چت ناشناس نمی‌تواند عملیات مدیریتی اجرا کند
+PASS — چت ناشناس هیچ پاسخ مدیریتی دریافت نکرد
+PASS — گزارش تخلف با API واقعی ثبت شد (status=200 body={"id":"cmx1u0d7s002kt0ifzt8qq4aq","userId":"cmwqw2qrk000acxjrohu89iar","type":"LISTING_REPORT","prop)
+PASS — اعلان گزارش تخلف از طریق Outbox ارسال شد (SENT)
+PASS — غیرفعال‌کردن اعلان → صف جدیدی برای تلگرام ساخته نشد (1 → 1)
+PASS — ثبت وبهوک از طریق پنل موفق (API ماک) ({"ok":true,"message":"وبهوک با موفقیت ثبت شد"})
+PASS — URL وبهوک ثبت‌شده https و مسیر محرمانه دارد (https://www.vilasento.ir/api/bots/webhook/telegram/S8gCRrDlMRrXImNlXtfMBsXQ1vV2qrWw4A)
+PASS — وضعیت وبهوک خوانده شد
+PASS — ارسال پیام آزمایشی در صف قرار گرفت ({"ok":true,"queued":1})
+PASS — پیام آزمایشی تحویل شد
+PASS — قطع اتصال چت از پنل
+PASS — پس از قطع اتصال، دستورهای مدیریتی اجرا نمی‌شوند
+PASS — کاربر غیرمدیر به تنظیمات ربات‌ها دسترسی ندارد (status=403)
+PASS — تولید کد اتصال بله با لینک ble.ir (https://ble.ir/villasento_test_bale?start=8XRV-DY72)
+PASS — وبهوک بله بدون هدر مخفی (مسیر محرمانه کافی است) (status=200)
+PASS — اتصال چت بله با کد یک‌بارمصرف
+PASS — پاسخ اتصال بله از طریق آداپتور بله (tapi ماک) ارسال شد
+PASS — دستور /summary در بله پاسخ داده شد
+PASS — مسیر وبهوک اشتباه بله → 403 (status=403)
+
+TOTAL: 48 | PASSED: 48 | FAILED: 0

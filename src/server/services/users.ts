@@ -4,6 +4,7 @@ import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import { isAdmin, PROPERTY_TYPES, TRANSACTION_TYPES, LISTING_STATUS, type SafeUser } from "./properties";
 import { hashPassword, passwordPolicyError } from "./password";
+import { notifyEvent } from "@/server/bots/events";
 
 export const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: "مدیر ارشد",
@@ -97,6 +98,14 @@ export async function setUserRole(actor: SafeUser, id: string, role: string) {
   if (target.role === "SUPER_ADMIN" && actor.role !== "SUPER_ADMIN") throw forbidden();
   await db.user.update({ where: { id }, data: { role } });
   await audit({ actorId: actor.id, action: "USER_ROLE_CHANGE", entity: "User", entityId: id, meta: { role } });
+  // Messenger bots: agent / owner registration by role grant.
+  if (role === "AGENT" || role === "OWNER") {
+    void notifyEvent({
+      eventKey: role === "AGENT" ? "AGENT_REGISTERED" : "OWNER_REGISTERED",
+      payload: { name: target.fullName, phone: target.phone },
+      dedupeKey: `${role}_REGISTERED:${id}`,
+    });
+  }
   return { ok: true };
 }
 

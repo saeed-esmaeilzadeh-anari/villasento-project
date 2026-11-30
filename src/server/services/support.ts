@@ -8,6 +8,7 @@ import { limitOrThrow } from "../rateLimit";
 import { audit } from "../audit";
 import type { SafeUser } from "../session";
 import type { SupportConversation, SupportMessage } from "@prisma/client";
+import { notifyEvent } from "@/server/bots/events";
 import {
   connectedVisitorCount,
   hasConnectionFor,
@@ -386,6 +387,19 @@ export async function createConversation(
     pushToAgents({ name: "notification", data: { kind: "NEW_CONVERSATION", conversationId: conv.id, title: "گفتگوی پشتیبانی جدید", body: `${who} — ${categoryLabel(category)}` } });
     pushToAgents({ name: "conversation", data: serializeConversation(conv) });
   }
+
+  // Messenger bots: new support conversation (fire-and-forget).
+  void notifyEvent({
+    eventKey: "SUPPORT_CONVERSATION_CREATED",
+    payload: {
+      conversationId: conv.id.slice(-8),
+      userName: who,
+      subject: subject || "—",
+      category: categoryLabel(category),
+    },
+    dedupeKey: `SUPPORT_CONV_CREATED:${conv.id}`,
+  });
+
   return serializeConversation(conv);
 }
 
@@ -481,6 +495,20 @@ export async function sendMessage(
   // Notifications (real rows, deduped): assigned agent or all agents for user msgs.
   if (senderType === "USER") {
     await notifyAgentsOfMessage(conv, msgT, identity);
+    // Messenger bots: customer message in an open conversation.
+    void notifyEvent({
+      eventKey: "SUPPORT_NEW_CUSTOMER_MESSAGE",
+      payload: {
+        conversationId: conv.id.slice(-8),
+        userName: identity.kind === "user"
+          ? identity.user.fullName ?? identity.user.phone
+          : conv.guestName ?? "مهمان",
+        excerpt: msgT.messageType === "FILE"
+          ? `📎 فایل: ${msgT.fileName ?? ""}`
+          : msgT.content.slice(0, 120),
+      },
+      dedupeKey: `SUPPORT_MSG:${created.id}`,
+    });
   } else if (conv.userId) {
     await db.notification.create({
       data: {
@@ -491,6 +519,14 @@ export async function sendMessage(
         link: "/",
       },
     }).catch(() => {});
+    void notifyEvent({
+      eventKey: "SUPPORT_AGENT_REPLIED",
+      payload: {
+        conversationId: conv.id.slice(-8),
+        agentName: identity.kind === "user" ? identity.user.fullName ?? "کارشناس" : "کارشناس",
+      },
+      dedupeKey: `SUPPORT_AGENT_REPLY:${created.id}`,
+    });
   }
 
   // Real-time push: recipient side(s).
@@ -890,9 +926,11 @@ export async function assignConversation(user: SafeUser, conversationId: string,
   if (!admin && agentUserId !== user.id) throw forbidden("انتقال گفتگو فقط توسط مدیر امکان‌پذیر است");
   const conv = await db.supportConversation.findUnique({ where: { id: conversationId } });
   if (!conv) throw notFound("گفتگو یافت نشد");
+  let target: { fullName: string | null } | null = null;
   if (agentUserId) {
-    const target = await db.user.findUnique({ where: { id: agentUserId } });
-    if (!target || !isSupportAgent(target) || target.isBlocked) throw badRequest("کارشناس مقصد معتبر نیست");
+    const found = await db.user.findUnique({ where: { id: agentUserId } });
+    if (!found || !isSupportAgent(found) || found.isBlocked) throw badRequest("کارشناس مقصد معتبر نیست");
+    target = { fullName: found.fullName };
   }
   const updated = await db.supportConversation.update({
     where: { id: conversationId },
@@ -900,6 +938,16 @@ export async function assignConversation(user: SafeUser, conversationId: string,
     include: CONVERSATION_INCLUDE,
   });
   await audit({ actorId: user.id, action: agentUserId ? "SUPPORT_ASSIGN" : "SUPPORT_UNASSIGN", entity: "SupportConversation", entityId: conversationId, meta: { agentUserId } });
+  if (agentUserId) {
+    void notifyEvent({
+      eventKey: "SUPPORT_ASSIGNED",
+      payload: {
+        conversationId: conversationId.slice(-8),
+        agentName: target?.fullName ?? null,
+      },
+      dedupeKey: `SUPPORT_ASSIGN:${conversationId}:${agentUserId}`,
+    });
+  }
   pushToUserAndAgents(updated.userId, updated.guestToken, { name: "conversation", data: serializeConversation(updated) });
   return serializeConversation(updated);
 }
@@ -918,6 +966,17 @@ export async function setConversationStatus(user: SafeUser, conversationId: stri
     include: CONVERSATION_INCLUDE,
   });
   await audit({ actorId: user.id, action: `SUPPORT_STATUS_${status}`, entity: "SupportConversation", entityId: conversationId });
+  if (status === "CLOSED") {
+    void notifyEvent({
+      eventKey: "SUPPORT_CLOSED",
+      payload: {
+        conversationId: conversationId.slice(-8),
+        userName: updated.user?.fullName ?? updated.guestName ?? "—",
+        actor: user.fullName ?? user.phone,
+      },
+      dedupeKey: `SUPPORT_CLOSED:${conversationId}`,
+    });
+  }
   pushToUserAndAgents(updated.userId, updated.guestToken, { name: "conversation", data: serializeConversation(updated) });
   return serializeConversation(updated);
 }

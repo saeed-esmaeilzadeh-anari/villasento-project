@@ -24,6 +24,7 @@ import {
   LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
   KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
+  ShieldCheck, PhoneCall, FileDown, BadgeCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,8 @@ type MyListing = {
   salePrice: number | null; rahnAmount: number | null; rentAmount: number | null;
   viewCount: number; isFeatured: boolean; image: string | null;
   visitsCount: number; favoritesCount: number;
+  contactClicks: number; verifiedKinds: string[]; pendingVerifications: number;
+  score: { score: number; missing: { key: string; label: string }[] };
   publishedAt: string | null; expiresAt: string | null; createdAt: string;
 };
 
@@ -122,16 +125,20 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
 
   const items = listings?.items ?? [];
   const totalViews = items.reduce((a, b) => a + b.viewCount, 0);
+  const totalClicks = items.reduce((a, b) => a + (b.contactClicks ?? 0), 0);
+  const avgScore = items.length ? Math.round(items.reduce((a, b) => a + (b.score?.score ?? 0), 0) / items.length) : 0;
   const published = items.filter((x) => x.status === "PUBLISHED").length;
   const pending = items.filter((x) => x.status === "PENDING").length;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <StatCard title="آگهی‌های من" value={items.length} icon={<ListChecks className="h-5 w-5" />} tone="primary" />
         <StatCard title="منتشرشده" value={published} icon={<Eye className="h-5 w-5" />} />
         <StatCard title="در انتظار تأیید" value={pending} icon={<Clock3 className="h-5 w-5" />} tone="warning" />
         <StatCard title="مجموع بازدید" value={totalViews} icon={<Eye className="h-5 w-5" />} />
+        <StatCard title="کلیک تماس" value={totalClicks} icon={<PhoneCall className="h-5 w-5" />} hint="از شماره‌ها و پیام‌ها" />
+        <StatCard title="میانگین تکمیل آگهی" value={`${faNum(avgScore)}٪`} icon={<ShieldCheck className="h-5 w-5" />} hint={avgScore < 80 ? "آگهی‌های کامل‌تر بیشتر دیده می‌شوند" : "عالی"} />
       </div>
 
       <RecentlyViewed />
@@ -228,6 +235,7 @@ function RecentlyViewed() {
 // ───────────────── My listings ─────────────────
 function ListingsTab() {
   const qc = useQueryClient();
+  const [verifyFor, setVerifyFor] = useState<{ id: string; title: string } | null>(null);
   const { data, isLoading } = useQuery({
     queryKey: ["my-listings"],
     queryFn: () => api.get<{ items: MyListing[] }>("/api/me/listings"),
@@ -272,6 +280,12 @@ function ListingsTab() {
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="text-xs text-muted-foreground">{faNum(items.length)} آگهی</div>
+        <a href="/api/me/listings/export" className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold hover:border-primary/40 hover:text-primary transition-colors">
+          <FileDown className="h-3.5 w-3.5" /> خروجی CSV
+        </a>
+      </div>
       {items.map((l) => (
         <div key={l.id} className="rounded-2xl border bg-card p-4 flex flex-col md:flex-row md:items-center gap-4">
           <span className="w-full md:w-28 h-24 rounded-xl bg-muted overflow-hidden shrink-0">
@@ -281,15 +295,38 @@ function ListingsTab() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge className={cn("border text-[10px]", LISTING_STATUS_COLORS[l.status])}>{l.statusLabel}</Badge>
               {l.isFeatured && <Badge className="bg-amber-500 text-white text-[10px] border-amber-500">ویژه</Badge>}
+              {(l.verifiedKinds ?? []).map((k) => (
+                <Badge key={k} className="bg-teal-600 text-white text-[10px] border-teal-600 gap-1">
+                  <BadgeCheck className="h-3 w-3" /> {k}
+                </Badge>
+              ))}
+              {(l.pendingVerifications ?? 0) > 0 && (
+                <Badge className="bg-amber-100 text-amber-800 text-[10px] border-amber-200">اعتبارسنجی در بررسی</Badge>
+              )}
               <span className="text-[11px] text-muted-foreground">کد: {l.code}</span>
             </div>
             <Link to={`/property/${l.id}`} className="font-bold text-sm mt-1.5 line-clamp-1 hover:text-primary transition-colors block">{l.title}</Link>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground mt-1.5">
               <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {l.province}، {l.city}</span>
               <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {faNum(l.viewCount)} بازدید</span>
+              <span className="flex items-center gap-1"><PhoneCall className="h-3 w-3" /> {faNum(l.contactClicks ?? 0)} کلیک تماس</span>
               <span>{faNum(l.visitsCount)} درخواست بازدید</span>
               {l.expiresAt && l.status === "PUBLISHED" && <span>اعتبار تا: {faDateTime(l.expiresAt)}</span>}
               <span className="font-bold text-primary">{priceLine(l.transactionType, l.salePrice, l.rahnAmount, l.rentAmount)}</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-32 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className={cn("h-full rounded-full", (l.score?.score ?? 0) >= 80 ? "bg-teal-600" : (l.score?.score ?? 0) >= 50 ? "bg-amber-500" : "bg-red-500")}
+                  style={{ width: `${l.score?.score ?? 0}%` }}
+                />
+              </div>
+              <span className="text-[10px] text-muted-foreground shrink-0">تکمیل آگهی: {faNum(l.score?.score ?? 0)}٪</span>
+              {(l.score?.missing?.length ?? 0) > 0 && (
+                <span className="text-[10px] text-muted-foreground line-clamp-1" title={l.score.missing.map((m) => m.label).join(" · ")}>
+                  برای دیده‌شدن بهتر: {l.score.missing.slice(0, 2).map((m) => m.label).join(" · ")}{l.score.missing.length > 2 ? " …" : ""}
+                </span>
+              )}
             </div>
             {l.rejectionReason && (
               <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-2.5 py-1.5 mt-2 leading-5">
@@ -299,6 +336,9 @@ function ListingsTab() {
           </div>
           <div className="flex md:flex-col lg:flex-row flex-wrap gap-2 shrink-0">
             <Button size="sm" variant="outline" asChild><Link to={`/new-listing/${l.id}`}><Pencil className="h-3.5 w-3.5" /> ویرایش آگهی</Link></Button>
+            <Button size="sm" variant="outline" onClick={() => setVerifyFor({ id: l.id, title: l.title })}>
+              <ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی
+            </Button>
             {(l.status === "DRAFT" || l.status === "REJECTED" || l.status === "APPROVED") && (
               <Button size="sm" disabled={submitM.isPending} onClick={() => submitM.mutate(l.id)}><Send className="h-3.5 w-3.5" /> ارسال برای تأیید</Button>
             )}
@@ -315,7 +355,112 @@ function ListingsTab() {
           </div>
         </div>
       ))}
+      <VerificationRequestDialog target={verifyFor} onClose={() => setVerifyFor(null)} />
     </div>
+  );
+}
+
+// ───────────────── Verification request dialog ─────────────────
+const VERIFICATION_KIND_OPTIONS = [
+  { key: "OWNER_IDENTITY", label: "احراز هویت مالک" },
+  { key: "LISTING_REVIEWED", label: "بررسی اطلاعات آگهی" },
+  { key: "DOCUMENTS_REVIEWED", label: "بررسی مدارک مالکیت" },
+  { key: "PHYSICAL_INSPECTED", label: "بازدید حضوری ملک" },
+  { key: "AVAILABILITY_CONFIRMED", label: "تأیید اخیر موجودی ملک" },
+  { key: "AGENT_VERIFIED", label: "مشاور تأییدشده" },
+];
+
+function VerificationRequestDialog({ target, onClose }: { target: { id: string; title: string } | null; onClose: () => void }) {
+  const [kind, setKind] = useState("OWNER_IDENTITY");
+  const [evidence, setEvidence] = useState("");
+  const [rows, setRows] = useState<{ items: { kind: string; kindLabel: string; status: string; statusLabel: string; note: string | null }[] } | null>(null);
+  const qc = useQueryClient();
+
+  useQuery({
+    queryKey: ["my-verification", target?.id],
+    queryFn: async () => {
+      const r = await api.get<{ items: { kind: string; kindLabel: string; status: string; statusLabel: string; note: string | null }[] }>(`/api/properties/${target!.id}/verification`);
+      setRows(r);
+      return r;
+    },
+    enabled: !!target,
+  });
+
+  const m = useMutation({
+    mutationFn: () => api.post(`/api/properties/${target!.id}/verification`, { kind, evidenceUrl: evidence.trim() || undefined }),
+    onSuccess: () => {
+      toast.success("درخواست اعتبارسنجی ثبت شد و در انتظار بررسی مدیران است");
+      qc.invalidateQueries({ queryKey: ["my-listings"] });
+      qc.invalidateQueries({ queryKey: ["my-verification"] });
+      setEvidence("");
+      onClose();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const statusColor: Record<string, string> = {
+    PENDING: "bg-amber-100 text-amber-800 border-amber-200",
+    VERIFIED: "bg-teal-600 text-white border-teal-600",
+    REJECTED: "bg-red-100 text-red-700 border-red-200",
+    NEEDS_MORE: "bg-sky-100 text-sky-800 border-sky-200",
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(v) => (!v ? onClose() : null)}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>درخواست اعتبارسنجی ملک</DialogTitle>
+          <DialogDescription className="line-clamp-1">{target?.title}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>مورد درخواستی</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {VERIFICATION_KIND_OPTIONS.map((k) => (
+                <button
+                  key={k.key}
+                  onClick={() => setKind(k.key)}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5 text-xs font-bold text-right transition-colors",
+                    kind === k.key ? "border-primary bg-primary/5 text-primary" : "hover:bg-muted"
+                  )}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="evidence-url">لینک مدرک پیوستی (اختیاری)</Label>
+            <Input id="evidence-url" dir="ltr" value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="https://…" />
+          </div>
+          {(rows?.items ?? []).length > 0 && (
+            <div className="space-y-1.5">
+              <Label>وضعیت فعلی</Label>
+              <div className="space-y-1.5">
+                {rows!.items.map((r) => (
+                  <div key={r.kind} className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <Badge className={cn("text-[10px] border", statusColor[r.status])}>{r.statusLabel}</Badge>
+                    <span className="font-bold">{r.kindLabel}</span>
+                    {r.note && <span className="text-muted-foreground line-clamp-1">{r.note}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="text-[10px] text-muted-foreground leading-5">
+            اعتبارسنجی توسط کارشناسان ویلاسنتو انجام می‌شود و صرفاً نشان‌دهنده بررسی واقعی است؛ به‌معنای ضمانت قانونی نیست.
+          </p>
+          <div className="flex gap-2">
+            <Button disabled={m.isPending} onClick={() => m.mutate()}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              ثبت درخواست
+            </Button>
+            <Button variant="outline" onClick={onClose}>انصراف</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { sweepOutboxRetention } from "./outbox";
 import { notifyEvent } from "./events";
+import { expireStaleVerifications } from "@/server/services/verification";
+import { sweepExpiries } from "@/server/services/properties";
 
 /**
  * In-process background runner (no Redis, no extra worker process —
@@ -92,6 +94,9 @@ async function runHourlySweep() {
 
     // 2) Retention for delivered history
     await sweepOutboxRetention(30);
+      // Phase 1: keep listing expiry + verification validity honest
+      await sweepExpiries().catch(() => {});
+      await expireStaleVerifications().catch(() => {});
   } catch (e) {
     console.error("[BOT_SWEEP]", e);
   } finally {

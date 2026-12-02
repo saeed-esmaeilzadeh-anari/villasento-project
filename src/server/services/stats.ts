@@ -14,6 +14,7 @@ export async function overview(user: { role: string }) {
     usersTotal, agentsTotal, ownersTotal,
     visitsTotal, visitsNew, messagesNew, reportsOpen,
     viewsTotal, viewsMonth, listingsMonth, usersMonth,
+    contactClicksTotal, contactClicksMonth, pendingVerifications,
   ] = await Promise.all([
     db.property.count(),
     db.property.count({ where: { status: "PUBLISHED" } }),
@@ -32,6 +33,9 @@ export async function overview(user: { role: string }) {
     db.propertyView.count({ where: { day: { gte: todayStr().slice(0, 8) + "01" } } }),
     db.property.count({ where: { createdAt: { gte: monthStart } } }),
     db.user.count({ where: { createdAt: { gte: monthStart } } }),
+    db.propertyView.count({ where: { kind: "CONTACT" } }),
+    db.propertyView.count({ where: { kind: "CONTACT", day: { gte: todayStr().slice(0, 8) + "01" } } }),
+    db.propertyVerification.count({ where: { status: "PENDING" } }),
   ]);
 
   return {
@@ -40,6 +44,7 @@ export async function overview(user: { role: string }) {
       usersTotal, agentsTotal, ownersTotal,
       visitsTotal, visitsNew, messagesNew, reportsOpen,
       viewsTotal, viewsMonth, listingsMonth, usersMonth,
+      contactClicksTotal, contactClicksMonth, pendingVerifications,
     },
   };
 }
@@ -49,9 +54,13 @@ export async function charts(user: { role: string }, days = 30) {
   if (!isAdmin(user)) throw forbidden();
   const from = addDays(todayStr(), -days);
 
-  const [views, props, users, byType, byTT, byStatus, topViewed] = await Promise.all([
+  const [views, contacts, props, users, byType, byTT, byStatus, topViewed] = await Promise.all([
     db.propertyView.findMany({
-      where: { day: { gte: from } },
+      where: { day: { gte: from }, kind: "VIEW" },
+      select: { day: true },
+    }),
+    db.propertyView.findMany({
+      where: { day: { gte: from }, kind: "CONTACT" },
       select: { day: true },
     }),
     db.property.findMany({
@@ -73,15 +82,19 @@ export async function charts(user: { role: string }, days = 30) {
     }),
   ]);
 
-  const series: { date: string; views: number; listings: number; users: number }[] = [];
+  const series: { date: string; views: number; contactClicks: number; listings: number; users: number }[] = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(todayStr(), -i);
-    series.push({ date: d, views: 0, listings: 0, users: 0 });
+    series.push({ date: d, views: 0, contactClicks: 0, listings: 0, users: 0 });
   }
   const idx = new Map(series.map((s, i) => [s.date, i]));
   for (const v of views) {
     const i = idx.get(v.day);
     if (i != null) series[i].views += 1;
+  }
+  for (const c of contacts) {
+    const i = idx.get(c.day);
+    if (i != null) series[i].contactClicks += 1;
   }
   for (const p of props) {
     const k = new Date(p.createdAt).toISOString().slice(0, 10);

@@ -11,6 +11,7 @@ import { listingSeoTitle, listingSeoDescription } from "@/lib/seoTitles";
 import { faNum, faDateTime, priceLine, shortMoney, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, REPORT_REASONS, BRAND } from "@/lib/fa";
 import { ImageGallery, PropertyStatusBadge } from "@/components/site/misc";
 import { SmartImage } from "@/components/site/SmartImage";
+import { TrustPanel } from "@/components/site/TrustPanel";
 import { MapView } from "@/components/site/MapView";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { Button } from "@/components/ui/button";
@@ -204,6 +205,9 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
         </div>
       </div>
 
+      {/* trust & verification strip (real rows only) */}
+      <TrustPanel trust={p.trust} className="mb-6" />
+
       <div className="grid lg:grid-cols-3 gap-6">
         {/* main */}
         <div className="lg:col-span-2 space-y-6 min-w-0">
@@ -336,7 +340,12 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
               <Button
                 className="w-full mt-4"
                 onClick={() => {
-                  if (!phoneRevealed) { setPhoneRevealed(true); return; }
+                  if (!phoneRevealed) {
+                    setPhoneRevealed(true);
+                    // Phase 1: real contact-click metric (deduped server-side per viewer+day)
+                    api.post("/api/track", { propertyId: p.id, kind: "CONTACT" }).catch(() => {});
+                    return;
+                  }
                   window.location.href = `tel:${p.owner.phone}`;
                 }}
               >
@@ -347,7 +356,11 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
             {p.contactPreference !== "CALL" && (
               <Button
                 variant="outline" className="w-full mt-2"
-                onClick={() => (!me ? openAuth("برای ارسال پیام وارد حساب شوید") : setMsgOpen(true))}
+                onClick={() => {
+                  if (!me) { openAuth("برای ارسال پیام وارد حساب شوید"); return; }
+                  api.post("/api/track", { propertyId: p.id, kind: "CONTACT" }).catch(() => {});
+                  setMsgOpen(true);
+                }}
               >
                 <MessageSquare className="h-4 w-4" /> ارسال پیام
               </Button>

@@ -9,6 +9,8 @@ import * as Contact from "@/server/services/contact";
 import * as Content from "@/server/services/content";
 import * as Props from "@/server/services/properties";
 import * as Regions from "@/server/services/regions";
+import * as Verification from "@/server/services/verification";
+import * as Signals from "@/server/services/signals";
 import { z } from "zod";
 
 type Ctx = { params: Promise<{ section: string }> };
@@ -41,6 +43,8 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "regions": return ok(await Regions.adminListRegions(user, sp.get("q") ?? undefined));
     case "settings": return ok(await Admin.getSettings(user));
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
+    case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
+    case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));
     case "export": {
       const res = await Users.exportCsv(user, sp.get("entity") ?? "listings");
       return new NextResponse(res.csv, {
@@ -87,6 +91,13 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
       if (body.action === "toggle-featured") return ok(await Admin.toggleFeatured(user, id));
       if (body.action === "assign-agent") return ok(await Users.assignAgent(user, id, body.agentId ?? null));
       if (body.action === "delete") return ok(await Admin.adminDeleteProperty(user, id));
+      break;
+    }
+    case "verifications": {
+      if (body.action === "set-status") return ok(await Verification.adminSetVerification(user, id, body.to ?? body.status!, body.reason ?? body.reply));
+      if (body.action === "verify") return ok(await Verification.adminSetVerification(user, id, "VERIFIED", body.reason ?? body.reply));
+      if (body.action === "reject") return ok(await Verification.adminSetVerification(user, id, "REJECTED", body.reason ?? body.reply));
+      if (body.action === "request-docs") return ok(await Verification.adminRequestDocuments(user, id, body.reason ?? body.reply));
       break;
     }
     case "users": {

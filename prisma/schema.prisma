@@ -47,6 +47,7 @@ model User {
   supportConversations SupportConversation[] @relation("supportConversationUser")
   supportAssigned      SupportConversation[] @relation("supportConversationAgent")
   supportMessages      SupportMessage[]
+  verificationReviews  PropertyVerification[] @relation("verificationReviewer")
 }
 
 model OtpCode {
@@ -180,6 +181,7 @@ model Property {
   @@index([transactionType, status])
   @@index([isFeatured, status])
   @@index([regionId, status])
+  verifications PropertyVerification[]
 }
 
 model PropertyImage {
@@ -472,12 +474,16 @@ model PropertyView {
   ip         String?
   userAgent  String?
   day        String
+  /// Interaction kind: VIEW = page view (classic), CONTACT = contact/phone/message click.
+  /// Additive column (Phase 1); existing rows keep the default "VIEW".
+  kind       String   @default("VIEW")
   createdAt  DateTime @default(now())
   user       User?    @relation(fields: [userId], references: [id])
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@index([propertyId, day])
   @@index([day])
+  @@index([kind, day])
 }
 
 model VisitRequest {
@@ -834,4 +840,52 @@ model BotAuditLog {
 
   @@index([action, createdAt])
   @@index([provider, createdAt])
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  Trust & Verification (Phase 1) — additive models.
+//  These tables are created on production hosts by the idempotent
+//  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
+//  is ever run on the host. All changes are additive only.
+// ════════════════════════════════════════════════════════════════════
+
+/// One verification track per (property, kind). Kinds are NOT interchangeable:
+/// each one is earned through its own review process and displayed separately.
+model PropertyVerification {
+  id          String    @id @default(cuid())
+  propertyId  String
+  /// OWNER_IDENTITY | LISTING_REVIEWED | DOCUMENTS_REVIEWED | PHYSICAL_INSPECTED | AVAILABILITY_CONFIRMED | AGENT_VERIFIED
+  kind        String
+  /// PENDING | VERIFIED | REJECTED | NEEDS_MORE
+  status      String    @default("PENDING")
+  requesterId String?
+  reviewerId  String?
+  evidenceUrl String?
+  note        String?
+  reviewedAt  DateTime?
+  /// Optional validity window (e.g. availability checks expire after ~30 days).
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  reviewer    User?     @relation("verificationReviewer", fields: [reviewerId], references: [id])
+  events      VerificationEvent[]
+
+  @@unique([propertyId, kind])
+  @@index([status])
+  @@index([propertyId, status])
+}
+
+/// Append-only history of every action on a verification (who/when/what).
+model VerificationEvent {
+  id             String               @id @default(cuid())
+  verificationId String
+  /// SUBMITTED | VERIFIED | REJECTED | NEEDS_MORE | DOCS_REQUESTED | EXPIRED | NOTE
+  type           String
+  actorId        String?
+  message        String?
+  createdAt      DateTime             @default(now())
+  verification   PropertyVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@index([verificationId, createdAt])
 }

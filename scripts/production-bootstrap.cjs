@@ -218,6 +218,43 @@ const BOT_TABLE_NAMES = [
   "BotOutbox", "BotNotificationPreference", "BotAuditLog",
 ];
 
+// ── Trust & Verification tables (Phase 1) ──
+// Purely additive: CREATE TABLE IF NOT EXISTS / ADD COLUMN → safe to re-run on
+// every boot, never touches existing rows or columns of the production database.
+const TRUST_TABLES_SQL = [
+  'CREATE TABLE IF NOT EXISTS "PropertyVerification" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"propertyId" TEXT NOT NULL, ' +
+    '"kind" TEXT NOT NULL, ' +
+    '"status" TEXT NOT NULL DEFAULT \'PENDING\', ' +
+    '"requesterId" TEXT, "reviewerId" TEXT, ' +
+    '"evidenceUrl" TEXT, "note" TEXT, ' +
+    '"reviewedAt" DATETIME, "expiresAt" DATETIME, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "PropertyVerification_propertyId_kind_key" UNIQUE ("propertyId", "kind"), ' +
+    'CONSTRAINT "PropertyVerification_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property" ("id") ON DELETE CASCADE ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyVerification_reviewerId_fkey" FOREIGN KEY ("reviewerId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "VerificationEvent" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"verificationId" TEXT NOT NULL, ' +
+    '"type" TEXT NOT NULL, "actorId" TEXT, "message" TEXT, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "VerificationEvent_verificationId_fkey" FOREIGN KEY ("verificationId") REFERENCES "PropertyVerification" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+];
+
+const TRUST_INDEXES_SQL = [
+  'CREATE INDEX IF NOT EXISTS "PropertyVerification_status_idx" ON "PropertyVerification" ("status")',
+  'CREATE INDEX IF NOT EXISTS "PropertyVerification_propertyId_status_idx" ON "PropertyVerification" ("propertyId", "status")',
+  'CREATE INDEX IF NOT EXISTS "VerificationEvent_verificationId_createdAt_idx" ON "VerificationEvent" ("verificationId", "createdAt")',
+  // PropertyView.kind (additive column, Phase 1) + supporting index
+  'CREATE INDEX IF NOT EXISTS "PropertyView_kind_day_idx" ON "PropertyView" ("kind", "day")',
+];
+
+const TRUST_TABLE_NAMES = ["PropertyVerification", "VerificationEvent"];
+
 function parseEnvValue(raw) {
   const value = raw.trim();
   if (
@@ -545,6 +582,22 @@ async function bootstrapProductionServer() {
     await client.$disconnect().catch(() => {});
   }
 
+  // ── Trust & Verification tables (Phase 1, additive, idempotent) ──
+  // A failure here must NOT prevent the site from booting; trust features degrade.
+  try {
+    client = new PrismaClient({ log: ["error"] });
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const trustResult = await ensureTrustSchema(client, normalized.filePath);
+    if (trustResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] Trust & verification schema is ready.");
+    }
+  } catch (error) {
+    console.error("[VILASENTO_DB_BOOTSTRAP] Trust schema bootstrap failed — trust features disabled this boot:", error && error.message ? error.message : error);
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
   return { migrated: true, databasePath: normalized.filePath };
 }
 
@@ -585,11 +638,64 @@ async function ensureBotSchema(client, databasePath) {
   return { migrated: true };
 }
 
+async function columnExists(client, tableName, columnName) {
+  const rows = await client.$queryRawUnsafe('PRAGMA table_info("' + tableName + '")');
+  return rows.some((row) => row.name === columnName);
+}
+
+/**
+ * Additive trust/verification schema migration (Phase 1).
+ * Creates PropertyVerification + VerificationEvent and the PropertyView.kind
+ * column when missing. Backed up first; idempotent; never rewrites rows.
+ */
+async function ensureTrustSchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  const missingTables = TRUST_TABLE_NAMES.filter((name) => !tableNames.has(name));
+  const kindMissing = tableNames.has("PropertyView")
+    ? !(await columnExists(client, "PropertyView", "kind"))
+    : false;
+  if (!missingTables.length && !kindMissing) return { migrated: false };
+
+  const backup = await createSafetyBackup(databasePath, "pre-trust-schema-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Trust schema is incomplete (missing: " +
+      (missingTables.length ? missingTables.join(", ") : "-") +
+      (kindMissing ? (missingTables.length ? ", " : "") + "PropertyView.kind" : "") +
+      "); safety backup " + (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  await client.$transaction(
+    async (tx) => {
+      for (const statement of TRUST_TABLES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+      if (kindMissing) {
+        await tx.$executeRawUnsafe('ALTER TABLE "PropertyView" ADD COLUMN "kind" TEXT NOT NULL DEFAULT \'VIEW\'');
+      }
+      for (const statement of TRUST_INDEXES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  const after = await getTableNames(client);
+  const stillMissing = TRUST_TABLE_NAMES.filter((name) => !after.has(name));
+  if (stillMissing.length) {
+    throw new Error("Trust schema migration is incomplete: missing " + stillMissing.join(", "));
+  }
+  if (!(await columnExists(client, "PropertyView", "kind"))) {
+    throw new Error('Trust schema migration is incomplete: missing "PropertyView"."kind"');
+  }
+  return { migrated: true };
+}
+
 module.exports = {
   bootstrapProductionServer,
   normalizeSqliteDatabaseUrl,
   inspectSupportSchema,
   migrateSupportSchema,
   ensureBotSchema,
+  ensureTrustSchema,
   createSafetyBackup,
 };

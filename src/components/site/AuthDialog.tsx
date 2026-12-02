@@ -99,8 +99,9 @@ export function AuthDialog() {
   const doRegister = async () => {
     setBusy(true);
     try {
-      const res = await api.post<{ user: NonNullable<import("@/lib/api").Me>; mustChangePassword?: boolean }>("/api/auth/register", {
+      const res = await api.post<{ user: NonNullable<import("@/lib/api").Me>; mustChangePassword?: boolean }>("/api/auth/register", {
         phone, password, passwordConfirm: password2, fullName: name || undefined,
+        ref: new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("ref") || undefined,
       });
       setMe(res.user);
       toast.success("حساب شما با موفقیت ساخته شد؛ خوش آمدید!");

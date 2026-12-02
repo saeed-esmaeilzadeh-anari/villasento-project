@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
-  MessageSquare,
+  MessageSquare, Phone,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -30,10 +30,12 @@ import { SettingsSection } from "./admin/Settings";
 import { AuditSection } from "./admin/Audit";
 import { SupportSection } from "./admin/Support";
 import { CommsSection } from "./admin/Comms";
+import { TrustSection } from "./admin/Trust";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
   { key: "listings", label: "مدیریت آگهی‌ها", icon: ListChecks },
+  { key: "trust", label: "اعتبارسنجی و ریسک", icon: ShieldCheck },
   { key: "users", label: "کاربران", icon: Users },
   { key: "agents", label: "مشاوران", icon: Briefcase },
   { key: "requests", label: "درخواست‌ها و پیام‌ها", icon: CalendarClock },
@@ -100,6 +102,7 @@ export function AdminView({ section }: { section?: string }) {
         <div className="flex-1 min-w-0">
           {renderActive === "dashboard" && <Dashboard />}
           {renderActive === "listings" && <ListingsSection />}
+          {renderActive === "trust" && <TrustSection />}
           {renderActive === "users" && <UsersSection />}
           {renderActive === "agents" && <AgentsSection />}
           {renderActive === "requests" && <RequestsSection />}
@@ -123,6 +126,7 @@ type Overview = {
     usersTotal: number; agentsTotal: number; ownersTotal: number;
     visitsTotal: number; visitsNew: number; messagesNew: number; reportsOpen: number;
     viewsTotal: number; viewsMonth: number; listingsMonth: number; usersMonth: number;
+    contactClicksTotal: number; contactClicksMonth: number; pendingVerifications: number;
   };
 };
 
@@ -136,7 +140,7 @@ function Dashboard() {
   const charts = useQuery({
     queryKey: ["admin-charts"],
     queryFn: () => api.get<{
-      series: { date: string; views: number; listings: number; users: number }[];
+      series: { date: string; views: number; contactClicks: number; listings: number; users: number }[];
       byType: { label: string; count: number }[];
       byTransactionType: { label: string; count: number }[];
       byStatus: { label: string; count: number }[];
@@ -175,12 +179,14 @@ function Dashboard() {
         <StatCard title="گزارش آگهی باز" value={k?.reportsOpen ?? 0} icon={<ScrollText className="h-5 w-5" />} tone="danger" />
         <StatCard title="مجموع بازدید آگهی‌ها" value={k?.viewsTotal ?? 0} icon={<Eye className="h-5 w-5" />} hint={`${faNum(k?.viewsMonth ?? 0)} این ماه`} />
         <StatCard title="آگهی‌های این ماه" value={k?.listingsMonth ?? 0} icon={<PlusCircle className="h-5 w-5" />} />
+        <StatCard title="کلیک تماس (کل)" value={k?.contactClicksTotal ?? 0} icon={<Phone className="h-5 w-5" />} hint={`${faNum(k?.contactClicksMonth ?? 0)} این ماه`} />
+        <StatCard title="در انتظار اعتبارسنجی" value={k?.pendingVerifications ?? 0} icon={<ShieldCheck className="h-5 w-5" />} tone="warning" hint="بخش اعتبارسنجی و ریسک" />
       </div>
 
       {/* charts */}
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 rounded-2xl border bg-card p-4">
-          <h3 className="font-black text-sm mb-3">بازدید املاک، ثبت آگهی و کاربران جدید (۳۰ روز)</h3>
+          <h3 className="font-black text-sm mb-3">بازدید املاک، کلیک تماس، ثبت آگهی و کاربران جدید (۳۰ روز)</h3>
           <div className="h-64" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={charts.data?.series ?? []}>
@@ -202,6 +208,7 @@ function Dashboard() {
                 <Area type="monotone" dataKey="views" name="بازدید" stroke="#0d5c46" fill="url(#gv)" strokeWidth={2} />
                 <Area type="monotone" dataKey="listings" name="آگهی جدید" stroke="#d4a017" fill="url(#gl)" strokeWidth={2} />
                 <Area type="monotone" dataKey="users" name="کاربر جدید" stroke="#3fbf98" fillOpacity={0.06} fill="#3fbf98" strokeWidth={2} />
+                <Area type="monotone" dataKey="contactClicks" name="کلیک تماس" stroke="#c0392b" fillOpacity={0.05} fill="#c0392b" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

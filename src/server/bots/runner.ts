@@ -1,6 +1,10 @@
 import { db } from "@/lib/db";
 import { sweepOutboxRetention } from "./outbox";
 import { notifyEvent } from "./events";
+import { expireStaleVerifications } from "@/server/services/verification";
+import { sweepExpiries } from "@/server/services/properties";
+import { runSavedSearches } from "@/server/services/hunter";
+import { weeklyDigest } from "./digest";
 
 /**
  * In-process background runner (no Redis, no extra worker process —
@@ -92,6 +96,13 @@ async function runHourlySweep() {
 
     // 2) Retention for delivered history
     await sweepOutboxRetention(30);
+      // Phase 1: keep listing expiry + verification validity honest
+      await sweepExpiries().catch(() => {});
+      await expireStaleVerifications().catch(() => {});
+      // Phase 2: Property Hunter — notify saved searches about fresh listings
+      await runSavedSearches().catch((e) => console.error("[HUNTER_SWEEP]", e));
+      // Phase 5: weekly digest — only for chats with explicit opt-in (Saturdays)
+      await weeklyDigest().catch((e) => console.error("[DIGEST]", e));
   } catch (e) {
     console.error("[BOT_SWEEP]", e);
   } finally {

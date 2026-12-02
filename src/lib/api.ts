@@ -171,6 +171,16 @@ export type OwnerT = {
   agency: string | null; bio: string | null; photo: string | null; since: string;
 };
 
+export type TrustBadgeT = {
+  kind: string;
+  label: string;
+  verified: boolean;
+  status: string | null;
+  verifiedAt: string | Date | null;
+  expiresAt: string | Date | null;
+  expired: boolean;
+};
+
 export type PropertyDetailT = PropertyCardT & {
   description: string;
   floors: number;
@@ -193,6 +203,8 @@ export type PropertyDetailT = PropertyCardT & {
   }[];
   favorited: boolean;
   hostId: string; agentId: string | null;
+  /** Trust & verification badges (real rows only; expired reported as expired). */
+  trust?: TrustBadgeT[];
 };
 
 export type SearchResponseT = {

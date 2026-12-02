@@ -8,6 +8,7 @@ import { ThemeProvider, themeUserChanged } from "@/components/theme/ThemeProvide
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Header, DemoHint } from "@/components/site/Header";
+import { AssistantWidget } from "@/components/site/AssistantWidget";
 import { Footer } from "@/components/site/Footer";
 import { HomeView } from "@/views/HomeView";
 import { SearchView } from "@/views/SearchView";
@@ -18,6 +19,7 @@ import { CompareView } from "@/views/CompareView";
 import { ArticlesView, ArticleView } from "@/views/ArticlesView";
 import { AdminView } from "@/views/AdminView";
 import { CmsPageView, NotFoundView } from "@/views/CmsPageView";
+import { RequestsView } from "@/views/RequestsView";
 
 function AppShell() {
   const route = useRoute();
@@ -79,6 +81,7 @@ function AppShell() {
   else if (path === "/new-listing") view = <ListingForm />;
   else if (/^\/new-listing\/[^/]+$/.test(path)) view = <ListingForm editId={path.split("/")[2]} />;
   else if (path === "/compare") view = <CompareView />;
+  else if (path === "/requests") view = <RequestsView />;
   else if (path === "/favorites") view = <FavoritesView />;
   else if (path === "/articles") view = <ArticlesView />;
   else if (/^\/article\/[^/]+$/.test(path)) view = <ArticleView slug={path.split("/")[2]} />;
@@ -92,6 +95,7 @@ function AppShell() {
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
       <main className="flex-1">{view}</main>
+      <AssistantWidget />
       <Footer />
       {!isPanel && <DemoHint />}
     </div>

@@ -9,6 +9,8 @@ import { placeSlug, propertyTypeEn, cityNameToSlug, citySlugToName } from "@/lib
 import { regionWithDescendantsIds } from "./regions";
 import { parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { notifyEvent } from "@/server/bots/events";
+import { computeListingScore } from "@/lib/listingScore";
+import { trustSummary, VERIFICATION_KINDS } from "./verification";
 
 export { cityNameToSlug, citySlugToName };
 
@@ -453,6 +455,8 @@ export async function propertyDetail(
     expiresAt: prop.expiresAt,
     allAmenities: prop.amenities.map((a) => a.amenity),
     images: prop.images.map((i) => i.url),
+    // Trust panel: real verification rows only (expired badges are reported as expired)
+    trust: await trustSummary(prop.id),
     // Raw contact fields are returned only to admins so admin edits never replace
     // the owner's contact details with the administrator's own profile values.
     ...(viewer && isAdmin(viewer)
@@ -863,11 +867,60 @@ export async function myProperties(user: SafeUser) {
       city: { include: { province: true } },
       region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true } },
       images: { orderBy: { sort: "asc" }, take: 1 },
-      _count: { select: { visitRequests: true, favorites: true } },
+      amenities: { select: { amenityId: true } },
+      _count: { select: { visitRequests: true, favorites: true, images: true } },
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const ids = props.map((p) => p.id);
+  const contactMap = new Map<string, number>();
+  if (ids.length) {
+    const clicks = await db.propertyView.groupBy({
+      by: ["propertyId"],
+      where: { propertyId: { in: ids }, kind: "CONTACT" },
+      _count: { _all: true },
+    });
+    for (const c of clicks) contactMap.set(c.propertyId, c._count._all);
+  }
+  const verRows = ids.length
+    ? await db.propertyVerification.findMany({
+        where: { propertyId: { in: ids } },
+        select: { propertyId: true, kind: true, status: true, expiresAt: true },
+      })
+    : [];
+  const verByProperty = new Map<string, { kind: string; status: string; expiresAt: Date | null }[]>();
+  for (const v of verRows) {
+    const arr = verByProperty.get(v.propertyId) ?? [];
+    arr.push({ kind: v.kind, status: v.status, expiresAt: v.expiresAt });
+    verByProperty.set(v.propertyId, arr);
+  }
+  const now = Date.now();
+
   return props.map((p) => ({
+    contactClicks: contactMap.get(p.id) ?? 0,
+    verifiedKinds: (verByProperty.get(p.id) ?? [])
+      .filter((v) => v.status === "VERIFIED" && (!v.expiresAt || v.expiresAt.getTime() > now))
+      .map((v) => VERIFICATION_KINDS[v.kind] ?? v.kind),
+    pendingVerifications: (verByProperty.get(p.id) ?? []).filter((v) => v.status === "PENDING").length,
+    score: computeListingScore({
+      title: p.title,
+      description: p.description,
+      imageCount: p._count.images,
+      hasVideo: !!p.videoUrl,
+      hasTour: !!p.tourUrl,
+      lat: p.lat, lng: p.lng,
+      landArea: p.landArea, buildArea: p.buildArea,
+      bedrooms: p.bedrooms, bathrooms: p.bathrooms,
+      buildYear: p.buildYear,
+      documentStatus: p.documentStatus,
+      transactionType: p.transactionType,
+      salePrice: p.salePrice, rahnAmount: p.rahnAmount, rentAmount: p.rentAmount,
+      amenityCount: p.amenities.length,
+      amenitiesExtra: p.amenitiesExtra,
+      contactName: p.contactName, contactPhone: p.contactPhone,
+      hasLocation: !!(p.cityId || p.regionId),
+    }),
     id: p.id, code: p.code, title: p.title,
     type: p.type, typeLabel: PROPERTY_TYPES[p.type] ?? p.type,
     transactionType: p.transactionType, ttLabel: TRANSACTION_TYPES[p.transactionType] ?? p.transactionType,
@@ -884,6 +937,38 @@ export async function myProperties(user: SafeUser) {
     expiresAt: p.expiresAt,
     createdAt: p.createdAt,
   }));
+}
+
+/** CSV export of the logged-in owner/agent listings (same data as myProperties). */
+export async function exportMyPropertiesCsv(user: SafeUser): Promise<{ filename: string; csv: string }> {
+  const items = await myProperties(user);
+  const headers = {
+    code: "کد", title: "عنوان", type: "نوع ملک", transactionType: "نوع معامله",
+    city: "شهر/منطقه", province: "استان", status: "وضعیت",
+    salePrice: "قیمت فروش", rahn: "رهن", rent: "اجاره",
+    landArea: "متراژ زمین", buildArea: "متراژ بنا", bedrooms: "خواب",
+    views: "بازدید", contactClicks: "کلیک تماس", favorites: "علاقه‌مندی",
+    visits: "درخواست بازدید", score: "امتیاز تکمیل", verified: "تأییدهای فعال",
+    publishedAt: "تاریخ انتشار", expiresAt: "تاریخ انقضا",
+  };
+  const escape = (v: unknown): string => {
+    const s = v == null ? "" : String(v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const faDate = (d: Date | string | null): string => (d ? new Date(d).toISOString().slice(0, 10) : "");
+  const lines = [Object.values(headers).join(",")];
+  for (const it of items) {
+    lines.push([
+      it.code, it.title, it.typeLabel, it.ttLabel,
+      it.city ?? "", it.province ?? "", it.statusLabel,
+      it.salePrice ?? "", it.rahnAmount ?? "", it.rentAmount ?? "",
+      it.landArea ?? "", it.buildArea ?? "", it.bedrooms ?? "",
+      it.viewCount, it.contactClicks, it.favoritesCount, it.visitsCount,
+      it.score.score, it.verifiedKinds.join(" | "),
+      faDate(it.publishedAt), faDate(it.expiresAt),
+    ].map(escape).join(","));
+  }
+  return { filename: `my-listings-${todayStr()}.csv`, csv: "\uFEFF" + lines.join("\r\n") };
 }
 
 // ───────────────────────── Report invalid listing ─────────────────────────
@@ -918,11 +1003,14 @@ export async function trackView(opts: {
   userId?: string | null;
   ip?: string | null;
   userAgent?: string | null;
+  /** VIEW (default) = page view and bumps viewCount; CONTACT = contact/phone/message click (own counter). */
+  kind?: "VIEW" | "CONTACT";
 }) {
+  const kind = opts.kind === "CONTACT" ? "CONTACT" : "VIEW";
   const day = todayStr();
   const exists = await db.propertyView.findFirst({
     where: {
-      propertyId: opts.propertyId, day,
+      propertyId: opts.propertyId, day, kind,
       OR: [{ userId: opts.userId ?? "___anon" }, { ip: opts.ip ?? "___noip" }],
     },
   });
@@ -931,12 +1019,15 @@ export async function trackView(opts: {
     db.propertyView.create({
       data: {
         propertyId: opts.propertyId, userId: opts.userId ?? null,
-        ip: opts.ip ?? null, userAgent: opts.userAgent ?? null, day,
+        ip: opts.ip ?? null, userAgent: opts.userAgent ?? null, day, kind,
       },
     }),
-    db.property.update({ where: { id: opts.propertyId }, data: { viewCount: { increment: 1 } } }),
+    // only genuine page views feed viewCount; contact clicks have their own counter
+    ...(kind === "VIEW"
+      ? [db.property.update({ where: { id: opts.propertyId }, data: { viewCount: { increment: 1 } } })]
+      : []),
   ]);
-  return { counted: true };
+  return { counted: true, kind };
 }
 
 // ───────────────────────── Expiry sweep (used by admin/cron) ─────────────────────────

@@ -446,3 +446,85 @@ export async function hostStayBookings(user: SafeUser, status?: string) {
   });
   return { items, total: items.length };
 }
+
+// ───────────────────────── Phase 4: host earnings (real aggregates) ─────────────────────────
+/**
+ * داشبورد درآمد میزبان — همهٔ اعداد از رزروهای واقعی تأییدشده/تکمیل‌شده؛
+ * هیچ برآورد جعلی نمایش داده نمی‌شود.
+ */
+export async function hostEarnings(user: SafeUser) {
+  const stays = await db.property.findMany({
+    where: {
+      OR: [{ hostId: user.id }, { agentId: user.id }],
+      transactionType: "STAY",
+    },
+    select: { id: true },
+  });
+  const stayIds = stays.map((s) => s.id);
+
+  const [confirmed, pending, monthRows, occupancyNights] = await Promise.all([
+    db.booking.aggregate({
+      where: { propertyId: { in: stayIds }, status: { in: ["CONFIRMED", "COMPLETED"] } },
+      _count: { _all: true },
+      _sum: { totalAmount: true, commissionAmount: true, hostPayout: true, nights: true },
+    }),
+    db.booking.count({
+      where: { propertyId: { in: stayIds }, status: { in: ["PENDING_PAYMENT", "PENDING_APPROVAL"] } },
+    }),
+    db.booking.findMany({
+      where: {
+        propertyId: { in: stayIds },
+        status: { in: ["CONFIRMED", "COMPLETED"] },
+        checkIn: { gte: new Date(Date.now() - 200 * 24 * 3600 * 1000).toISOString().slice(0, 10) },
+      },
+      select: { checkIn: true, hostPayout: true, totalAmount: true, nights: true },
+      take: 2000,
+    }),
+    db.booking.findMany({
+      where: {
+        propertyId: { in: stayIds },
+        status: { in: ["CONFIRMED", "COMPLETED"] },
+        checkIn: { gte: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString().slice(0, 10) },
+      },
+      select: { nights: true },
+      take: 2000,
+    }),
+  ]);
+
+  // monthly payout breakdown for the last 6 months (by checkIn month)
+  const monthly: { month: string; payout: number; bookings: number }[] = [];
+  const map = new Map<string, { payout: number; bookings: number }>();
+  for (const b of monthRows) {
+    const key = (b.checkIn ?? "").slice(0, 7);
+    if (!key) continue;
+    const cur = map.get(key) ?? { payout: 0, bookings: 0 };
+    cur.payout += b.hostPayout;
+    cur.bookings += 1;
+    map.set(key, cur);
+  }
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date();
+    d.setMonth(d.getMonth() - i, 1);
+    const key = d.toISOString().slice(0, 7);
+    const cur = map.get(key) ?? { payout: 0, bookings: 0 };
+    monthly.push({ month: key, payout: cur.payout, bookings: cur.bookings });
+  }
+
+  const occupancyPct = stayIds.length
+    ? Math.min(100, Math.round(
+        (occupancyNights.reduce((s, b) => s + b.nights, 0) / (stayIds.length * 90)) * 100
+      ))
+    : 0;
+
+  return {
+    staysCount: stayIds.length,
+    confirmedBookings: confirmed._count._all,
+    pendingBookings: pending,
+    nightsSold: confirmed._sum.nights ?? 0,
+    grossTotal: confirmed._sum.totalAmount ?? 0,
+    commissionTotal: confirmed._sum.commissionAmount ?? 0,
+    payoutTotal: confirmed._sum.hostPayout ?? 0,
+    occupancyPct90d: occupancyPct,
+    monthly,
+  };
+}

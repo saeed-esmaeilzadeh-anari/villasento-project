@@ -121,7 +121,7 @@ export async function saveToken(user: SafeUser, provider: string, token: string)
   const enc = encryptToken(clean);
   await db.botProviderConfig.upsert({
     where: { provider },
-    create: { provider, tokenEnc: enc, tokenMask: maskToken(clean), enabled: true },
+    create: { provider, tokenEnc: enc, tokenMask: maskToken(clean), enabled: true, webhookSecret: generateWebhookSecret() },
     update: { tokenEnc: enc, tokenMask: maskToken(clean), enabled: true, status: "UNCONFIGURED" },
   });
   await audit({
@@ -188,8 +188,15 @@ export async function generateConnectCodeFor(user: SafeUser, provider: string) {
 export async function registerWebhook(user: SafeUser, provider: string) {
   requireSuperAdmin(user);
   if (!isBotProvider(provider)) throw badRequest("سرویس پیام‌رسان نامعتبر است");
-  const row = await getProviderConfig(provider);
+  let row = await getProviderConfig(provider);
   if (!row.tokenEnc) throw badRequest("ابتدا توکن ربات را ذخیره کنید");
+  // defense in depth: a legacy row without a secret gets one on first use
+  if (!row.webhookSecret) {
+    row = await db.botProviderConfig.update({
+      where: { provider },
+      data: { webhookSecret: generateWebhookSecret() },
+    });
+  }
   const base = publicBaseUrl();
   if (!base.startsWith("https://")) {
     throw badRequest("برای ثبت Webhook، آدرس سایت باید HTTPS باشد (BOT_WEBHOOK_BASE_URL یا NEXT_PUBLIC_SITE_URL)");

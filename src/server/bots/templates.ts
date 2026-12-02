@@ -246,6 +246,36 @@ const TEMPLATES: Record<string, (ctx: TemplateCtx) => BotMessage | null> = {
     ),
     buttons: [btn(" بررسی در پنل", siteUrl("/#/admin/requests"))],
   }),
+  LISTING_VERIFICATION_REQUESTED: ({ payload: p }) => ({
+    text: [
+      `🔍 <b>درخواست اعتبارسنجی جدید</b>`,
+      ``,
+      `ملک: <b>${esc(str(p, "title"))}</b> (<code>${esc(str(p, "code"))}</code>)`,
+      `مورد: <b>${esc(str(p, "kindLabel"))}</b>`,
+      ``,
+      `برای بررسی به پنل مدیریت بروید.`,
+    ].join("\n"),
+    keyboard: [[{ text: "پنل مدیریت", url: adminPanelLink() }]],
+  }),
+  LISTING_VERIFICATION_VERIFIED: ({ payload: p }) => ({
+    text: [
+      `✅ <b>اعتبارسنجی تأیید شد</b>`,
+      ``,
+      `ملک: <b>${esc(str(p, "title"))}</b> (<code>${esc(str(p, "code"))}</code>)`,
+      `مورد: <b>${esc(str(p, "kindLabel"))}</b>`,
+      str(p, "expiresAt") ? `اعتبار تا: ${esc(String(p["expiresAt"]).slice(0, 10))}` : "",
+    ].filter(Boolean).join("\n"),
+    keyboard: [[{ text: "مشاهده ملک", url: listingLink(str(p, "id") || "") }]],
+  }),
+  LISTING_VERIFICATION_REJECTED: ({ payload: p }) => ({
+    text: [
+      `❌ <b>اعتبارسنجی رد شد</b>`,
+      ``,
+      `ملک: <b>${esc(str(p, "title"))}</b> (<code>${esc(str(p, "code"))}</code>)`,
+      `مورد: <b>${esc(str(p, "kindLabel"))}</b>`,
+      str(p, "note") ? `دلیل: ${esc(str(p, "note"))}` : "",
+    ].filter(Boolean).join("\n"),
+  }),
 
   // ── درخواست‌های مشتریان ──
   CONTACT_REQUEST: ({ payload: p }) => ({
@@ -273,6 +303,17 @@ const TEMPLATES: Record<string, (ctx: TemplateCtx) => BotMessage | null> = {
   PROPERTY_REPORT_LEAD: ({ payload: p }) => ({
     text: clamp(`📈 <b>سرنخ جدید</b>\n\n${esc(str(p, "summary"))}\nزمان: ${faDateTime(str(p, "at"))}`),
     buttons: [btn(" پنل مدیریت", siteUrl("/#/admin"))],
+  }),
+  PROPERTY_REQUEST_CREATED: ({ payload: p }) => ({
+    text: clamp(
+      `🧭 <b>درخواست جدید بازار معکوس</b>\n\n` +
+      `درخواست‌دهنده: ${esc(str(p, "name"))} — <code>${esc(str(p, "phone"))}</code>\n` +
+      `خواسته: ${esc(str(p, "kind"))}\n` +
+      `بودجه: ${esc(str(p, "budget"))}\n` +
+      `شناسه: <code>${esc(str(p, "requestId"))}</code>\n` +
+      `زمان: ${faDateTime(str(p, "at"))}`
+    ),
+    buttons: [btn(" مشاهده درخواست‌ها", siteUrl("/#/requests"))],
   }),
 
   // ── پشتیبانی آنلاین ──

@@ -61,3 +61,4 @@ server.log
 /skills/
 # user-uploaded media
 uploads/
+.test-bundle/

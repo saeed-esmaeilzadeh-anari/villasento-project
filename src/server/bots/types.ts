@@ -57,11 +57,16 @@ export const EVENT_CATALOG: EventDef[] = [
   { key: "LISTING_ARCHIVED", label: "آرشیو شدن ملک", category: "listings", defaultEnabled: false },
   { key: "LISTING_EDITED", label: "ویرایش ملک", category: "listings", defaultEnabled: false },
   { key: "LISTING_REPORTED", label: "گزارش تخلف درباره ملک", category: "listings", defaultEnabled: true },
+  { key: "LISTING_VERIFICATION_REQUESTED", label: "درخواست اعتبارسنجی جدید", category: "listings", defaultEnabled: false },
+  { key: "LISTING_VERIFICATION_VERIFIED", label: "تأیید شدن اعتبارسنجی ملک", category: "listings", defaultEnabled: true },
+  { key: "LISTING_VERIFICATION_REJECTED", label: "رد شدن اعتبارسنجی ملک", category: "listings", defaultEnabled: false },
 
   // ── درخواست‌های مشتریان ──
   { key: "CONTACT_REQUEST", label: "درخواست تماس / پیام از فرم تماس", category: "requests", defaultEnabled: true },
   { key: "VISIT_REQUESTED", label: "درخواست بازدید از ملک", category: "requests", defaultEnabled: true },
   { key: "PROPERTY_REPORT_LEAD", label: "سرنخ جدید درباره ملک", category: "requests", defaultEnabled: false },
+  { key: "PROPERTY_REQUEST_CREATED", label: "درخواست جدید بازار معکوس", category: "requests", defaultEnabled: true },
+
 
   // ── پشتیبانی آنلاین ──
   { key: "SUPPORT_CONVERSATION_CREATED", label: "ایجاد گفتگوی پشتیبانی جدید", category: "support", defaultEnabled: true },

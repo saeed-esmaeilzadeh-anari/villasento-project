@@ -165,14 +165,24 @@ export async function listAgents(actor: SafeUser) {
 export async function upsertAgent(actor: SafeUser, data: {
   id?: string; fullName: string; phone: string; agencyName?: string; bio?: string;
   licenseNo?: string; phone2?: string; isActive?: boolean; password?: string;
+  slug?: string;
 }) {
   if (!isAdmin(actor)) throw forbidden();
   const { normalizePhone } = await import("./auth");
   const phone = normalizePhone(data.phone);
+  // Public profile slug — latin, lowercase; empty → unchanged (no public page yet).
+  let slug: string | null = null;
+  if (data.slug && data.slug.trim()) {
+    slug = data.slug.trim().toLowerCase();
+    if (!/^[a-z0-9-]{3,60}$/.test(slug)) throw badRequest("اسلاگ فقط حروف انگلیسی کوچک، عدد و خط تیره (۳ تا ۶۰ نویسه)");
+    const taken = await db.agentProfile.findFirst({ where: { slug, userId: { not: data.id ?? "" } } });
+    if (taken) throw badRequest("این اسلاگ قبلاً استفاده شده است");
+  }
   const profileData = {
     agencyName: data.agencyName ?? null, bio: data.bio ?? null,
     licenseNo: data.licenseNo ?? null, phone2: data.phone2 ?? null,
     isActive: data.isActive ?? true,
+    ...(slug !== null ? { slug } : {}),
   };
   if (data.id) {
     const agent = await db.user.findUnique({ where: { id: data.id }, include: { agentProfile: true } });

@@ -7,7 +7,7 @@ import { Link, navigate } from "@/lib/router";
 import { useAuth, useHistory } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import {
-  faNum, faDateTime, shortMoney, priceLine, BRAND,
+  faNum, faDateTime, shortMoney, priceLine, BRAND, money,
   LISTING_STATUS_LABELS, LISTING_STATUS_COLORS, VISIT_STATUS_LABELS, VISIT_STATUS_COLORS, ROLE_LABELS,
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";
@@ -18,12 +18,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2,
+  LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2, Target, BookmarkPlus, Trash2 as TrashIcon, Handshake as HandshakeIcon, Gift, Mail,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
   KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
+  ShieldCheck, PhoneCall, FileDown, BadgeCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -34,6 +36,8 @@ type MyListing = {
   salePrice: number | null; rahnAmount: number | null; rentAmount: number | null;
   viewCount: number; isFeatured: boolean; image: string | null;
   visitsCount: number; favoritesCount: number;
+  contactClicks: number; verifiedKinds: string[]; pendingVerifications: number;
+  score: { score: number; missing: { key: string; label: string }[] };
   publishedAt: string | null; expiresAt: string | null; createdAt: string;
 };
 
@@ -44,6 +48,7 @@ const TABS = [
   { key: "visits", label: "درخواست‌های بازدید", icon: CalendarClock },
   { key: "messages", label: "پیام‌ها", icon: MessagesSquare },
   { key: "favorites", label: "علاقه‌مندی‌ها", icon: Heart },
+  { key: "hunter", label: "شکارچی ملک", icon: Target },
   { key: "activity", label: "تاریخچه فعالیت", icon: History },
   { key: "profile", label: "پروفایل و امنیت", icon: UserRound },
 ];
@@ -102,6 +107,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
         <TabsContent value="visits" className="mt-5"><VisitsTab /></TabsContent>
         <TabsContent value="messages" className="mt-5"><MessagesTab /></TabsContent>
         <TabsContent value="favorites" className="mt-5"><FavoritesTab /></TabsContent>
+        <TabsContent value="hunter" className="mt-5"><HunterTab me={me} /></TabsContent>
         <TabsContent value="activity" className="mt-5"><ActivityTab /></TabsContent>
         <TabsContent value="profile" className="mt-5"><ProfileTab me={me} /></TabsContent>
       </Tabs>
@@ -122,16 +128,20 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
 
   const items = listings?.items ?? [];
   const totalViews = items.reduce((a, b) => a + b.viewCount, 0);
+  const totalClicks = items.reduce((a, b) => a + (b.contactClicks ?? 0), 0);
+  const avgScore = items.length ? Math.round(items.reduce((a, b) => a + (b.score?.score ?? 0), 0) / items.length) : 0;
   const published = items.filter((x) => x.status === "PUBLISHED").length;
   const pending = items.filter((x) => x.status === "PENDING").length;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <StatCard title="آگهی‌های من" value={items.length} icon={<ListChecks className="h-5 w-5" />} tone="primary" />
         <StatCard title="منتشرشده" value={published} icon={<Eye className="h-5 w-5" />} />
         <StatCard title="در انتظار تأیید" value={pending} icon={<Clock3 className="h-5 w-5" />} tone="warning" />
         <StatCard title="مجموع بازدید" value={totalViews} icon={<Eye className="h-5 w-5" />} />
+        <StatCard title="کلیک تماس" value={totalClicks} icon={<PhoneCall className="h-5 w-5" />} hint="از شماره‌ها و پیام‌ها" />
+        <StatCard title="میانگین تکمیل آگهی" value={`${faNum(avgScore)}٪`} icon={<ShieldCheck className="h-5 w-5" />} hint={avgScore < 80 ? "آگهی‌های کامل‌تر بیشتر دیده می‌شوند" : "عالی"} />
       </div>
 
       <RecentlyViewed />
@@ -228,6 +238,7 @@ function RecentlyViewed() {
 // ───────────────── My listings ─────────────────
 function ListingsTab() {
   const qc = useQueryClient();
+  const [verifyFor, setVerifyFor] = useState<{ id: string; title: string } | null>(null);
   const { data, isLoading } = useQuery({
     queryKey: ["my-listings"],
     queryFn: () => api.get<{ items: MyListing[] }>("/api/me/listings"),
@@ -272,6 +283,12 @@ function ListingsTab() {
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="text-xs text-muted-foreground">{faNum(items.length)} آگهی</div>
+        <a href="/api/me/listings/export" className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold hover:border-primary/40 hover:text-primary transition-colors">
+          <FileDown className="h-3.5 w-3.5" /> خروجی CSV
+        </a>
+      </div>
       {items.map((l) => (
         <div key={l.id} className="rounded-2xl border bg-card p-4 flex flex-col md:flex-row md:items-center gap-4">
           <span className="w-full md:w-28 h-24 rounded-xl bg-muted overflow-hidden shrink-0">
@@ -281,15 +298,38 @@ function ListingsTab() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge className={cn("border text-[10px]", LISTING_STATUS_COLORS[l.status])}>{l.statusLabel}</Badge>
               {l.isFeatured && <Badge className="bg-amber-500 text-white text-[10px] border-amber-500">ویژه</Badge>}
+              {(l.verifiedKinds ?? []).map((k) => (
+                <Badge key={k} className="bg-teal-600 text-white text-[10px] border-teal-600 gap-1">
+                  <BadgeCheck className="h-3 w-3" /> {k}
+                </Badge>
+              ))}
+              {(l.pendingVerifications ?? 0) > 0 && (
+                <Badge className="bg-amber-100 text-amber-800 text-[10px] border-amber-200">اعتبارسنجی در بررسی</Badge>
+              )}
               <span className="text-[11px] text-muted-foreground">کد: {l.code}</span>
             </div>
             <Link to={`/property/${l.id}`} className="font-bold text-sm mt-1.5 line-clamp-1 hover:text-primary transition-colors block">{l.title}</Link>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground mt-1.5">
               <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {l.province}، {l.city}</span>
               <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {faNum(l.viewCount)} بازدید</span>
+              <span className="flex items-center gap-1"><PhoneCall className="h-3 w-3" /> {faNum(l.contactClicks ?? 0)} کلیک تماس</span>
               <span>{faNum(l.visitsCount)} درخواست بازدید</span>
               {l.expiresAt && l.status === "PUBLISHED" && <span>اعتبار تا: {faDateTime(l.expiresAt)}</span>}
               <span className="font-bold text-primary">{priceLine(l.transactionType, l.salePrice, l.rahnAmount, l.rentAmount)}</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-32 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className={cn("h-full rounded-full", (l.score?.score ?? 0) >= 80 ? "bg-teal-600" : (l.score?.score ?? 0) >= 50 ? "bg-amber-500" : "bg-red-500")}
+                  style={{ width: `${l.score?.score ?? 0}%` }}
+                />
+              </div>
+              <span className="text-[10px] text-muted-foreground shrink-0">تکمیل آگهی: {faNum(l.score?.score ?? 0)}٪</span>
+              {(l.score?.missing?.length ?? 0) > 0 && (
+                <span className="text-[10px] text-muted-foreground line-clamp-1" title={l.score.missing.map((m) => m.label).join(" · ")}>
+                  برای دیده‌شدن بهتر: {l.score.missing.slice(0, 2).map((m) => m.label).join(" · ")}{l.score.missing.length > 2 ? " …" : ""}
+                </span>
+              )}
             </div>
             {l.rejectionReason && (
               <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-2.5 py-1.5 mt-2 leading-5">
@@ -299,6 +339,9 @@ function ListingsTab() {
           </div>
           <div className="flex md:flex-col lg:flex-row flex-wrap gap-2 shrink-0">
             <Button size="sm" variant="outline" asChild><Link to={`/new-listing/${l.id}`}><Pencil className="h-3.5 w-3.5" /> ویرایش آگهی</Link></Button>
+            <Button size="sm" variant="outline" onClick={() => setVerifyFor({ id: l.id, title: l.title })}>
+              <ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی
+            </Button>
             {(l.status === "DRAFT" || l.status === "REJECTED" || l.status === "APPROVED") && (
               <Button size="sm" disabled={submitM.isPending} onClick={() => submitM.mutate(l.id)}><Send className="h-3.5 w-3.5" /> ارسال برای تأیید</Button>
             )}
@@ -315,7 +358,112 @@ function ListingsTab() {
           </div>
         </div>
       ))}
+      <VerificationRequestDialog target={verifyFor} onClose={() => setVerifyFor(null)} />
     </div>
+  );
+}
+
+// ───────────────── Verification request dialog ─────────────────
+const VERIFICATION_KIND_OPTIONS = [
+  { key: "OWNER_IDENTITY", label: "احراز هویت مالک" },
+  { key: "LISTING_REVIEWED", label: "بررسی اطلاعات آگهی" },
+  { key: "DOCUMENTS_REVIEWED", label: "بررسی مدارک مالکیت" },
+  { key: "PHYSICAL_INSPECTED", label: "بازدید حضوری ملک" },
+  { key: "AVAILABILITY_CONFIRMED", label: "تأیید اخیر موجودی ملک" },
+  { key: "AGENT_VERIFIED", label: "مشاور تأییدشده" },
+];
+
+function VerificationRequestDialog({ target, onClose }: { target: { id: string; title: string } | null; onClose: () => void }) {
+  const [kind, setKind] = useState("OWNER_IDENTITY");
+  const [evidence, setEvidence] = useState("");
+  const [rows, setRows] = useState<{ items: { kind: string; kindLabel: string; status: string; statusLabel: string; note: string | null }[] } | null>(null);
+  const qc = useQueryClient();
+
+  useQuery({
+    queryKey: ["my-verification", target?.id],
+    queryFn: async () => {
+      const r = await api.get<{ items: { kind: string; kindLabel: string; status: string; statusLabel: string; note: string | null }[] }>(`/api/properties/${target!.id}/verification`);
+      setRows(r);
+      return r;
+    },
+    enabled: !!target,
+  });
+
+  const m = useMutation({
+    mutationFn: () => api.post(`/api/properties/${target!.id}/verification`, { kind, evidenceUrl: evidence.trim() || undefined }),
+    onSuccess: () => {
+      toast.success("درخواست اعتبارسنجی ثبت شد و در انتظار بررسی مدیران است");
+      qc.invalidateQueries({ queryKey: ["my-listings"] });
+      qc.invalidateQueries({ queryKey: ["my-verification"] });
+      setEvidence("");
+      onClose();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const statusColor: Record<string, string> = {
+    PENDING: "bg-amber-100 text-amber-800 border-amber-200",
+    VERIFIED: "bg-teal-600 text-white border-teal-600",
+    REJECTED: "bg-red-100 text-red-700 border-red-200",
+    NEEDS_MORE: "bg-sky-100 text-sky-800 border-sky-200",
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(v) => (!v ? onClose() : null)}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>درخواست اعتبارسنجی ملک</DialogTitle>
+          <DialogDescription className="line-clamp-1">{target?.title}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>مورد درخواستی</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {VERIFICATION_KIND_OPTIONS.map((k) => (
+                <button
+                  key={k.key}
+                  onClick={() => setKind(k.key)}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5 text-xs font-bold text-right transition-colors",
+                    kind === k.key ? "border-primary bg-primary/5 text-primary" : "hover:bg-muted"
+                  )}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="evidence-url">لینک مدرک پیوستی (اختیاری)</Label>
+            <Input id="evidence-url" dir="ltr" value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="https://…" />
+          </div>
+          {(rows?.items ?? []).length > 0 && (
+            <div className="space-y-1.5">
+              <Label>وضعیت فعلی</Label>
+              <div className="space-y-1.5">
+                {rows!.items.map((r) => (
+                  <div key={r.kind} className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <Badge className={cn("text-[10px] border", statusColor[r.status])}>{r.statusLabel}</Badge>
+                    <span className="font-bold">{r.kindLabel}</span>
+                    {r.note && <span className="text-muted-foreground line-clamp-1">{r.note}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="text-[10px] text-muted-foreground leading-5">
+            اعتبارسنجی توسط کارشناسان ویلاسنتو انجام می‌شود و صرفاً نشان‌دهنده بررسی واقعی است؛ به‌معنای ضمانت قانونی نیست.
+          </p>
+          <div className="flex gap-2">
+            <Button disabled={m.isPending} onClick={() => m.mutate()}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              ثبت درخواست
+            </Button>
+            <Button variant="outline" onClick={onClose}>انصراف</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -686,5 +834,350 @@ function ProfileTab({ me }: { me: NonNullable<Me> }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ───────────────── Hunter (شکارچی ملک + بازار معکوس) ─────────────────
+type SavedSearchItem = {
+  id: string; name: string; queryUrl: string; summary: string;
+  lastCount: number; lastRunAt: string; createdAt: string;
+};
+type MyReqOffer = {
+  id: string; status: string; message: string; createdAt: string; offerer: string;
+  property: { id: string; code: string; title: string; url: string; price: string; image: string | null };
+};
+type MyReqItem = {
+  id: string; name: string; transactionTypeLabel: string; propertyTypeLabel: string;
+  city: string | null; region: string | null; statusLabel: string;
+  minPrice: number | null; maxPrice: number | null;
+  description: string; createdAt: string; offersCount: number;
+  offers?: MyReqOffer[];
+};
+type LoyaltyT = {
+  code: string; balance: number; referredCount: number; earnedTotal: number;
+  ledger: { id: string; amount: number; kind: string; note: string | null; createdAt: string }[];
+};
+
+type OpenReqItem = {
+  id: string; name: string; transactionTypeLabel: string; propertyTypeLabel: string;
+  city: string | null; region: string | null; minPrice: number | null; maxPrice: number | null;
+  minSize: number | null; minBedrooms: number | null; description: string;
+  offersCount: number; createdAt: string;
+};
+
+function HunterTab({ me }: { me: NonNullable<Me> }) {
+  const qc = useQueryClient();
+  const { data: saved, isLoading: savedLoading } = useQuery({
+    queryKey: ["saved-searches"],
+    queryFn: () => api.get<{ items: SavedSearchItem[] }>("/api/me/saved-searches"),
+  });
+  const { data: mine, isLoading: mineLoading } = useQuery({
+    queryKey: ["my-requests"],
+    queryFn: () => api.get<{ items: MyReqItem[] }>("/api/me/requests"),
+  });
+  const isListingUser = me.role === "OWNER" || me.role === "AGENT" || me.role === "ADMIN" || me.role === "SUPER_ADMIN";
+  const { data: openReqs } = useQuery({
+    queryKey: ["open-requests"],
+    queryFn: () => api.get<{ items: OpenReqItem[] }>("/api/requests?pageSize=12"),
+    enabled: isListingUser,
+  });
+  const { data: listings } = useQuery({
+    queryKey: ["my-listings"],
+    queryFn: () => api.get<{ items: MyListing[] }>("/api/me/listings"),
+    enabled: isListingUser,
+  });
+
+  const loyalty = useQuery({
+    queryKey: ["my-loyalty"],
+    queryFn: () => api.get<LoyaltyT>("/api/me/loyalty"),
+  });
+
+  const digest = useQuery({
+    queryKey: ["bot-digest"],
+    queryFn: () => api.get<{ items: { id: string; provider: string; chatTitle: string | null; digestOptIn: boolean }[] }>("/api/me/bot-digest"),
+  });
+
+  const digestToggle = useMutation({
+    mutationFn: (v: { digestOptIn: boolean; bindingId?: string }) =>
+      api.post("/api/me/bot-digest", v),
+    onSuccess: () => {
+      toast.success("تنظیم گزارش هفتگی ذخیره شد");
+      qc.invalidateQueries({ queryKey: ["bot-digest"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const delSearch = useMutation({
+    mutationFn: (id: string) => api.del(`/api/me/saved-searches/${id}`),
+    onSuccess: () => { toast.success("حذف شد"); qc.invalidateQueries({ queryKey: ["saved-searches"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const respondOffer = useMutation({
+    mutationFn: (v: { requestId: string; offerId: string; action: "ACCEPT" | "REJECT" }) =>
+      api.post(`/api/requests/${v.requestId}/offers`, { offerId: v.offerId, action: v.action }),
+    onSuccess: () => { toast.success("ثبت شد"); qc.invalidateQueries({ queryKey: ["my-requests"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const [offerTarget, setOfferTarget] = useState<OpenReqItem | null>(null);
+  const publishable = (listings?.items ?? []).filter((l) => l.status === "PUBLISHED");
+
+  return (
+    <div className="space-y-8">
+      {/* جست‌وجوهای ذخیره‌شده */}
+      <section>
+        <h2 className="mb-3 flex items-center gap-2 text-base font-bold"><BookmarkPlus className="h-4 w-4" /> جست‌وجوهای ذخیره‌شده (شکارچی ملک)</h2>
+        {savedLoading ? (
+          <div className="h-20 animate-pulse rounded-xl bg-muted" />
+        ) : !saved || saved.items.length === 0 ? (
+          <EmptyState icon={<Target className="h-8 w-8" />} title="هنوز جست‌وجویی ذخیره نکرده‌اید"
+            desc="در صفحهٔ جست‌وجو، فیلترها را تنظیم و «ذخیره جست‌وجو» را بزنید؛ آگهی‌های تازهٔ هم‌خوان را همین‌جا و با اعلان دنبال می‌کنید." />
+        ) : (
+          <div className="grid gap-2 md:grid-cols-2">
+            {saved.items.map((it) => (
+              <div key={it.id} className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{it.name}</div>
+                  <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{it.summary}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    آخرین بررسی: {faDateTime(it.lastRunAt)} · {faNum(it.lastCount)} آگهی تازه
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button size="sm" variant="outline" onClick={() => { window.location.hash = "#/search" + it.queryUrl; }}>
+                    مشاهده
+                  </Button>
+                  <Button size="sm" variant="ghost" aria-label="حذف" onClick={() => delSearch.mutate(it.id)}>
+                    <TrashIcon className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* درخواست‌های من + پیشنهادها */}
+      <section>
+        <h2 className="mb-3 flex items-center gap-2 text-base font-bold"><HandshakeIcon className="h-4 w-4" /> درخواست‌های من در بازار معکوس</h2>
+        {mineLoading ? (
+          <div className="h-20 animate-pulse rounded-xl bg-muted" />
+        ) : !mine || mine.items.length === 0 ? (
+          <EmptyState icon={<HandshakeIcon className="h-8 w-8" />} title="درخواستی ثبت نکرده‌اید"
+            desc="از صفحهٔ «بازار معکوس» درخواست ملک ثبت کنید تا مالکان و مشاوران ملک هم‌خوان را معرفی کنند." />
+        ) : (
+          <div className="space-y-3">
+            {mine.items.map((r) => (
+              <div key={r.id} className="rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge variant="secondary">{r.propertyTypeLabel}</Badge>
+                    <Badge variant="outline">{r.transactionTypeLabel}</Badge>
+                    <Badge variant={r.statusLabel === "باز" ? "default" : "outline"}>{r.statusLabel}</Badge>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{faDateTime(r.createdAt)}</span>
+                </div>
+                <div className="mt-2 text-sm">
+                  {(r.minPrice != null || r.maxPrice != null)
+                    ? `${r.minPrice != null ? "از " + shortMoney(r.minPrice) : ""}${r.minPrice != null && r.maxPrice != null ? " " : ""}${r.maxPrice != null ? "تا " + shortMoney(r.maxPrice) : ""}`
+                    : "بدون سقف قیمت"}
+                  {r.city ? ` · ${r.city}${r.region ? " — " + r.region : ""}` : ""}
+                </div>
+                {r.description && <p className="mt-1 text-xs text-muted-foreground">{r.description}</p>}
+                {(r.offers?.length ?? 0) > 0 && (
+                  <div className="mt-3 space-y-2 border-t pt-3">
+                    {r.offers!.map((o) => (
+                      <div key={o.id} className="rounded-lg bg-muted/40 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <a href={"/#" + o.property.url} className="text-sm font-medium hover:underline">{o.property.title}</a>
+                          <span className="text-xs font-semibold">{o.property.price}</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="text-xs text-muted-foreground">{o.offerer} · {faDateTime(o.createdAt)}</span>
+                          {o.status === "SENT" ? (
+                            <div className="flex gap-1">
+                              <Button size="sm" disabled={respondOffer.isPending} onClick={() => respondOffer.mutate({ requestId: r.id, offerId: o.id, action: "ACCEPT" })}>پذیرش</Button>
+                              <Button size="sm" variant="outline" disabled={respondOffer.isPending} onClick={() => respondOffer.mutate({ requestId: r.id, offerId: o.id, action: "REJECT" })}>رد</Button>
+                            </div>
+                          ) : (
+                            <Badge variant={o.status === "ACCEPTED" ? "default" : "outline"}>{o.status === "ACCEPTED" ? "پذیرفته‌شده" : "ردشده"}</Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* وفاداری و کد معرفی */}
+      <section>
+        <h2 className="mb-3 flex items-center gap-2 text-base font-bold"><Gift className="h-4 w-4" /> کد معرفی و اعتبار وفاداری</h2>
+        {loyalty.data && (
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-xl border bg-card p-4">
+              <div className="text-xs text-muted-foreground">کد معرفی شما</div>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span dir="ltr" className="text-lg font-black tracking-wider">{loyalty.data.code}</span>
+                <Button size="sm" variant="outline" onClick={() => {
+                  const url = `${window.location.origin}/#/account?ref=${loyalty.data!.code}`;
+                  navigator.clipboard.writeText(`با کد ${loyalty.data!.code} در ویلاسنتو ثبت‌نام کن: ${url}`).then(() => toast.success("متن معرفی کپی شد")).catch(() => toast.error("کپی ناموفق بود"));
+                }}>کپی</Button>
+              </div>
+              <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+                این کد را در فرم ثبت‌نام وارد کنید یا برای دوستانتان بفرستید؛ با تکمیل نخستین رزروِ هر کاربر معرفی‌شده، اعتبار هدیه به حساب شما اضافه می‌شود.
+              </p>
+            </div>
+            <div className="rounded-xl border bg-card p-4 text-center">
+              <div className="text-xs text-muted-foreground">اعتبار فعلی</div>
+              <div className="mt-1 text-xl font-black">{money(loyalty.data.balance)} تومان</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">مجموع دریافتی: {money(loyalty.data.earnedTotal)}</div>
+            </div>
+            <div className="rounded-xl border bg-card p-4">
+              <div className="text-xs text-muted-foreground">کاربران معرفی‌شده: {faNum(loyalty.data.referredCount)}</div>
+              <div className="mt-2 max-h-28 overflow-y-auto text-[11px] leading-5">
+                {loyalty.data.ledger.length === 0 ? (
+                  <span className="text-muted-foreground">هنوز تراکنشی ثبت نشده است.</span>
+                ) : loyalty.data.ledger.map((l) => (
+                  <div key={l.id} className="flex items-center justify-between border-b py-1 last:border-0">
+                    <span className="line-clamp-1 text-muted-foreground">{l.note ?? l.kind}</span>
+                    <span className={cn("font-bold", l.amount > 0 ? "text-emerald-600" : "text-muted-foreground")}>
+                      {l.amount > 0 ? "+" : ""}{l.amount === 0 ? "—" : money(l.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* گزارش هفتگی ربات (فقط با رضایت شما) */}
+      <section>
+        <h2 className="mb-3 flex items-center gap-2 text-base font-bold"><Mail className="h-4 w-4" /> گزارش هفتگی در ربات</h2>
+        {digest.data && digest.data.items.length > 0 ? (
+          <div className="space-y-2">
+            {digest.data.items.map((b) => (
+              <div key={b.id} className="flex items-center justify-between rounded-xl border bg-card p-3">
+                <div>
+                  <div className="text-sm font-semibold">ربات {b.provider === "BALE" ? "بله" : "تلگرام"} {b.chatTitle ? `— ${b.chatTitle}` : ""}</div>
+                  <div className="text-[11px] text-muted-foreground">خلاصهٔ هفتگی جست‌وجوها و آمار آگهی‌های شما، فقط شنبه‌ها</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant={b.digestOptIn ? "default" : "outline"}
+                  disabled={digestToggle.isPending}
+                  onClick={() => digestToggle.mutate({ digestOptIn: !b.digestOptIn, bindingId: b.id })}
+                >
+                  {b.digestOptIn ? "فعال" : "غیرفعال"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+            برای دریافت گزارش هفتگی، ابتدا در پنل مدیریت ربات‌ها «اتصال حساب مدیر» را انجام دهید تا چت شما متصل شود.
+          </p>
+        )}
+      </section>
+
+      {/* برای مالک/مشاور: درخواست‌های باز و معرفی ملک */}
+      {isListingUser && (
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-base font-bold"><Target className="h-4 w-4" /> درخواست‌های باز مشتریان</h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            درخواست‌هایی که مشتریان ثبت کرده‌اند؛ اگر یکی از آگهی‌های منتشرشدهٔ شما هم‌خوان است، معرفی کنید.
+          </p>
+          {!openReqs || openReqs.items.length === 0 ? (
+            <EmptyState icon={<Target className="h-8 w-8" />} title="درخواست بازی ثبت نشده است" />
+          ) : (
+            <div className="grid gap-2 md:grid-cols-2">
+              {openReqs.items.map((r) => (
+                <div key={r.id} className="rounded-xl border bg-card p-3">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge variant="secondary">{r.propertyTypeLabel}</Badge>
+                    <Badge variant="outline">{r.transactionTypeLabel}</Badge>
+                    {r.city && <span className="text-muted-foreground">{r.city}</span>}
+                  </div>
+                  <div className="mt-2 text-sm font-semibold">
+                    {(r.minPrice != null || r.maxPrice != null)
+                      ? `${r.minPrice != null ? "از " + shortMoney(r.minPrice) : ""}${r.minPrice != null && r.maxPrice != null ? " " : ""}${r.maxPrice != null ? "تا " + shortMoney(r.maxPrice) : ""}`
+                      : "بدون سقف قیمت"}
+                    {r.minBedrooms ? ` · ${faNum(r.minBedrooms)}+ خوابه` : ""}
+                    {r.minSize ? ` · ${faNum(r.minSize)}+ متر` : ""}
+                  </div>
+                  {r.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{r.description}</p>}
+                  <Button size="sm" variant="outline" className="mt-2" onClick={() => setOfferTarget(r)}>
+                    <HandshakeIcon className="ml-1 h-3 w-3" /> معرفی ملک هم‌خوان
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <OfferDialog
+        request={offerTarget}
+        onClose={() => setOfferTarget(null)}
+        listings={publishable.map((l) => ({ id: l.id, title: l.title, code: l.code }))}
+      />
+    </div>
+  );
+}
+
+function OfferDialog({ request, onClose, listings }: {
+  request: OpenReqItem | null;
+  onClose: () => void;
+  listings: { id: string; title: string; code: string }[];
+}) {
+  const qc = useQueryClient();
+  const [propertyId, setPropertyId] = useState("");
+  const [message, setMessage] = useState("");
+  const offer = useMutation({
+    mutationFn: () => api.post(`/api/requests/${request!.id}/offers`, { propertyId, message }),
+    onSuccess: () => {
+      toast.success("ملک معرفی شد؛ درخواست‌دهنده مطلع می‌شود");
+      qc.invalidateQueries({ queryKey: ["open-requests"] });
+      onClose();
+      setPropertyId(""); setMessage("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Dialog open={!!request} onOpenChange={(v) => (!v ? onClose() : null)}>
+      <DialogContent className="sm:max-w-md" dir="rtl">
+        <DialogHeader>
+          <DialogTitle>معرفی ملک هم‌خوان</DialogTitle>
+          <DialogDescription>
+            {request ? `${request.propertyTypeLabel} — ${request.transactionTypeLabel}${request.city ? " در " + request.city : ""}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {listings.length === 0 ? (
+          <p className="text-sm text-muted-foreground">آگهی منتشرشده‌ای ندارید؛ ابتدا یک آگهی را منتشر کنید.</p>
+        ) : (
+          <div className="grid gap-3">
+            <div className="grid gap-1">
+              <Label htmlFor="of-prop">انتخاب آگهی</Label>
+              <Select value={propertyId} onValueChange={setPropertyId}>
+                <SelectTrigger id="of-prop"><SelectValue placeholder="یکی از آگهی‌های منتشرشدهٔ شما" /></SelectTrigger>
+                <SelectContent>
+                  {listings.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>{l.title} ({l.code})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="of-msg">پیام کوتاه (اختیاری)</Label>
+              <Input id="of-msg" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="مثلاً: سند تک‌برگ، دسترسی خوب" />
+            </div>
+            <Button disabled={offer.isPending || !propertyId} onClick={() => offer.mutate()}>معرفی ملک</Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

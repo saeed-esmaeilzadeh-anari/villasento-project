@@ -8,6 +8,7 @@ import { faDate, faDateTime, faNum, money } from "@/lib/fa";
 import { EmptyState } from "@/components/site/misc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -92,9 +93,18 @@ export function BookingsTab() {
     mutationFn: (id: string) => api.patch<{ id: string; status: string }>(`/api/bookings/${id}`, { action: "cancel" }),
     onSuccess: () => {
       toast.success("رزرو با موفقیت لغو شد");
+      setPreviewFor(null);
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
     },
     onError: (error) => toast.error((error as Error).message || "لغو رزرو ناموفق بود"),
+  });
+
+  // پیش‌نمایش شفاف لغو: قبل از تأیید، جریمه و مبلغ بازگشتی را نشان می‌دهد
+  const [previewFor, setPreviewFor] = useState<string | null>(null);
+  const previewQuery = useQuery({
+    queryKey: ["cancel-preview", previewFor],
+    queryFn: () => api.get<CancelPreviewT>(`/api/bookings/${previewFor}/cancel-preview`),
+    enabled: !!previewFor,
   });
 
   const bookings = bookingsQuery.data ?? [];
@@ -198,9 +208,7 @@ export function BookingsTab() {
                         variant="outline"
                         className="w-full text-red-700 hover:bg-red-50 hover:text-red-800"
                         disabled={cancelMutation.isPending}
-                        onClick={() => {
-                          if (window.confirm(`آیا از لغو رزرو ${booking.code} مطمئن هستید؟`)) cancelMutation.mutate(booking.id);
-                        }}
+                        onClick={() => setPreviewFor(booking.id)}
                       >
                         <XCircle className="h-3.5 w-3.5" /> لغو رزرو
                       </Button>
@@ -236,6 +244,75 @@ export function BookingsTab() {
           })}
         </div>
       )}
+    <CancelPreviewDialog
+        open={!!previewFor}
+        onClose={() => setPreviewFor(null)}
+        preview={previewQuery.data}
+        loading={previewQuery.isLoading}
+        busy={cancelMutation.isPending}
+        onConfirm={() => previewFor && cancelMutation.mutate(previewFor)}
+      />
     </section>
+  );
+}
+
+type CancelPreviewT = {
+  canCancelNow: boolean; status: string; checkIn: string; daysToCheckIn: number;
+  cancelPolicy: string; policyLabel: string;
+  tiers: { untilDays: number; percent: number }[];
+  penaltyPercent: number; penaltyAmount: number; refundAmount: number; paidAmount: number;
+};
+
+function CancelPreviewDialog({ open, onClose, preview, loading, busy, onConfirm }: {
+  open: boolean; onClose: () => void; preview: CancelPreviewT | undefined; loading: boolean;
+  busy: boolean; onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(v) => (!v ? onClose() : null)}>
+      <DialogContent className="sm:max-w-md" dir="rtl">
+        <DialogHeader>
+          <DialogTitle>بررسی شرایط لغو رزرو</DialogTitle>
+          <DialogDescription>بر اساس سیاست لغو میزبان؛ پیش از تأیید، دقیقاً بدانید چه مبلغی بازمی‌گردد.</DialogDescription>
+        </DialogHeader>
+        {loading || !preview ? (
+          <div className="py-6 text-center text-sm text-muted-foreground">در حال محاسبهٔ شرایط…</div>
+        ) : !preview.canCancelNow ? (
+          <p className="rounded-lg bg-muted p-3 text-sm">این رزرو در وضعیت فعلی قابل لغو نیست.</p>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2">
+              <span>سیاست لغو</span>
+              <span className="font-bold">{preview.policyLabel}</span>
+            </div>
+            <div className="flex items-center justify-between px-3">
+              <span>فاصله تا ورود</span>
+              <span className="font-bold">{faNum(Math.max(0, preview.daysToCheckIn))} شب</span>
+            </div>
+            {preview.penaltyAmount > 0 ? (
+              <>
+                <div className="flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2 text-amber-800">
+                  <span>جریمهٔ لغو ({faNum(preview.penaltyPercent)}٪)</span>
+                  <span className="font-bold">{money(preview.penaltyAmount)} تومان</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-800">
+                  <span>مبلغ بازگشتی</span>
+                  <span className="font-bold">{money(preview.refundAmount)} تومان</span>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-800">
+                لغو این رزرو جریمه‌ای ندارد؛ {preview.paidAmount > 0 ? `${money(preview.paidAmount)} تومان به‌طور کامل بازمی‌گردد.` : "مبلغی پرداخت نشده است."}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="outline" onClick={onClose} disabled={busy}>انصراف</Button>
+              <Button type="button" variant="destructive" onClick={onConfirm} disabled={busy}>
+                {busy ? "در حال لغو…" : "تأیید لغو رزرو"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

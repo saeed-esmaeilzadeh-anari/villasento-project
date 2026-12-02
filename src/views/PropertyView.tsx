@@ -12,6 +12,7 @@ import { faNum, faDateTime, priceLine, shortMoney, TRANSACTION_TYPE_LABELS, PROP
 import { ImageGallery, PropertyStatusBadge } from "@/components/site/misc";
 import { SmartImage } from "@/components/site/SmartImage";
 import { TrustPanel } from "@/components/site/TrustPanel";
+import { PriceInsightCard } from "@/components/site/PriceInsightCard";
 import { MapView } from "@/components/site/MapView";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { Button } from "@/components/ui/button";
@@ -207,6 +208,9 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
 
       {/* trust & verification strip (real rows only) */}
       <TrustPanel trust={p.trust} className="mb-6" />
+
+      {/* تحلیل قیمت شفاف (فقط داده واقعی) */}
+      {p.transactionType !== "STAY" && <PriceInsightCard propertyId={p.id} />}
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* main */}

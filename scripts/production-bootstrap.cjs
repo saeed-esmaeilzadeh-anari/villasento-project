@@ -254,7 +254,85 @@ const TRUST_INDEXES_SQL = [
 ];
 
 const TRUST_TABLE_NAMES = ["PropertyVerification", "VerificationEvent"];
+// ── Growth tables (Phases 2 & 5: Hunter / reverse market / loyalty / digest) ──
+// Purely additive: CREATE TABLE IF NOT EXISTS / ADD COLUMN → safe on every boot.
+const GROWTH_TABLES_SQL = [
+  'CREATE TABLE IF NOT EXISTS "SavedSearch" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"userId" TEXT NOT NULL, ' +
+    '"name" TEXT NOT NULL, ' +
+    '"queryJson" TEXT NOT NULL, ' +
+    '"lastRunAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"lastCount" INTEGER NOT NULL DEFAULT 0, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "SavedSearch_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "PropertyRequest" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"userId" TEXT, ' +
+    '"name" TEXT NOT NULL, ' +
+    '"phone" TEXT NOT NULL, ' +
+    '"transactionType" TEXT NOT NULL, ' +
+    '"propertyType" TEXT NOT NULL, ' +
+    '"cityId" TEXT, "regionId" TEXT, ' +
+    '"minPrice" REAL, "maxPrice" REAL, "minSize" INTEGER, "minBedrooms" INTEGER, ' +
+    '"description" TEXT NOT NULL DEFAULT \'\', ' +
+    '"status" TEXT NOT NULL DEFAULT \'OPEN\', ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    '"updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "PropertyRequest_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyRequest_cityId_fkey" FOREIGN KEY ("cityId") REFERENCES "City" ("id") ON DELETE SET NULL ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyRequest_regionId_fkey" FOREIGN KEY ("regionId") REFERENCES "Region" ("id") ON DELETE SET NULL ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "PropertyRequestOffer" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"requestId" TEXT NOT NULL, ' +
+    '"propertyId" TEXT NOT NULL, ' +
+    '"userId" TEXT NOT NULL, ' +
+    '"message" TEXT NOT NULL DEFAULT \'\', ' +
+    '"status" TEXT NOT NULL DEFAULT \'SENT\', ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "PropertyRequestOffer_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "PropertyRequest" ("id") ON DELETE CASCADE ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyRequestOffer_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property" ("id") ON DELETE CASCADE ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyRequestOffer_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE, ' +
+    'CONSTRAINT "PropertyRequestOffer_requestId_propertyId_key" UNIQUE ("requestId", "propertyId")' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "ReferralAccount" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"userId" TEXT NOT NULL, ' +
+    '"code" TEXT NOT NULL, ' +
+    '"creditBalance" INTEGER NOT NULL DEFAULT 0, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "ReferralAccount_userId_key" UNIQUE ("userId"), ' +
+    'CONSTRAINT "ReferralAccount_code_key" UNIQUE ("code"), ' +
+    'CONSTRAINT "ReferralAccount_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "ReferralLedger" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, ' +
+    '"accountId" TEXT NOT NULL, ' +
+    '"amount" INTEGER NOT NULL, ' +
+    '"kind" TEXT NOT NULL, ' +
+    '"sourceRef" TEXT, "bookingId" TEXT, "note" TEXT, ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "ReferralLedger_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "ReferralAccount" ("id") ON DELETE CASCADE ON UPDATE CASCADE' +
+  ')',
+];
 
+const GROWTH_INDEXES_SQL = [
+  'CREATE INDEX IF NOT EXISTS "SavedSearch_userId_createdAt_idx" ON "SavedSearch" ("userId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "PropertyRequest_status_createdAt_idx" ON "PropertyRequest" ("status", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "PropertyRequest_userId_idx" ON "PropertyRequest" ("userId")',
+  'CREATE INDEX IF NOT EXISTS "PropertyRequestOffer_requestId_idx" ON "PropertyRequestOffer" ("requestId")',
+  'CREATE INDEX IF NOT EXISTS "PropertyRequestOffer_userId_idx" ON "PropertyRequestOffer" ("userId")',
+  'CREATE INDEX IF NOT EXISTS "ReferralLedger_accountId_createdAt_idx" ON "ReferralLedger" ("accountId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "ReferralAccount_referredById_idx" ON "ReferralAccount" ("referredById")',
+  // AgentProfile.slug (additive column, Phase 2) + unique index
+  'CREATE UNIQUE INDEX IF NOT EXISTS "AgentProfile_slug_key" ON "AgentProfile" ("slug")',
+];
+
+const GROWTH_TABLE_NAMES = ["SavedSearch", "PropertyRequest", "PropertyRequestOffer", "ReferralAccount", "ReferralLedger"];
+
+// ── Growth tables (Phases 2 & 5: Hunter / reverse market / loyalty / digest) ──
 function parseEnvValue(raw) {
   const value = raw.trim();
   if (
@@ -598,7 +676,101 @@ async function bootstrapProductionServer() {
     await client.$disconnect().catch(() => {});
   }
 
+
+  // ── Growth tables (Phases 2 & 5, additive, idempotent) ──
+  // A failure here must NOT prevent the site from booting; growth features degrade.
+  try {
+    client = new PrismaClient({ log: ["error"] });
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const growthResult = await ensureGrowthSchema(client, normalized.filePath);
+    if (growthResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] Growth schema (Hunter/requests/loyalty) is ready.");
+    }
+  } catch (error) {
+    console.error("[VILASENTO_DB_BOOTSTRAP] Growth schema bootstrap failed — new discovery features disabled this boot:", error && error.message ? error.message : error);
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
   return { migrated: true, databasePath: normalized.filePath };
+}
+
+/**
+ * Additive growth schema migration (Phases 2 & 5).
+ * Creates SavedSearch, PropertyRequest(+Offer), ReferralAccount(+Ledger) and the
+ * AgentProfile.slug + BotChatBinding.digestOptIn columns when missing.
+ * Backed up first; idempotent; never rewrites existing rows.
+ */
+async function ensureGrowthSchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  const missingTables = GROWTH_TABLE_NAMES.filter((name) => !tableNames.has(name));
+  const slugMissing = tableNames.has("AgentProfile")
+    ? !(await columnExists(client, "AgentProfile", "slug"))
+    : false;
+  const digestMissing = tableNames.has("BotChatBinding")
+    ? !(await columnExists(client, "BotChatBinding", "digestOptIn"))
+    : false;
+  const referredByMissing = tableNames.has("ReferralAccount")
+    ? !(await columnExists(client, "ReferralAccount", "referredById"))
+    : false;
+  if (!missingTables.length && !slugMissing && !digestMissing && !referredByMissing) return { migrated: false };
+
+  const backup = await createSafetyBackup(databasePath, "pre-growth-schema-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Growth schema is incomplete (missing: " +
+      [
+        missingTables.join(", ") || "-",
+        slugMissing ? "AgentProfile.slug" : "",
+        digestMissing ? "BotChatBinding.digestOptIn" : "",
+      ].filter(Boolean).join(", ") +
+      "); safety backup " + (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  await client.$transaction(
+    async (tx) => {
+      for (const statement of GROWTH_TABLES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+      // Re-evaluate the additive columns AFTER table creation: a table that
+      // did not exist before this migration is created here with its base
+      // shape only, so the ALTERs must run against the post-create state.
+      // (Pre-existing tables keep the flags computed above.)
+      const slugNeeded = slugMissing || !(await columnExists(tx, "AgentProfile", "slug"));
+      const digestNeeded = digestMissing || !(await columnExists(tx, "BotChatBinding", "digestOptIn"));
+      const referredByNeeded = referredByMissing || !(await columnExists(tx, "ReferralAccount", "referredById"));
+      if (slugNeeded) {
+        await tx.$executeRawUnsafe('ALTER TABLE "AgentProfile" ADD COLUMN "slug" TEXT');
+      }
+      if (digestNeeded) {
+        await tx.$executeRawUnsafe('ALTER TABLE "BotChatBinding" ADD COLUMN "digestOptIn" BOOLEAN NOT NULL DEFAULT false');
+      }
+      if (referredByNeeded) {
+        await tx.$executeRawUnsafe('ALTER TABLE "ReferralAccount" ADD COLUMN "referredById" TEXT');
+      }
+      for (const statement of GROWTH_INDEXES_SQL) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  const after = await getTableNames(client);
+  const stillMissing = GROWTH_TABLE_NAMES.filter((name) => !after.has(name));
+  if (stillMissing.length) {
+    throw new Error("Growth schema migration is incomplete: missing " + stillMissing.join(", "));
+  }
+  // Verify the additive columns as well — table presence alone is not enough
+  // (see the post-create re-check above).
+  for (const [tableName, columnName] of [
+    ["AgentProfile", "slug"],
+    ["BotChatBinding", "digestOptIn"],
+    ["ReferralAccount", "referredById"],
+  ]) {
+    if (after.has(tableName) && !(await columnExists(client, tableName, columnName))) {
+      throw new Error('Growth schema migration is incomplete: missing "' + tableName + '"."' + columnName + '"');
+    }
+  }
+  return { migrated: true };
 }
 
 /**
@@ -699,3 +871,39 @@ module.exports = {
   ensureTrustSchema,
   createSafetyBackup,
 };
+
+// ── CLI entry ────────────────────────────────────────────────────────────────
+// Lets the additive, safety-backed-up schema bootstrap run standalone:
+//   node scripts/production-bootstrap.cjs
+// It is also wired into `npm run build`, so every production build migrates
+// its own SQLite database BEFORE `next build` prerenders /sitemap.xml —
+// a build can therefore never fail on an out-of-date database.
+if (require.main === module) {
+  // resolve the application root (parent of scripts/) and surface the same
+  // .env priority chain readDatabaseUrl uses, without overriding real env vars
+  const projectRoot = path.resolve(__dirname, "..");
+  if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim()) {
+    for (const fileName of [".env.production.local", ".env.local", ".env.production", ".env"]) {
+      try {
+        const contents = fs.readFileSync(path.join(projectRoot, fileName), "utf8");
+        const match = /^\s*(?:export\s+)?DATABASE_URL\s*=\s*(.*)\s*$/.exec(contents);
+        if (match) {
+          let value = match[1].trim();
+          if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.slice(1, -1);
+          }
+          if (value) { process.env.DATABASE_URL = value; break; }
+        }
+      } catch { continue; }
+    }
+  }
+  bootstrapProductionServer()
+    .then((result) => {
+      console.log("[VILASENTO_DB_BOOTSTRAP] Ready: " + result.databasePath);
+      process.exit(0);
+    })
+    .catch((error) => {
+      console.error("[VILASENTO_DB_BOOTSTRAP] FAILED:", error && error.message ? error.message : error);
+      process.exit(1);
+    });
+}

@@ -3,6 +3,7 @@ import { badRequest, forbidden, notFound, unauthorized } from "../http";
 import { audit } from "../audit";
 import { requireUser, type SafeUser } from "../session";
 import { getCancelPolicy, getSetting, getSettingNumber } from "../settings";
+import { creditReferralOnCompletedBooking } from "./loyalty";
 import { diffDays, isValidDateStr, nightsOf, isWeekend, todayStr } from "../dates";
 
 // ───────────────────────── Status constants ─────────────────────────
@@ -242,6 +243,7 @@ export async function expireStaleHolds() {
     await db.bookingEvent.create({
       data: { bookingId: b.id, type: "STATUS_CHANGED", fromStatus: BOOKING_STATUS.CONFIRMED, toStatus: BOOKING_STATUS.COMPLETED },
     });
+    void creditReferralOnCompletedBooking(b.id);
     await notify(b.userId, "BOOKING", "اقامت شما تکمیل شد", `رزرو ${b.code} تکمیل شد؛ تجربه‌تان را با ثبت نظر به اشتراک بگذارید.`, "/account?tab=bookings");
   }
   return expired.count + staleConfirmed.length;
@@ -353,6 +355,7 @@ export async function completeBooking(user: SafeUser, id: string) {
   if (booking.checkOut > todayStr()) throw badRequest("تاریخ خروج هنوز نرسیده است");
   const updated = await db.booking.update({ where: { id }, data: { status: BOOKING_STATUS.COMPLETED } });
   await addEvent(id, "STATUS_CHANGED", booking.status, BOOKING_STATUS.COMPLETED, user.id);
+  void creditReferralOnCompletedBooking(id);
   await notify(booking.userId, "BOOKING", "اقامت شما تکمیل شد", "تجربه‌تان از این اقامتگاه را با ثبت نظر به اشتراک بگذارید.", "/account?tab=bookings");
   return updated;
 }
@@ -401,3 +404,40 @@ export async function trackByCode(code: string) {
 }
 
 export { requireUser, unauthorized };
+
+// ───────────────────────── Phase 4: honest cancellation preview ─────────────────────────
+/**
+ * GET preview — shows the guest exactly what cancelling NOW would cost,
+ * before they confirm. Same tier logic as cancelBooking (single source of truth).
+ */
+export async function cancelPreview(user: SafeUser, id: string) {
+  const { booking, isOwner, isHost } = await loadBookingFor(id, user);
+  if (!isOwner && !isHost) throw forbidden();
+  const cancellable = [BOOKING_STATUS.PENDING_PAYMENT, BOOKING_STATUS.PENDING_APPROVAL, BOOKING_STATUS.CONFIRMED];
+  const canCancelNow = cancellable.includes(booking.status as (typeof cancellable)[number]);
+
+  const daysToCheckIn = diffDays(todayStr(), booking.checkIn);
+  const tiers = await getCancelPolicy(booking.property.cancelPolicy);
+  let penaltyPercent = 0;
+  if (canCancelNow && booking.status === BOOKING_STATUS.CONFIRMED) {
+    for (const t of tiers) {
+      if (daysToCheckIn >= t.untilDays) { penaltyPercent = t.percent; break; }
+    }
+  }
+  const penalty = booking.status === BOOKING_STATUS.CONFIRMED
+    ? Math.round((booking.totalAmount * penaltyPercent) / 100)
+    : 0;
+  return {
+    canCancelNow,
+    status: booking.status,
+    checkIn: booking.checkIn,
+    daysToCheckIn,
+    cancelPolicy: booking.property.cancelPolicy,
+    policyLabel: booking.property.cancelPolicy === "FLEXIBLE" ? "منعطف" : booking.property.cancelPolicy === "MODERATE" ? "متوسط" : "سخت‌گیرانه",
+    tiers: tiers.map((t) => ({ untilDays: t.untilDays, percent: t.percent })),
+    penaltyPercent,
+    penaltyAmount: penalty,
+    refundAmount: booking.status === BOOKING_STATUS.CONFIRMED ? booking.totalAmount - penalty : booking.totalAmount,
+    paidAmount: booking.status === BOOKING_STATUS.CONFIRMED ? booking.totalAmount : 0,
+  };
+}

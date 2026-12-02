@@ -13,73 +13,151 @@ import {
 } from "@/server/seoIndexability";
 import { siteUrl } from "@/lib/seoJson";
 
-export const revalidate = 3600;
+// The sitemap must always reflect the database of the server that serves it.
+// VillaSento is built on a different machine than it runs on (Windows build →
+// cPanel host), so a build-time prerender would ship the BUILD machine's data.
+// force-dynamic regenerates it per request from the host's own SQLite file;
+// crawler traffic to sitemap.xml is tiny, and `safe()` below keeps one failing
+// section from ever breaking the response.
+export const dynamic = "force-dynamic";
+
+/**
+ * One failing section must never break the whole sitemap response. If a query
+ * runs against an out-of-date database (e.g. a SQLite file missing Phase 4/5
+ * columns), that section degrades to "no URLs" with a logged reason, while
+ * every other section stays complete. The full set of URLs returns
+ * automatically once the database schema is brought up to date
+ * (scripts/production-bootstrap.cjs adds the missing columns additively, with
+ * a safety backup, and never rewrites rows).
+ */
+async function safe<T>(query: Promise<T>, section: string, fallback: T): Promise<T> {
+  try {
+    return await query;
+  } catch (error) {
+    console.error(
+      `[sitemap] section "${section}" degraded to empty — database schema may be behind; run scripts/production-bootstrap.cjs. Reason:`,
+      error instanceof Error ? error.message : error
+    );
+    return fallback;
+  }
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, cityMaxUpdates, stayProperties, stayCityCounts, stayRegionCounts] = await Promise.all([
-    db.property.findMany({
-      // Bookable stays (transactionType STAY) are indexed under /stay/{slug}
-      // below — keeping them out of /property/ prevents one listing having
-      // two canonical, self-referencing URLs in the sitemap.
-      where: { ...publishedPropertyWhere(now), transactionType: { not: "STAY" } },
-      select: { slug: true, updatedAt: true },
-      take: 50000,
-      orderBy: { updatedAt: "desc" },
-    }),
-    db.article.findMany({
-      where: { isPublished: true },
-      select: { slug: true, content: true, updatedAt: true },
-      take: 5000,
-      orderBy: { updatedAt: "desc" },
-    }),
-    db.cmsPage.findMany({
-      where: { isPublished: true },
-      select: { slug: true, content: true, updatedAt: true },
-      take: 1000,
-      orderBy: { updatedAt: "desc" },
-    }),
-    db.city.findMany({
-      where: { properties: { some: publishedPropertyWhere(now) } },
-      select: { id: true, name: true },
-      take: 2000,
-      orderBy: { name: "asc" },
-    }),
-    indexableRegions(now),
-    Promise.all(LANDINGS.map(async (landing) => ({
-      slug: landing.slug,
-      count: await landingInventoryCount(landing, now),
-    }))),
-    db.property.groupBy({
-      by: ["cityId"],
-      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
-      _count: { _all: true },
-    }),
+  const [properties, articles, pages, cities, regions, landingCounts, cityCounts, cityMaxUpdates, stayProperties, stayCityCounts, stayRegionCounts, agents] = await Promise.all([
+    safe(
+      db.property.findMany({
+        // Bookable stays (transactionType STAY) are indexed under /stay/{slug}
+        // below — keeping them out of /property/ prevents one listing having
+        // two canonical, self-referencing URLs in the sitemap.
+        where: { ...publishedPropertyWhere(now), transactionType: { not: "STAY" } },
+        select: { slug: true, updatedAt: true },
+        take: 50000,
+        orderBy: { updatedAt: "desc" },
+      }),
+      "properties",
+      [] as Array<{ slug: string | null; updatedAt: Date }>
+    ),
+    safe(
+      db.article.findMany({
+        where: { isPublished: true },
+        select: { slug: true, content: true, updatedAt: true },
+        take: 5000,
+        orderBy: { updatedAt: "desc" },
+      }),
+      "articles",
+      [] as Array<{ slug: string | null; content: string; updatedAt: Date }>
+    ),
+    safe(
+      db.cmsPage.findMany({
+        where: { isPublished: true },
+        select: { slug: true, content: true, updatedAt: true },
+        take: 1000,
+        orderBy: { updatedAt: "desc" },
+      }),
+      "pages",
+      [] as Array<{ slug: string | null; content: string; updatedAt: Date }>
+    ),
+    safe(
+      db.city.findMany({
+        where: { properties: { some: publishedPropertyWhere(now) } },
+        select: { id: true, name: true },
+        take: 2000,
+        orderBy: { name: "asc" },
+      }),
+      "cities",
+      [] as Array<{ id: string; name: string }>
+    ),
+    safe(indexableRegions(now), "regions", [] as Awaited<ReturnType<typeof indexableRegions>>),
+    safe(
+      Promise.all(
+        LANDINGS.map(async (landing) => ({
+          slug: landing.slug,
+          count: await landingInventoryCount(landing, now),
+        }))
+      ),
+      "landings",
+      [] as Array<{ slug: string; count: number }>
+    ),
+    safe(
+      db.property.groupBy({
+        by: ["cityId"],
+        where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+        _count: { _all: true },
+      }),
+      "city-counts",
+      [] as Array<{ cityId: string | null; _count: { _all: number } }>
+    ),
     // real lastModified per city = newest published listing update
-    db.property.groupBy({
-      by: ["cityId"],
-      where: { ...publishedPropertyWhere(now), cityId: { not: null } },
-      _max: { updatedAt: true },
-    }),
+    safe(
+      db.property.groupBy({
+        by: ["cityId"],
+        where: { ...publishedPropertyWhere(now), cityId: { not: null } },
+        _max: { updatedAt: true },
+      }),
+      "city-lastmod",
+      [] as Array<{ cityId: string | null; _max: { updatedAt: Date | null } }>
+    ),
     // ── stays (bookable accommodations, /stay section) ──
     // transactionType STAY mirrors STAY_WHERE — only real bookable stays get
     // /stay/{...} URLs (a SALE/RENT listing with basePrice>0 must never leak here).
-    db.property.findMany({
-      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 } },
-      select: { slug: true, updatedAt: true },
-      take: 50000,
-      orderBy: { updatedAt: "desc" },
-    }),
-    db.property.groupBy({
-      by: ["cityId"],
-      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, cityId: { not: null } },
-      _count: { _all: true },
-    }),
-    db.property.groupBy({
-      by: ["regionId"],
-      where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, regionId: { not: null } },
-      _count: { _all: true },
-    }),
+    safe(
+      db.property.findMany({
+        where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 } },
+        select: { slug: true, updatedAt: true },
+        take: 50000,
+        orderBy: { updatedAt: "desc" },
+      }),
+      "stays",
+      [] as Array<{ slug: string | null; updatedAt: Date }>
+    ),
+    safe(
+      db.property.groupBy({
+        by: ["cityId"],
+        where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, cityId: { not: null } },
+        _count: { _all: true },
+      }),
+      "stay-city-counts",
+      [] as Array<{ cityId: string | null; _count: { _all: number } }>
+    ),
+    safe(
+      db.property.groupBy({
+        by: ["regionId"],
+        where: { ...publishedPropertyWhere(now), transactionType: "STAY", basePrice: { gt: 0 }, regionId: { not: null } },
+        _count: { _all: true },
+      }),
+      "stay-region-counts",
+      [] as Array<{ regionId: string | null; _count: { _all: number } }>
+    ),
+    safe(
+      db.agentProfile.findMany({
+        where: { isActive: true, slug: { not: null }, user: { isBlocked: false } },
+        select: { slug: true, createdAt: true },
+        take: 2000,
+      }),
+      "agents",
+      [] as Array<{ slug: string | null; createdAt: Date }>
+    ),
   ]);
 
   const indexableArticleCount = articles.filter((article) => isIndexableArticle(article.content)).length;
@@ -174,6 +252,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entries.push({
         url: siteUrl("/stay/" + encodeURIComponent(segment)),
         lastModified: stay.updatedAt,
+      });
+    }
+  }
+
+  // ── public agent profiles (slug = opt-in by admin) ──
+  for (const agent of agents) {
+    if (agent.slug && isValidSitemapSegment(agent.slug)) {
+      entries.push({
+        url: siteUrl("/agents/" + encodeURIComponent(agent.slug)),
+        lastModified: agent.createdAt,
       });
     }
   }

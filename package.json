@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "prisma generate && node scripts/verify-prisma-client.mjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
+    "build": "prisma generate && node scripts/verify-prisma-client.mjs && node scripts/production-bootstrap.cjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
     "package": "node scripts/package-deploy.mjs",
     "deploy": "npm run build && npm run package",
     "start": "node server.js",
@@ -24,7 +24,11 @@
     "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",
     "test:production-bootstrap": "node scripts/test-production-bootstrap.mjs",
     "test:seo": "node scripts/test-seo.mjs",
-    "test:bots": "node scripts/test-bots-integration.mjs"
+    "test:bots": "node scripts/test-bots-integration.mjs",
+    "test:phase1": "npx -y esbuild scripts/test-phase1-trust.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/phase1.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase1.mjs",
+    "test:phase1-http": "node scripts/test-phase1-http.mjs",
+    "test:phase25": "npx -y esbuild scripts/test-phases-2-5.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/phase25.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase25.mjs",
+    "test:phase25-http": "node scripts/test-phases-2-5-http.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -65,6 +69,7 @@
     "@tanstack/react-query": "^5.82.0",
     "@tanstack/react-table": "^8.21.3",
     "@types/leaflet": "^1.9.22",
+    "@types/qrcode": "^1.5.6",
     "bcryptjs": "^3.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -82,6 +87,7 @@
     "next-intl": "^4.3.4",
     "next-themes": "^0.4.6",
     "prisma": "6.19.3",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-day-picker": "^9.8.0",
     "react-dom": "^19.0.0",

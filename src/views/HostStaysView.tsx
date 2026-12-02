@@ -40,6 +40,12 @@ type StayForm = {
   instantBooking: boolean; images: string[]; amenityKeys: string[];
 };
 
+type EarningsT = {
+  staysCount: number; confirmedBookings: number; pendingBookings: number;
+  nightsSold: number; grossTotal: number; commissionTotal: number; payoutTotal: number;
+  occupancyPct90d: number; monthly: { month: string; payout: number; bookings: number }[];
+};
+
 type StayBooking = {
   id: string; code: string; checkIn: string; checkOut: string; nights: number; adults: number; children: number;
   guestName: string; guestPhone: string; baseAmount: number; cleaningFee: number; totalAmount: number;
@@ -117,6 +123,12 @@ function StatusChip({ status }: { status: string }) {
 export function HostStaysView() {
   const { me, loading, openAuth } = useAuth();
   const qc = useQueryClient();
+  const earnings = useQuery({
+    queryKey: ["host-earnings"],
+    queryFn: () => api.get<EarningsT>("/api/host/stays/earnings"),
+    enabled: !!me,
+  });
+
   const [tab, setTab] = useState<"stays" | "calendar" | "bookings">(() => {
     if (typeof window === "undefined") return "stays";
     return new URLSearchParams(window.location.search).get("tab") === "bookings" ? "bookings" : "stays";
@@ -444,6 +456,8 @@ export function HostStaysView() {
       </div>
 
       {tab === "stays" && (
+        <>
+        <EarningsStrip earnings={earnings.data} loading={earnings.isLoading} />
         <section className="space-y-3">
           {staysQuery.isLoading ? (
             <div className="grid gap-3 sm:grid-cols-2">{[1,2].map((n) => <div key={n} className="h-36 rounded-2xl bg-muted animate-pulse" />)}</div>
@@ -488,6 +502,7 @@ export function HostStaysView() {
             </div>
           )}
         </section>
+        </>
       )}
 
       {tab === "calendar" && (
@@ -709,4 +724,47 @@ export function HostStaysView() {
 
 function UserRoundIcon() {
   return <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-sm font-black">م</span>;
+}
+
+function EarningsStrip({ earnings, loading }: { earnings: EarningsT | undefined; loading: boolean }) {
+  if (loading) return <div className="mb-4 h-24 animate-pulse rounded-2xl bg-muted" />;
+  if (!earnings || earnings.staysCount === 0) return null;
+  const cards = [
+    { label: "درآمد خالص شما (تسویه‌شده)", value: money(earnings.payoutTotal) + " تومان" },
+    { label: "رزروهای تأیید/تکمیل", value: faNum(earnings.confirmedBookings) },
+    { label: "شب‌های فروخته‌شده", value: faNum(earnings.nightsSold) },
+    { label: "اشغال ۹۰ روز اخیر", value: faNum(earnings.occupancyPct90d) + "٪" },
+  ];
+  const maxPayout = Math.max(1, ...earnings.monthly.map((m) => m.payout));
+  return (
+    <div className="mb-5 rounded-2xl border bg-card p-4" aria-label="داشبورد درآمد میزبان">
+      <h2 className="mb-3 text-sm font-black">داشبورد درآمد میزبان (دادهٔ واقعی رزروها)</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {cards.map((c) => (
+          <div key={c.label} className="rounded-xl border p-3 text-center">
+            <div className="text-sm font-bold tabular-nums">{c.value}</div>
+            <div className="mt-1 text-[10px] text-muted-foreground">{c.label}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4">
+        <div className="mb-2 text-[11px] text-muted-foreground">خالص درآمد ماهانه (۶ ماه اخیر بر اساس تاریخ ورود)</div>
+        <div className="flex h-24 items-end gap-2" dir="ltr">
+          {earnings.monthly.map((m) => (
+            <div key={m.month} className="flex flex-1 flex-col items-center gap-1">
+              <div
+                className="w-full rounded-t bg-primary/80"
+                style={{ height: `${Math.max(4, Math.round((m.payout / maxPayout) * 72))}px` }}
+                title={`${m.month}: ${money(m.payout)} تومان — ${faNum(m.bookings)} رزرو`}
+              />
+              <span className="text-[9px] text-muted-foreground">{m.month.slice(5)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="mt-3 text-[11px] text-muted-foreground">
+        «درآمد خالص» = مجموع سهم میزبان از رزروهای تأییدشده و تکمیل‌شده پس از کسر کمیسیون؛ برآورد آینده یا عدد جعلی در این داشبورد وجود ندارد.
+      </p>
+    </div>
+  );
 }

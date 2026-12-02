@@ -56,9 +56,16 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
       password: z.string(),
       passwordConfirm: z.string(),
       fullName: z.string().optional(),
+      ref: z.string().trim().max(20).optional(),
     }));
     await limitOrThrow(`register:${ip}`, 5, 60 * 60 * 1000);
-    return ok(await AuthService.register(body.phone, body.password, body.passwordConfirm, body.fullName));
+    const res = await AuthService.register(body.phone, body.password, body.passwordConfirm, body.fullName);
+    // Attribution بعد از ساخت حساب انجام می‌شود؛ هرگز ثبت‌نام را نمی‌شکند.
+    if (body.ref && res?.user?.id) {
+      const { applyReferralOnSignup } = await import("@/server/services/loyalty");
+      await applyReferralOnSignup(res.user.id, body.ref).catch(() => {});
+    }
+    return ok(res);
   }
 
   if (action === "set-password") {

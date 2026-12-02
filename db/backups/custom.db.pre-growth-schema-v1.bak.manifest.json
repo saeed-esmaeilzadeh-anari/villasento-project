@@ -1,0 +1,7 @@
+{
+  "createdAt": "2026-12-02T16:17:22.270Z",
+  "sourceDatabase": "D:\\Project_14011118\\villasento-project\\db\\custom.db",
+  "backupDatabase": "D:\\Project_14011118\\villasento-project\\db\\backups\\custom.db.pre-growth-schema-v1.bak",
+  "sidecars": [],
+  "note": "Created automatically before an additive VillaSento schema migration."
+}

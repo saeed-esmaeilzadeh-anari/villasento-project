@@ -16,9 +16,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
-import { EmptyState, RowSkeleton } from "@/components/site/misc";
-import { useSearch } from "@/lib/store";
-import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw } from "lucide-react";
+import { EmptyState, RowSkeleton } from "@/components/site/misc";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useAuth } from "@/lib/store";
+import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw, BookmarkPlus, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
@@ -217,6 +220,50 @@ export function SearchView() {
     return n;
   }, [filters]);
 
+  // ── ذخیرهٔ جست‌وجو (شکارچی ملک) ──
+  const { me, openAuth } = useAuth();
+  const qc = useQueryClient();
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
+  const saveSearch = useMutation({
+    mutationFn: (name: string) => {
+      const q: Record<string, string> = {};
+      if (filters.tt.length) q.tt = filters.tt.join(",");
+      if (filters.types.length) q.types = filters.types.join(",");
+      if (filters.provinceId) q.provinceId = filters.provinceId;
+      if (filters.cityId) q.cityId = filters.cityId;
+      if (filters.areaId) q.areaId = filters.areaId;
+      if (filters.regions.length) q.regions = filters.regions.join(",");
+      if (filters.q) q.q = filters.q;
+      if (filters.doc) q.doc = filters.doc;
+      if (filters.minPrice != null) q.minPrice = String(filters.minPrice);
+      if (filters.maxPrice != null) q.maxPrice = String(filters.maxPrice);
+      if (filters.minLand != null) q.minLand = String(filters.minLand);
+      if (filters.maxLand != null) q.maxLand = String(filters.maxLand);
+      if (filters.minBuild != null) q.minBuild = String(filters.minBuild);
+      if (filters.maxBuild != null) q.maxBuild = String(filters.maxBuild);
+      if (filters.bedrooms != null) q.bedrooms = String(filters.bedrooms);
+      if (filters.amenities.length) q.amenities = filters.amenities.join(",");
+      if (filters.negotiable) q.negotiable = "1";
+      if (filters.featured) q.featured = "1";
+      return api.post("/api/me/saved-searches", { name, query: q });
+    },
+    onSuccess: () => {
+      toast.success("جست‌وجو ذخیره شد؛ آگهی‌های تازهٔ هم‌خوان را دنبال کنید");
+      setSaveOpen(false);
+      qc.invalidateQueries({ queryKey: ["saved-searches"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const saveOpenCheck = () => {
+    if (!me) {
+      toast.info("برای ذخیرهٔ جست‌وجو ابتدا وارد حساب شوید");
+      openAuth();
+      return;
+    }
+    setSaveOpen(true);
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       {/* header row */}
@@ -240,6 +287,10 @@ export function SearchView() {
               <SelectItem value="MOST_VIEWED">پربازدیدترین</SelectItem>
             </SelectContent>
           </Select>
+          {/* ذخیره جست‌وجو (شکارچی ملک) */}
+          <Button variant="outline" size="sm" onClick={() => saveOpenCheck()}>
+            <BookmarkPlus className="h-4 w-4" /> ذخیره جست‌وجو
+          </Button>
           {/* mobile filter */}
           <Sheet>
             <SheetTrigger asChild>
@@ -406,7 +457,22 @@ export function SearchView() {
           )}
         </div>
       </div>
+      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+        <DialogContent className="sm:max-w-sm" dir="rtl">
+          <DialogHeader>
+            <DialogTitle>ذخیرهٔ این جست‌وجو</DialogTitle>
+            <DialogDescription>
+              به‌محض انتشار آگهی تازهٔ هم‌خوان، از طریق اعلان سایت و ربات مطلع می‌شوید.
+            </DialogDescription>
+          </DialogHeader>
+          <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="مثلاً: ویلا زیر ۵ میلیارد رضویه" />
+          <Button disabled={saveSearch.isPending || !saveName.trim()} onClick={() => saveSearch.mutate(saveName.trim())}>
+            {saveSearch.isPending && <Loader2 className="ml-1 h-4 w-4 animate-spin" />} ذخیره
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
+
   );
 }
 
@@ -634,6 +700,7 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         <span className="text-xs font-bold">فقط آگهی‌های ویژه</span>
         <Checkbox checked={filters.featured} onCheckedChange={(v) => patch({ featured: !!v })} aria-label="فقط ویژه" />
       </label>
+
     </div>
   );
 }

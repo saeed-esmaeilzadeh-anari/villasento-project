@@ -48,6 +48,10 @@ model User {
   supportAssigned      SupportConversation[] @relation("supportConversationAgent")
   supportMessages      SupportMessage[]
   verificationReviews  PropertyVerification[] @relation("verificationReviewer")
+  savedSearches        SavedSearch[]
+  propertyRequests     PropertyRequest[] @relation("propertyRequester")
+  requestOffers        PropertyRequestOffer[] @relation("requestOfferer")
+  referralAccount      ReferralAccount?
 }
 
 model OtpCode {
@@ -74,6 +78,7 @@ model City {
   areas      Area[]
   province   Province   @relation(fields: [provinceId], references: [id])
   properties Property[]
+  requestCities PropertyRequest[] @relation("requestCity")
   regions    Region[]
 
   @@unique([name, provinceId])
@@ -182,6 +187,7 @@ model Property {
   @@index([isFeatured, status])
   @@index([regionId, status])
   verifications PropertyVerification[]
+  requestOffers PropertyRequestOffer[] @relation("requestOfferProperty")
 }
 
 model PropertyImage {
@@ -542,6 +548,7 @@ model ContactMessage {
 }
 
 model AgentProfile {
+  slug       String?   @unique
   id         String   @id @default(cuid())
   userId     String   @unique
   agencyName String?
@@ -703,6 +710,7 @@ model Region {
   legacyCity      City?      @relation(fields: [legacyCityId], references: [id])
   province        Region?    @relation("Region_provinceIdToRegion", fields: [provinceId], references: [id], onDelete: Restrict)
   provinceRegions Region[]   @relation("Region_provinceIdToRegion")
+  requestRegions  PropertyRequest[] @relation("requestRegion")
   parent          Region?    @relation("Region_parentIdToRegion", fields: [parentId], references: [id], onDelete: Restrict)
   children        Region[]   @relation("Region_parentIdToRegion")
 
@@ -743,6 +751,7 @@ model BotProviderConfig {
 
 /// Admin chats connected to a bot through one-time connect codes.
 model BotChatBinding {
+  digestOptIn Boolean   @default(false)
   id          String    @id @default(cuid())
   provider    String
   chatId      String
@@ -889,3 +898,92 @@ model VerificationEvent {
 
   @@index([verificationId, createdAt])
 }
+
+// ── فاز ۲: شکارچی ملک (جست‌وجوهای ذخیره‌شده) ──
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  queryJson String
+  lastRunAt DateTime @default(now())
+  lastCount Int      @default(0)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ── فاز ۲: بازار معکوس (درخواست ملک از سمت خریدار/مستأجر) ──
+model PropertyRequest {
+  id              String   @id @default(cuid())
+  userId          String?
+  name            String
+  phone           String
+  transactionType String
+  propertyType    String
+  cityId          String?
+  regionId        String?
+  minPrice        Float?
+  maxPrice        Float?
+  minSize         Int?
+  minBedrooms     Int?
+  description     String   @default("")
+  status          String   @default("OPEN") // OPEN | FULFILLED | CLOSED | BLOCKED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User?    @relation("propertyRequester", fields: [userId], references: [id], onDelete: SetNull)
+  city            City?    @relation("requestCity", fields: [cityId], references: [id])
+  region          Region?  @relation("requestRegion", fields: [regionId], references: [id])
+  offers          PropertyRequestOffer[]
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+model PropertyRequestOffer {
+  id         String   @id @default(cuid())
+  requestId  String
+  propertyId String
+  userId     String
+  message    String   @default("")
+  status     String   @default("SENT") // SENT | ACCEPTED | REJECTED
+  createdAt  DateTime @default(now())
+  request    PropertyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  property   Property        @relation("requestOfferProperty", fields: [propertyId], references: [id], onDelete: Cascade)
+  user       User            @relation("requestOfferer", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, propertyId])
+  @@index([requestId])
+  @@index([userId])
+}
+
+// ── فاز ۵: وفاداری و ارجاع ──
+model ReferralAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  code          String   @unique
+  creditBalance Int      @default(0)
+  createdAt     DateTime @default(now())
+  referredById  String?  // حساب معرف (فاز ۵)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referredBy    ReferralAccount? @relation("referralTree", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers ReferralAccount[] @relation("referralTree")
+  ledger        ReferralLedger[]
+
+  @@index([userId])
+}
+
+model ReferralLedger {
+  id        String   @id @default(cuid())
+  accountId String
+  amount    Int
+  kind      String   // EARN | REDEEM | ADJUST
+  sourceRef String?
+  bookingId String?
+  note      String?
+  createdAt DateTime @default(now())
+  account   ReferralAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+}
+

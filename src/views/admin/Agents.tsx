@@ -17,7 +17,7 @@ import { EmptyStateInline } from "./Listings";
 
 type AgentRow = {
   id: string; fullName: string | null; phone: string; isBlocked: boolean;
-  profile: { agencyName: string | null; bio: string | null; licenseNo: string | null; phone2: string | null; isActive: boolean; photoUrl: string | null } | null;
+  profile: { agencyName: string | null; bio: string | null; licenseNo: string | null; phone2: string | null; isActive: boolean; photoUrl: string | null; slug?: string | null } | null;
   assignedCount: number; publishedCount: number; pendingCount: number; visitsDone: number; totalViews: number;
   createdAt: string;
 };
@@ -117,6 +117,7 @@ function AgentDialog({ open, agent, onClose, onSave, busy }: {
   const [bio, setBio] = useState("");
   const [licenseNo, setLicenseNo] = useState("");
   const [phone2, setPhone2] = useState("");
+  const [slug, setSlug] = useState("");
   const [password, setPassword] = useState("");
   const [lastKey, setLastKey] = useState<string | null>(null);
   const key = agent?.id ?? "new";
@@ -130,6 +131,7 @@ function AgentDialog({ open, agent, onClose, onSave, busy }: {
     setBio(agent?.profile?.bio ?? "");
     setLicenseNo(agent?.profile?.licenseNo ?? "");
     setPhone2(agent?.profile?.phone2 ?? "");
+    setSlug(agent?.profile?.slug ?? "");
     setPassword("");
   }
   if (!open && lastKey !== null) setLastKey(null);
@@ -171,12 +173,17 @@ function AgentDialog({ open, agent, onClose, onSave, busy }: {
             <Textarea id="ag-bio" rows={2} value={bio} onChange={(e) => setBio(e.target.value)} />
           </div>
           <div className="space-y-1.5">
+            <Label htmlFor="ag-slug">آدرس پروفایل عمومی (اسلاگ)</Label>
+            <Input id="ag-slug" dir="ltr" className="text-left" placeholder="agent-rezayat" value={slug} onChange={(e) => setSlug(e.target.value)} />
+            <p className="text-xs text-muted-foreground">پس از ذخیره، پروفایل در آدرس /agents/اسلاگ عمومی می‌شود؛ خالی = بدون صفحهٔ عمومی.</p>
+          </div>
+          <div className="space-y-1.5">
             <Label htmlFor="ag-pw">{agent ? "رمز جدید (اختیاری)" : "رمز عبور اولیه (اختیاری)"}</Label>
             <Input id="ag-pw" type="password" dir="ltr" className="text-left" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           <Button
             className="w-full" disabled={busy || !fullName.trim() || !phone.trim()}
-            onClick={() => onSave({ fullName, phone, agencyName, bio, licenseNo, phone2, ...(password ? { password } : {}) })}
+            onClick={() => onSave({ fullName, phone, agencyName, bio, licenseNo, phone2, slug: slug.trim(), ...(password ? { password } : {}) })}
           >
             ذخیره
           </Button>

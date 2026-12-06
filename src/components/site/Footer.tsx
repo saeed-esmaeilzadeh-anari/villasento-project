@@ -17,7 +17,9 @@ export function Footer() {
     queryFn: () => api.get<{ slug: string; title: string }[]>("/api/cms/all"),
   });
   const { data: home } = useQuery({
-    queryKey: ["home-footer"],
+    // Header and HomeView use the same endpoint; share their cache to avoid
+    // issuing another /api/home request solely for the footer.
+    queryKey: ["home"],
     queryFn: () => api.get<HomeData>("/api/home"),
     staleTime: 5 * 60 * 1000,
   });

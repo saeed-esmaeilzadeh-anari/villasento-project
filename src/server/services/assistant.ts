@@ -213,6 +213,25 @@ const SYSTEM_PROMPT = `تو «دستیار ویلاسنتو» هستی؛ دست�
 ۴) پاسخ کوتاه (حداکثر ۸ خط)، فارسی روان، بدون Markdown سنگین؛ برای هر ملک فقط کد آگهی، عنوان کوتاه، محله و قیمت را بگو.
 ۵) ادعای ضمانت یا مشاورهٔ حقوقی نکن.`;
 
+/**
+ * Shared provider accessor for the SEO Autopilot AI layer.
+ *
+ * Reuses the SAME provider instance, timeout, caching and ASSISTANT_AI_DISABLED
+ * configuration as the site assistant — there is exactly one AI configuration
+ * system in this project. Returns null when the provider is unavailable so
+ * callers fall back to deterministic behaviour.
+ */
+export async function aiAssistantChat(system: string, user: string): Promise<string | null> {
+  const provider = await tryZai();
+  if (!provider) return null;
+  try {
+    const text = await provider.chat(system, user);
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
 export type AssistantReply = {
   reply: string;
   items: AssistantListing[];

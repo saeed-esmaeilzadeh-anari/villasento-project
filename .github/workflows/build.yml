@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      DATABASE_URL: file:./db/ci.db
+      DATABASE_URL: file:${{ github.workspace }}/prisma/db/ci.db
       AUTH_SECRET: ci-only-not-for-production
       NEXT_PUBLIC_SITE_URL: https://www.vilasento.ir
     steps:

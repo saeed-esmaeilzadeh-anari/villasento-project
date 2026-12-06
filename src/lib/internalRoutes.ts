@@ -40,7 +40,9 @@ export function resolveInternalRoute(raw: string | null | undefined): InternalRo
 
   url.pathname = url.pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
 
-  if (url.pathname === "/host/bookings" || url.pathname === "/bookings") {
+  if (url.pathname === "/host") {
+    url.pathname = "/host/stays";
+  } else if (url.pathname === "/host/bookings" || url.pathname === "/bookings") {
     url.pathname = "/host/stays";
     url.searchParams.set("tab", "bookings");
   } else {

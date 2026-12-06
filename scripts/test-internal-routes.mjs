@@ -15,6 +15,8 @@ const cases = [
   ["/region/santoo-road", { kind: "page", href: "/region/santoo-road" }],
   ["/l/buy-villa-mashhad", { kind: "page", href: "/l/buy-villa-mashhad" }],
   ["/agents/agent-one", { kind: "page", href: "/agents/agent-one" }],
+  ["/host", { kind: "page", href: "/host/stays" }],
+  ["/#/host", { kind: "page", href: "/host/stays" }],
   ["/stay", { kind: "page", href: "/stay" }],
   ["/stay/VS123", { kind: "page", href: "/stay/VS123" }],
   ["/host/bookings", { kind: "page", href: "/host/stays?tab=bookings" }],

@@ -1,5 +1,5 @@
-import { auditSeoHtmlPage } from "./html-audit";
-import type { SeoPageAuditResult, SeoRuleFinding } from "./types";
+import { auditSeoHtmlPage } from "./html-audit.ts";
+import type { SeoPageAuditResult, SeoRuleFinding } from "./types.ts";
 
 export type SeoCrawlerOptions = {
   maxUrls?: number;

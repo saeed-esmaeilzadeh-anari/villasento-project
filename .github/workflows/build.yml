@@ -59,6 +59,10 @@ jobs:
         run: npm run test:seo-autopilot-core
       - name: Run SEO Autopilot crawler tests
         run: npm run test:seo-autopilot-crawler
+      - name: Run SEO Autopilot SQLite bootstrap tests
+        run: npm run test:seo-autopilot-bootstrap
+      - name: Run SEO Autopilot persisted runner tests
+        run: npm run test:seo-autopilot-service
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

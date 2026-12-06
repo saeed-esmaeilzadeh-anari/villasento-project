@@ -34,7 +34,7 @@ export type ThemePrefs = {
 };
 
 export const DEFAULT_PREFS: ThemePrefs = {
-  mode: "auto",
+  mode: "light",
   palette: "brand",
   customColor: null,
   fontSize: "m",
@@ -45,7 +45,7 @@ export const DEFAULT_PREFS: ThemePrefs = {
 };
 
 export const PALETTE_PRESETS: { key: Palette; label: string; color: string }[] = [
-  { key: "brand", label: "سبز برند", color: "#0d5c46" },
+  { key: "brand", label: "آبی فیروزه‌ای ویلاسنتو", color: "#2d7b95" },
   { key: "blue", label: "آبی", color: "#2563eb" },
   { key: "green", label: "سبز", color: "#16a34a" },
   { key: "purple", label: "بنفش", color: "#7c3aed" },

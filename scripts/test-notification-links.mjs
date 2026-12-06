@@ -13,6 +13,14 @@ assert.deepEqual(resolveNotificationRoute("#/admin/visits"), {
   kind: "spa",
   href: "/admin/visits",
 });
+assert.deepEqual(resolveNotificationRoute("/host"), {
+  kind: "page",
+  href: "/host/stays",
+});
+assert.deepEqual(resolveNotificationRoute("/#/host"), {
+  kind: "page",
+  href: "/host/stays",
+});
 assert.deepEqual(resolveNotificationRoute("/host/stays?tab=bookings"), {
   kind: "page",
   href: "/host/stays?tab=bookings",

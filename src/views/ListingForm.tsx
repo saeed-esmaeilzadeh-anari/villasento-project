@@ -135,6 +135,49 @@ export function ListingForm({ editId }: { editId?: string }) {
   const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? regionProvinces[0];
   const regionCounties = (regionProvince?.children ?? []).filter((r) => r.type === "COUNTY");
   const regionCounty = regionCounties.find((c) => c.id === form.countyId) ?? regionCounties[0];
+  // New listings start in the site's primary market. This is only a default:
+  // users can select any other province, county or region in Iran.
+  useEffect(() => {
+    if (!regionsData?.tree?.length || editId) return;
+    setForm((current) => {
+      if (current.provinceId || current.countyId || current.regionId) return current;
+      const normalize = (value: string) => value
+        .replace(/^استان\s*/, "")
+        .replace(/^شهرستان\s*/, "")
+        .replace(/\u200c/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const province = regionsData.tree.find((r) =>
+        r.type === "PROVINCE" && normalize(r.name) === "خراسان رضوی"
+      );
+      if (!province) return current;
+      const county = province.children.find((r) =>
+        r.type === "COUNTY" && normalize(r.name) === "مشهد"
+      );
+      const findCorridor = (nodes: RegionNodeT[]): RegionNodeT | null => {
+        for (const node of nodes) {
+          if (node.nameEn === "santoo-road") return node;
+          const found = findCorridor(node.children ?? []);
+          if (found) return found;
+        }
+        return null;
+      };
+      const corridor = findCorridor(regionsData.tree);
+      return {
+        ...current,
+        provinceId: province.id,
+        countyId: county?.id ?? "",
+        ...(corridor ? {
+          regionId: corridor.id,
+          regionName: corridor.name,
+          regionSlug: corridor.nameEn,
+          regionLat: corridor.lat,
+          regionLng: corridor.lng,
+        } : {}),
+      };
+    });
+  }, [regionsData, editId]);
+
 
   // ── region picker helpers (flat index over the real tree) ──
   const flatRegions = useMemo(() => {
@@ -780,7 +823,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               </Field>
             </div>
 
-            <Field label="منطقه / محدوده" required hint="نام را تایپ کنید — نام‌های جایگزین هم جستجو می‌شود (مثلاً «قلعه سیاه» برای رضویه یا «سنتو» برای جاده سنتو)">
+            <Field label="منطقه / محدوده" required hint="مناطق سراسر ایران قابل جستجو هستند؛ برای بازار اصلی ویلاسنتو محدوده‌هایی مانند جاده سنتو، رضویه، ناظریه و چهارفصل نیز در دسترس‌اند.">
               <RegionCombobox
                 value={regionSel}
                 onChange={pickRegion}

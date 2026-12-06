@@ -265,9 +265,9 @@ export function SearchView() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="mx-auto w-full max-w-7xl min-w-0 overflow-x-clip px-3 py-4 sm:px-4 sm:py-6">
       {/* header row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-black">جستجوی املاک</h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -275,9 +275,9 @@ export function SearchView() {
             {isFetching && !isLoading && <span className="mr-2 text-primary">در حال به‌روزرسانی…</span>}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
           <Select value={filters.sort} onValueChange={(v) => patch({ sort: v })}>
-            <SelectTrigger size="sm" className="w-40" aria-label="مرتب‌سازی">
+            <SelectTrigger size="sm" className="w-full sm:w-40" aria-label="مرتب‌سازی">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -288,7 +288,7 @@ export function SearchView() {
             </SelectContent>
           </Select>
           {/* ذخیره جست‌وجو (شکارچی ملک) */}
-          <Button variant="outline" size="sm" onClick={() => saveOpenCheck()}>
+          <Button variant="outline" size="sm" className="min-w-0 flex-1 sm:flex-none" onClick={() => saveOpenCheck()}>
             <BookmarkPlus className="h-4 w-4" /> ذخیره جست‌وجو
           </Button>
           {/* mobile filter */}
@@ -298,11 +298,11 @@ export function SearchView() {
                 <SlidersHorizontal className="h-4 w-4" /> فیلترها {activeCount > 0 && `(${faNum(activeCount)})`}
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-80 overflow-y-auto p-4">
+            <SheetContent side="right" className="w-[min(92vw,22rem)] max-w-[92vw] overflow-y-auto p-4">
               <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} selectedRegionOptions={selectedRegionOptions} />
             </SheetContent>
           </Sheet>
-          <div className="flex rounded-lg border overflow-hidden">
+          <div className="flex shrink-0 rounded-lg border overflow-hidden">
             <button className={cn("px-2.5 py-2 flex items-center gap-1 text-xs font-bold", view === "list" ? "bg-primary text-primary-foreground" : "bg-background")} onClick={() => setView("list")} aria-label="نمایش لیست">
               <List className="h-4 w-4" /> لیست
             </button>
@@ -313,7 +313,7 @@ export function SearchView() {
         </div>
       </div>
 
-      <div className="flex gap-5">
+      <div className="flex min-w-0 gap-4 lg:gap-5">
         {/* sidebar filters (desktop) */}
         <aside className="hidden lg:block w-72 shrink-0">
           <div className="sticky top-20 rounded-2xl border bg-card p-4 max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin">
@@ -322,7 +322,7 @@ export function SearchView() {
         </aside>
 
         {/* results */}
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           {view === "map" ? (
             <div className="space-y-3">
               {/* map-scoped quick filters (synced with the main search filters) */}
@@ -351,7 +351,7 @@ export function SearchView() {
               </div>
               <MapView
                 pins={pins}
-                height={520}
+                height="clamp(340px, 62svh, 560px)"
                 zoom={8}
                 showSearchArea
                 onBoundsChange={(b) =>
@@ -367,12 +367,12 @@ export function SearchView() {
                 enableRegionSearch
                 focus={mapFocusTarget}
               />
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col items-stretch justify-between gap-2 sm:flex-row sm:items-center">
                 <p className="text-xs text-muted-foreground">
                   {pins.length > 0 && `${faNum(pins.length)} آگهی با موقعیت روی نقشه · `}
                   {pendingBbox ? "محدوده جدید آماده اعمال است" : "نقشه را جابه‌جا کنید و «جستجو در این محدوده» را بزنید"}
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2 sm:justify-end">
                   {bboxActive && (
                     <Button size="sm" variant="ghost" onClick={() => { setBboxActive(false); setBbox(undefined); }}>
                       حذف محدوده

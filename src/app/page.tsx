@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRoute } from "@/lib/router";
+import { resolveInternalRoute } from "@/lib/internalRoutes";
 import { useAuth, useHistory, useCompare } from "@/lib/store";
 import { ThemeProvider, themeUserChanged } from "@/components/theme/ThemeProvider";
 import { api } from "@/lib/api";
@@ -53,22 +54,16 @@ function AppShell() {
      
   }, [route.params]);
 
-  // Legacy public hash links must resolve to real, server-rendered Next.js routes.
+  // Legacy hash links for server-rendered pages must open the canonical URL.
   useEffect(() => {
-    if (route.path === "/articles") {
-      window.location.replace("/articles");
-      return;
+    const query = route.params.toString();
+    const resolved = resolveInternalRoute(route.path + (query ? `?${query}` : ""));
+    if (!resolved || resolved.kind !== "page") return;
+    const current = window.location.pathname + window.location.search;
+    if (current !== resolved.href || window.location.hash) {
+      window.location.replace(resolved.href);
     }
-    if (route.path === "/stay") {
-      window.location.replace("/stay");
-      return;
-    }
-    const match = route.path.match(/^\/(property|article|page)\/([^/]+)$/);
-    if (!match) return;
-    let segment = match[2];
-    try { segment = decodeURIComponent(segment); } catch { /* keep original segment */ }
-    window.location.replace("/" + match[1] + "/" + encodeURIComponent(segment));
-  }, [route.path]);
+  }, [route.path, route.params]);
 
   const path = route.path;
 

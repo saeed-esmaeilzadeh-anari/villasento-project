@@ -130,7 +130,7 @@ type Overview = {
   };
 };
 
-const CHART_COLORS = ["#0d5c46", "#1a8f6e", "#3fbf98", "#d4a017", "#c0392b", "#7f8c8d", "#2c3e50", "#8e44ad"];
+const CHART_COLORS = ["#2d7b95", "#1a8f6e", "#3fbf98", "#d4a017", "#c0392b", "#7f8c8d", "#2c3e50", "#8e44ad"];
 
 function Dashboard() {
   const overview = useQuery({

@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      DATABASE_URL: file:./db/ci.db
+      DATABASE_URL: file:${{ github.workspace }}/prisma/db/ci.db
       AUTH_SECRET: ci-only-not-for-production
       NEXT_PUBLIC_SITE_URL: https://www.vilasento.ir
     steps:
@@ -41,6 +41,10 @@ jobs:
         run: npm run test:property-videos
       - name: Run notification routing regression tests
         run: npm run test:notification-links
+      - name: Run canonical internal route regression tests
+        run: npm run test:internal-routes
+      - name: Validate national administrative region data
+        run: npm run test:iran-regions
       - name: Run support-agent presence tests
         run: npm run test:support-presence
       - name: Run support Prisma Client guard tests

@@ -164,7 +164,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-72 p-4">
+              <SheetContent side="right" className="w-[min(88vw,20rem)] max-w-[88vw] p-4">
                 <div className="font-black text-lg mb-4 text-primary">{BRAND}</div>
                 <nav className="flex flex-col gap-1">
                   {links.map((l) => (

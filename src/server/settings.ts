@@ -18,6 +18,9 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   "seo.keywords": "",
   "seo.googleVerification": "",
   "seo.ogImage": "/og-cover.png",
+  "seoAutopilot.enabled": "false",
+  "seoAutopilot.maxUrls": "100",
+  "seoAutopilot.cronExpression": "15 3 * * *",
 
   // ── Contact / social (only filled with real accounts) ──
   "site.whatsapp": "",

@@ -55,6 +55,16 @@ jobs:
         run: npm run test:production-bootstrap
       - name: Run listing step scroll regression tests
         run: npm run test:listing-step-scroll
+      - name: Run SEO Autopilot core rules tests
+        run: npm run test:seo-autopilot-core
+      - name: Run SEO Autopilot crawler tests
+        run: npm run test:seo-autopilot-crawler
+      - name: Run SEO Autopilot SQLite bootstrap tests
+        run: npm run test:seo-autopilot-bootstrap
+      - name: Run SEO Autopilot persisted runner tests
+        run: npm run test:seo-autopilot-service
+      - name: Run ESLint
+        run: npm run lint
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

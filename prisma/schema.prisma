@@ -987,3 +987,55 @@ model ReferralLedger {
   @@index([accountId, createdAt])
 }
 
+
+ 
+// ── AI SEO Autopilot (additive, read-only audit history) ──
+model SeoAuditRun {
+  id                 String       @id @default(cuid())
+  idempotencyKey     String       @unique
+  trigger            String       @default("MANUAL")
+  status             String       @default("RUNNING")
+  siteOrigin         String
+  lockToken          String
+  activeKey          String?      @unique
+  startedAt          DateTime     @default(now())
+  completedAt        DateTime?
+  discoveredUrlCount Int          @default(0)
+  fetchedPageCount   Int          @default(0)
+  findingCount       Int          @default(0)
+  errorCount         Int          @default(0)
+  summaryJson        String       @default("{}")
+  errorMessage       String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  findings           SeoFinding[]
+
+  @@index([status, startedAt])
+  @@index([createdAt])
+}
+
+model SeoFinding {
+  id                  String       @id @default(cuid())
+  fingerprint         String       @unique
+  ruleId              String
+  severity            String
+  title               String
+  description         String
+  recommendation      String
+  url                 String
+  evidenceJson        String       @default("{}")
+  status              String       @default("OPEN")
+  priorityScore       Int          @default(0)
+  priorityExplanation String       @default("")
+  firstSeenAt         DateTime     @default(now())
+  lastSeenAt          DateTime     @default(now())
+  resolvedAt          DateTime?
+  lastRunId           String?
+  lastRun             SeoAuditRun? @relation(fields: [lastRunId], references: [id], onDelete: SetNull)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@index([status, priorityScore])
+  @@index([url])
+  @@index([lastSeenAt])
+}

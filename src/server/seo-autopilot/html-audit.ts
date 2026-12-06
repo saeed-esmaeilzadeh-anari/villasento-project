@@ -33,19 +33,10 @@ function findMetaContent(html: string, name: string): string {
   const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
   for (const tag of tags) {
     const attrs = attributes(tag);
-    if ((attrs.name ?? "").toLowerCase() === name.toLowerCase()) {
+    // Open Graph uses property=, classic meta uses name=.
+    if ((attrs.name ?? "").toLowerCase() === name.toLowerCase() || (attrs.property ?? "").toLowerCase() === name.toLowerCase()) {
       return attrs.content ?? "";
     }
-  }
-  return "";
-}
-
-function findCanonical(html: string): string {
-  const tags = html.match(/<link\b[^>]*>/gi) ?? [];
-  for (const tag of tags) {
-    const attrs = attributes(tag);
-    const rel = (attrs.rel ?? "").toLowerCase().split(/\s+/);
-    if (rel.includes("canonical")) return attrs.href ?? "";
   }
   return "";
 }
@@ -127,10 +118,15 @@ export function auditSeoHtmlPage(input: SeoPageAuditInput): SeoPageAuditResult {
 
   const findings: SeoRuleFinding[] = [];
   const html = input.html;
+  const titleTags = html.match(/<title\b[^>]*>[\s\S]*?<\/title\s*>/gi) ?? [];
   const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html);
   const title = titleMatch ? textOnly(titleMatch[1]) : "";
   const description = textOnly(findMetaContent(html, "description"));
-  const canonicalHref = findCanonical(html);
+  const canonicalTags = (html.match(/<link\b[^>]*>/gi) ?? []).filter((tag) => {
+    const rel = (attributes(tag).rel ?? "").toLowerCase().split(/\s+/);
+    return rel.includes("canonical");
+  });
+  const canonicalHref = canonicalTags.length ? attributes(canonicalTags[0]).href ?? "" : "";
   const robots = findMetaContent(html, "robots").toLowerCase();
   const h1Count = (html.match(/<h1\b[^>]*>/gi) ?? []).length;
   const imageTags = html.match(/<img\b[^>]*>/gi) ?? [];
@@ -174,6 +170,16 @@ export function auditSeoHtmlPage(input: SeoPageAuditInput): SeoPageAuditResult {
     );
   }
 
+  if (titleTags.length > 1) {
+    pushFinding(
+      findings, input, "metadata.title.multiple", "HIGH",
+      "بیش از یک تگ title در صفحه وجود دارد",
+      `تعداد تگ‌های title پیدا شده: ${titleTags.length}. موتورهای جست‌وجو ممکن است عنوان نامعتبر انتخاب کنند.`,
+      "ساختار قالب صفحه را اصلاح کنید تا فقط یک تگ title معتبر باقی بماند؛ این اصلاح نیازمند بررسی مدیر است.",
+      { titleCount: titleTags.length },
+    );
+  }
+
   if (!description) {
     pushFinding(
       findings, input, "metadata.description.missing", "MEDIUM",
@@ -199,6 +205,15 @@ export function auditSeoHtmlPage(input: SeoPageAuditInput): SeoPageAuditResult {
       "URL مرجع را بررسی کنید؛ تغییر Canonical فقط پس از تأیید مدیر انجام شود.",
     );
   } else {
+    if (canonicalTags.length > 1) {
+      pushFinding(
+        findings, input, "canonical.duplicate", "HIGH",
+        "بیش از یک تگ Canonical در صفحه وجود دارد",
+        `تعداد تگ‌های rel=canonical پیدا شده: ${canonicalTags.length}.`,
+        "فقط یک Canonical قطعی باید باقی بماند؛ انتخاب نسخه درست نیازمند بررسی مدیر است.",
+        { canonicalCount: canonicalTags.length },
+      );
+    }
     try {
       const canonical = new URL(canonicalHref, pageUrl);
       if (canonical.origin !== originUrl.origin) {
@@ -283,6 +298,33 @@ export function auditSeoHtmlPage(input: SeoPageAuditInput): SeoPageAuditResult {
       `${invalidJsonLdBlocks} بلوک از ${jsonLdBlocks.length} بلوک JSON-LD قابل Parse نیست.`,
       "داده ساختاریافته را از منبع صفحه بازسازی و با محتوای قابل مشاهده تطبیق دهید.",
       { invalidJsonLdBlocks, jsonLdBlocks: jsonLdBlocks.length },
+    );
+  }
+
+  // Invalid heading hierarchy: the first heading on the page should be the H1.
+  const firstHeadingMatch = /<h([1-6])\b[^>]*>/i.exec(html);
+  if (firstHeadingMatch && firstHeadingMatch[1] !== "1") {
+    pushFinding(
+      findings, input, "content.heading_hierarchy", "LOW",
+      "سلسله‌مراتب Headingها از H1 شروع نمی‌شود",
+      `اولین Heading صفحه H${firstHeadingMatch[1]} است؛ ساختار استاندارد با H1 آغاز می‌شود.`,
+      "ترتیب Headingها را بازبینی کنید تا ساختار معنایی صفحه واضح باشد.",
+      { firstHeadingLevel: "H" + firstHeadingMatch[1] },
+    );
+  }
+
+  // Social metadata (Open Graph) — report only what is actually missing.
+  const ogMissing: string[] = [];
+  if (!findMetaContent(html, "og:title")) ogMissing.push("og:title");
+  if (!findMetaContent(html, "og:description")) ogMissing.push("og:description");
+  if (!findMetaContent(html, "og:image")) ogMissing.push("og:image");
+  if (ogMissing.length > 0) {
+    pushFinding(
+      findings, input, "social.og.missing", "LOW",
+      "فراداده Open Graph ناقص است",
+      `این ویژگی‌های OG در صفحه پیدا نشد: ${ogMissing.join("، ")}.`,
+      "فراداده اشتراک‌گذاری اجتماعی را بر اساس محتوای واقعی صفحه تکمیل کنید.",
+      { missingOpenGraph: ogMissing.join(",") },
     );
   }
 

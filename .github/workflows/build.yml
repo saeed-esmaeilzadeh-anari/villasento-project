@@ -45,6 +45,8 @@ jobs:
         run: npm run test:internal-routes
       - name: Validate national administrative region data
         run: npm run test:iran-regions
+      - name: Guard route-level performance loading boundaries
+        run: npm run test:performance-loading
       - name: Run support-agent presence tests
         run: npm run test:support-presence
       - name: Run support Prisma Client guard tests

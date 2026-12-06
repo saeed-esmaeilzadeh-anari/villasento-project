@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRoute } from "@/lib/router";
 import { resolveInternalRoute } from "@/lib/internalRoutes";
@@ -11,16 +12,32 @@ import { toast } from "sonner";
 import { Header, DemoHint } from "@/components/site/Header";
 import { AssistantWidget } from "@/components/site/AssistantWidget";
 import { Footer } from "@/components/site/Footer";
-import { HomeView } from "@/views/HomeView";
-import { SearchView } from "@/views/SearchView";
-import { PropertyView } from "@/views/PropertyView";
-import { ListingForm } from "@/views/ListingForm";
-import { AccountView, FavoritesView, ConversationView } from "@/views/AccountView";
-import { CompareView } from "@/views/CompareView";
-import { ArticlesView, ArticleView } from "@/views/ArticlesView";
-import { AdminView } from "@/views/AdminView";
-import { CmsPageView, NotFoundView } from "@/views/CmsPageView";
-import { RequestsView } from "@/views/RequestsView";
+// Split route views into separate client chunks. The public home page remains
+// server-renderable, while less frequently used flows are downloaded on demand.
+function RouteLoading() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8" role="status" aria-live="polite">
+      <div className="h-7 w-44 animate-pulse rounded-lg bg-muted" />
+      <div className="mt-4 h-40 animate-pulse rounded-2xl bg-muted" />
+      <span className="sr-only">در حال بارگذاری صفحه...</span>
+    </div>
+  );
+}
+
+const HomeView = dynamic(() => import("@/views/HomeView").then((m) => m.HomeView), { loading: RouteLoading });
+const SearchView = dynamic(() => import("@/views/SearchView").then((m) => m.SearchView), { loading: RouteLoading });
+const PropertyView = dynamic(() => import("@/views/PropertyView").then((m) => m.PropertyView), { loading: RouteLoading });
+const ListingForm = dynamic(() => import("@/views/ListingForm").then((m) => m.ListingForm), { loading: RouteLoading });
+const AccountView = dynamic(() => import("@/views/AccountView").then((m) => m.AccountView), { loading: RouteLoading });
+const FavoritesView = dynamic(() => import("@/views/AccountView").then((m) => m.FavoritesView), { loading: RouteLoading });
+const ConversationView = dynamic(() => import("@/views/AccountView").then((m) => m.ConversationView), { loading: RouteLoading });
+const CompareView = dynamic(() => import("@/views/CompareView").then((m) => m.CompareView), { loading: RouteLoading });
+const ArticlesView = dynamic(() => import("@/views/ArticlesView").then((m) => m.ArticlesView), { loading: RouteLoading });
+const ArticleView = dynamic(() => import("@/views/ArticlesView").then((m) => m.ArticleView), { loading: RouteLoading });
+const AdminView = dynamic(() => import("@/views/AdminView").then((m) => m.AdminView), { loading: RouteLoading });
+const CmsPageView = dynamic(() => import("@/views/CmsPageView").then((m) => m.CmsPageView), { loading: RouteLoading });
+const NotFoundView = dynamic(() => import("@/views/CmsPageView").then((m) => m.NotFoundView), { loading: RouteLoading });
+const RequestsView = dynamic(() => import("@/views/RequestsView").then((m) => m.RequestsView), { loading: RouteLoading });
 
 function AppShell() {
   const route = useRoute();

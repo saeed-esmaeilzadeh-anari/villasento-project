@@ -298,6 +298,16 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
   }
 }
 
+/** All regions (optionally including inactive records for the admin panel). */
+async function fetchRegions(opts?: { includeInactive?: boolean }): Promise<RegionRow[]> {
+  await ensureNationalAdministrativeRegions();
+  return db.region.findMany({
+    where: opts?.includeInactive ? {} : { isActive: true },
+    orderBy: [{ sort: "asc" }, { name: "asc" }],
+    include: { _count: { select: { properties: { where: { status: "PUBLISHED" } } } } },
+  }) as unknown as Promise<RegionRow[]>;
+}
+
 function buildPath(byId: Map<string, RegionRow>, node: RegionRow): string {
   const parts: string[] = [node.name];
   let cur = node.parentId;

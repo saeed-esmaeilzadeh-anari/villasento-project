@@ -55,7 +55,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
     { untilDays: 1, percent: 0 }, { untilDays: 0, percent: 30 },
   ]),
   "cancelPolicy.MODERATE": JSON.stringify([
-    { untilDays: 3, percent: 0 }, { untilDays: 1, percent: 30 },
+    { untilDays: 3, percent: 0 }, { untilDays: 1, percent: 30 }, { untilDays: 0, percent: 60 },
   ]),
   "cancelPolicy.STRICT": JSON.stringify([
     { untilDays: 7, percent: 0 }, { untilDays: 2, percent: 50 }, { untilDays: 0, percent: 100 },

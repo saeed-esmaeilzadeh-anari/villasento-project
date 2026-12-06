@@ -5,20 +5,18 @@ export type NotificationRoute = {
 
 /**
  * Resolve notification links into safe, same-site destinations.
- * Hash routes belong to the SPA; server-rendered pages must be opened as real URLs.
+ * Mirrors the canonical clean-page route contract used by the SPA router.
  */
 export function resolveNotificationRoute(link: string | null | undefined): NotificationRoute | null {
   const raw = link?.trim();
   if (!raw || /[\u0000-\u001f\\]/.test(raw)) return null;
 
-  const candidate = raw.startsWith("#/")
-    ? raw.slice(1)
-    : raw.startsWith("/#/")
-      ? raw.slice(2)
+  const candidate = raw.startsWith("/#/")
+    ? raw.slice(2)
+    : raw.startsWith("#/")
+      ? raw.slice(1)
       : raw;
 
-  // Notification destinations are always relative to the current site. Reject
-  // external, protocol-relative and script-like URLs instead of navigating them.
   if (!candidate.startsWith("/") || candidate.startsWith("//")) return null;
 
   let url: URL;
@@ -29,21 +27,28 @@ export function resolveNotificationRoute(link: string | null | undefined): Notif
   }
   if (url.origin !== "https://vilasento.invalid") return null;
 
-  // Backward compatibility for notifications created before the dedicated
-  // host bookings page was consolidated into Host Stays.
-  if (url.pathname === "/host/bookings") {
-    return { kind: "page", href: "/host/stays?tab=bookings" };
+  url.pathname = url.pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
+  if (url.pathname === "/host/bookings" || url.pathname === "/bookings") {
+    url.pathname = "/host/stays";
+    url.searchParams.set("tab", "bookings");
+  } else {
+    const legacyAgent = url.pathname.match(/^\/agent\/([^/]+)$/);
+    if (legacyAgent) url.pathname = "/agents/" + legacyAgent[1];
   }
 
-  const href = `${url.pathname}${url.search}${url.hash}`;
+  const path = url.pathname;
   const cleanPage =
-    url.pathname === "/host/stays" ||
-    url.pathname === "/articles" ||
-    url.pathname === "/stay" ||
-    url.pathname.startsWith("/stay/") ||
-    url.pathname.startsWith("/property/") ||
-    url.pathname.startsWith("/article/") ||
-    url.pathname.startsWith("/page/");
+    path === "/host/stays" ||
+    path === "/articles" ||
+    path === "/stay" ||
+    /^\/stay\/[^/]+$/.test(path) ||
+    /^\/property\/[^/]+(?:\/share)?$/.test(path) ||
+    /^\/article\/[^/]+$/.test(path) ||
+    /^\/page\/[^/]+$/.test(path) ||
+    /^\/city\/[^/]+$/.test(path) ||
+    /^\/region\/[^/]+$/.test(path) ||
+    /^\/l\/[^/]+$/.test(path) ||
+    /^\/agents\/[^/]+$/.test(path);
 
-  return { kind: cleanPage ? "page" : "spa", href };
+  return { kind: cleanPage ? "page" : "spa", href: path + url.search + url.hash };
 }

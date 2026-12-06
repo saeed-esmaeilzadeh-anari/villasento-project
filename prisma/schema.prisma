@@ -415,11 +415,11 @@ model Message {
 model Notification {
   id        String    @id @default(cuid())
   userId    String
-  type      String    @default("SYSTEM")
-  title     String
-  body      String
-  link      String?
-  readAt    DateTime?
+  type     String    @default("SYSTEM")
+  title    String
+  body     String
+  link     String?
+  readAt   DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -428,7 +428,7 @@ model Notification {
 
 model Complaint {
   id         String    @id @default(cuid())
-  userId     String
+  userId      String
   type       String    @default("SUPPORT")
   propertyId String?
   bookingId  String?
@@ -614,7 +614,7 @@ model Faq {
   isActive Boolean @default(true)
 }
 
-// ───────────────────────── Support / Online Chat ─────────────────────────
+// ───────────────────────────── Support / Online Chat ─────────────────────────
 // پشتیبانی آنلاین ویلاسنتو — گفتگوهای کاربران/مهمان‌ها با کارشناسان.
 // جدول‌های مستقل از Conversation (گفتگوی ملک/میزبان) تا آن فرآیند دست‌نخورده بماند.
 
@@ -720,12 +720,12 @@ model Region {
   @@index([parentId])
 }
 
-// ════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
 //  Messenger Bot Integration (Bale + Telegram) — additive models.
 //  These tables are created on production hosts by the idempotent
 //  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
 //  is ever run on the host. All changes are additive only.
-// ════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
 
 /// Per-provider bot configuration. The bot token is stored AES-256-GCM
 /// encrypted (BOT_TOKEN_ENCRYPTION_KEY); it is never returned by any API.
@@ -851,12 +851,12 @@ model BotAuditLog {
   @@index([provider, createdAt])
 }
 
-// ════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
 //  Trust & Verification (Phase 1) — additive models.
 //  These tables are created on production hosts by the idempotent
 //  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
 //  is ever run on the host. All changes are additive only.
-// ════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
 
 /// One verification track per (property, kind). Kinds are NOT interchangeable:
 /// each one is earned through its own review process and displayed separately.
@@ -1038,4 +1038,59 @@ model SeoFinding {
   @@index([status, priorityScore])
   @@index([url])
   @@index([lastSeenAt])
+}
+
+/// Persistent URL inventory for fair, incremental crawl coverage.
+/// The scheduler rotates through batches ordered by (never-checked first,
+/// then oldest-checked first) while boosting important landing/listing URLs.
+model SeoCrawlUrl {
+  id                    String    @id @default(cuid())
+  url                   String    @unique
+  pathname              String
+  /// Landing pages and location SEO pages sort before ordinary pages.
+  priorityHint          Int       @default(0)
+  source                String    @default("SITEMAP")
+  isActive              Boolean   @default(true)
+  checkCount            Int       @default(0)
+  lastCheckedAt         DateTime?
+  lastStatus            Int?
+  lastCheckRunId        String?
+  /// JSON array of severities observed on the last check, e.g. ["HIGH"].
+  lastFindingSeverities String    @default("[]")
+  discoveredAt          DateTime  @default(now())
+  lastSeenInSitemapAt   DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([lastCheckedAt, priorityHint])
+  @@index([isActive])
+}
+
+/// One proposed or applied SEO change. AUTO_SAFE fixes are applied and
+/// verified automatically with a stored original value; NEEDS_REVIEW fixes
+/// wait for an administrator decision. FORBIDDEN kinds are never generated.
+model SeoFix {
+  id            String    @id @default(cuid())
+  dedupeKey     String    @unique
+  ruleId        String
+  url           String
+  kind          String    @default("NEEDS_REVIEW")
+  status        String    @default("PROPOSED")
+  targetType    String    @default("NONE")
+  targetId      String?
+  title         String    @default("")
+  proposedValue String    @default("")
+  originalValue String    @default("")
+  explanation   String    @default("")
+  aiEnhanced    Boolean   @default(false)
+  validationJson String   @default("{}")
+  runId         String?
+  appliedAt     DateTime?
+  verifiedAt    DateTime?
+  rolledBackAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, kind, createdAt])
+  @@index([url])
 }

@@ -136,6 +136,39 @@ export async function crawlAndAuditSite(
   siteOrigin: string,
   options: SeoCrawlerOptions = {},
 ): Promise<SeoSiteAuditResult> {
+  const startedAt = new Date().toISOString();
+  const discovery = await discoverSiteUrls(siteOrigin, options);
+  const audited = await auditUrls(siteOrigin, discovery.urls, options);
+  return {
+    siteOrigin: discovery.siteOrigin,
+    startedAt,
+    completedAt: new Date().toISOString(),
+    sitemapCount: discovery.sitemapCount,
+    discoveredUrlCount: discovery.urls.length,
+    fetchedPageCount: audited.pages.length,
+    pages: audited.pages,
+    findings: audited.pages.flatMap((page) => page.audit.findings),
+    errors: [...discovery.errors, ...audited.errors],
+  };
+}
+
+export type SeoDiscoveryResult = {
+  siteOrigin: string;
+  sitemapCount: number;
+  /** Same-origin URLs discovered from the sitemap tree, in discovery order. */
+  urls: string[];
+  errors: SeoCrawlerError[];
+};
+
+/**
+ * Walk the sitemap index/urlset tree (bounded) and collect same-origin page
+ * URLs without fetching any page. Discovery never follows redirects and never
+ * leaves the configured origin.
+ */
+export async function discoverSiteUrls(
+  siteOrigin: string,
+  options: SeoCrawlerOptions = {},
+): Promise<SeoDiscoveryResult> {
   let originUrl: URL;
   try {
     originUrl = new URL(siteOrigin);
@@ -153,14 +186,11 @@ export async function crawlAndAuditSite(
     throw new TypeError("siteOrigin must be an HTTP(S) origin without path, credentials or query");
   }
 
-  const maxUrls = positiveInteger(options.maxUrls, 100, 500);
   const maxSitemaps = positiveInteger(options.maxSitemaps, 10, 20);
-  const concurrency = positiveInteger(options.concurrency, 3, 5);
   const timeoutMs = positiveInteger(options.timeoutMs, 10_000, 30_000);
-  const maxHtmlBytes = positiveInteger(options.maxHtmlBytes, 1_000_000, 2_000_000);
   const maxSitemapBytes = positiveInteger(options.maxSitemapBytes, 2_000_000, 5_000_000);
+  const maxUrls = positiveInteger(options.maxUrls, 100, 5000);
   const fetcher = options.fetcher ?? fetch;
-  const startedAt = new Date().toISOString();
   const errors: SeoCrawlerError[] = [];
   const sitemapQueue: URL[] = [new URL("/sitemap.xml", originUrl)];
   const visitedSitemaps = new Set<string>();
@@ -226,25 +256,84 @@ export async function crawlAndAuditSite(
     }
   }
 
-  const urls = [...pageUrls.values()];
-  const pages: SeoCrawledPage[] = new Array(urls.length);
+  return {
+    siteOrigin: originUrl.origin,
+    sitemapCount: visitedSitemaps.size,
+    urls: [...pageUrls.keys()],
+    errors,
+  };
+}
+
+export type SeoAuditBatchResult = {
+  siteOrigin: string;
+  pages: SeoCrawledPage[];
+  /** Pages whose HTTP fetch failed or returned a non-HTML response. */
+  failedUrls: { url: string; code: SeoCrawlerError["code"]; message: string }[];
+  errors: SeoCrawlerError[];
+};
+
+/**
+ * Fetch and audit a specific list of same-origin URLs with bounded
+ * concurrency. Used for fair, rotating batch coverage so the whole site is
+ * eventually inspected instead of always the first `maxUrls` sitemap entries.
+ */
+export async function auditUrls(
+  siteOrigin: string,
+  urls: string[],
+  options: SeoCrawlerOptions = {},
+): Promise<SeoAuditBatchResult> {
+  let originUrl: URL;
+  try {
+    originUrl = new URL(siteOrigin);
+  } catch {
+    throw new TypeError("siteOrigin must be a valid absolute URL");
+  }
+  if (
+    (originUrl.protocol !== "https:" && originUrl.protocol !== "http:") ||
+    originUrl.username ||
+    originUrl.password ||
+    originUrl.pathname !== "/" ||
+    originUrl.search ||
+    originUrl.hash
+  ) {
+    throw new TypeError("siteOrigin must be an HTTP(S) origin without path, credentials or query");
+  }
+
+  const concurrency = positiveInteger(options.concurrency, 3, 5);
+  const timeoutMs = positiveInteger(options.timeoutMs, 10_000, 30_000);
+  const maxHtmlBytes = positiveInteger(options.maxHtmlBytes, 1_000_000, 2_000_000);
+  const fetcher = options.fetcher ?? fetch;
+
+  const uniqueUrls = [...new Set(urls)].filter((raw) => {
+    try {
+      return safeSameOriginUrl(raw, originUrl, originUrl.origin) !== null;
+    } catch {
+      return false;
+    }
+  });
+
+  const pages: (SeoCrawledPage | undefined)[] = new Array(uniqueUrls.length);
+  const errors: SeoCrawlerError[] = [];
+  const failedUrls: SeoAuditBatchResult["failedUrls"] = [];
   let nextIndex = 0;
 
   async function worker() {
     while (true) {
       const index = nextIndex++;
-      if (index >= urls.length) return;
-      const pageUrl = urls[index];
+      if (index >= uniqueUrls.length) return;
+      const pageUrl = new URL(uniqueUrls[index]);
 
       try {
         const response = await fetchWithTimeout(fetcher, pageUrl, timeoutMs);
         const contentType = response.headers.get("content-type") ?? "";
         if (!/^(text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(contentType)) {
-          errors.push({
+          const error: SeoCrawlerError = {
             url: pageUrl.toString(),
             code: "PAGE_NOT_HTML",
             message: "Page response is not HTML (HTTP " + response.status + ", " + (contentType || "unknown content type") + ")",
-          });
+          };
+          errors.push(error);
+          failedUrls.push({ url: error.url, code: error.code, message: error.message });
           continue;
         }
 
@@ -252,11 +341,13 @@ export async function crawlAndAuditSite(
         try {
           html = await readTextLimited(response, maxHtmlBytes);
         } catch {
-          errors.push({
+          const error: SeoCrawlerError = {
             url: pageUrl.toString(),
             code: "PAGE_TOO_LARGE",
             message: "Page response exceeded the configured HTML size limit",
-          });
+          };
+          errors.push(error);
+          failedUrls.push({ url: error.url, code: error.code, message: error.message });
           continue;
         }
 
@@ -274,28 +365,18 @@ export async function crawlAndAuditSite(
           audit,
         };
       } catch (error) {
-        errors.push({
-          url: pageUrl.toString(),
-          code: "PAGE_FETCH",
-          message: error instanceof Error ? error.message : "Page request failed",
-        });
+        const message = error instanceof Error ? error.message : "Page request failed";
+        errors.push({ url: pageUrl.toString(), code: "PAGE_FETCH", message });
+        failedUrls.push({ url: pageUrl.toString(), code: "PAGE_FETCH", message });
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, urls.length) }, () => worker()));
-  const completedPages = pages.filter((page): page is SeoCrawledPage => Boolean(page));
-  const findings = completedPages.flatMap((page) => page.audit.findings);
-
+  await Promise.all(Array.from({ length: Math.min(concurrency, uniqueUrls.length) }, () => worker()));
   return {
     siteOrigin: originUrl.origin,
-    startedAt,
-    completedAt: new Date().toISOString(),
-    sitemapCount: visitedSitemaps.size,
-    discoveredUrlCount: pageUrls.size,
-    fetchedPageCount: completedPages.length,
-    pages: completedPages,
-    findings,
+    pages: pages.filter((page): page is SeoCrawledPage => Boolean(page)),
+    failedUrls,
     errors,
   };
 }

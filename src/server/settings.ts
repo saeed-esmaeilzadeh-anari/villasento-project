@@ -18,7 +18,10 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   "seo.keywords": "",
   "seo.googleVerification": "",
   "seo.ogImage": "/og-cover.png",
-  "seoAutopilot.enabled": "false",
+  // AI SEO Autopilot is auto-activated on fresh installs; an administrator can
+  // still pause it explicitly from the dashboard (stored value wins).
+  "seoAutopilot.enabled": "true",
+  "seoAutopilot.autoFix": "true",
   "seoAutopilot.maxUrls": "100",
   "seoAutopilot.cronExpression": "15 3 * * *",
 

@@ -1,7 +1,8 @@
 /**
  * Next.js instrumentation — runs once per server process on boot.
- * Starts the messenger-bot background runner (outbox processor + sweeps)
- * only in the Node.js runtime. Never runs during `next build`.
+ * Starts the messenger-bot background runner (outbox processor + sweeps) and
+ * the autonomous SEO Autopilot scheduler, only in the Node.js runtime.
+ * Never runs during `next build`.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -10,5 +11,13 @@ export async function register() {
     registerBotRunner();
   } catch (e) {
     console.error("[INSTRUMENTATION_BOT_RUNNER]", e);
+  }
+  try {
+    // Fully autonomous SEO scheduler: no Cron, no secret, no env var needed.
+    // It self-guards against dev/test/build environments and kill-switches.
+    const { registerSeoScheduler } = await import("@/server/seo-autopilot/scheduler");
+    registerSeoScheduler();
+  } catch (e) {
+    console.error("[INSTRUMENTATION_SEO_SCHEDULER]", e);
   }
 }

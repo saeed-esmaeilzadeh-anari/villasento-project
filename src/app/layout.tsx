@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cache } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { SupportMount } from "@/components/site/support/SupportMount";
@@ -12,6 +13,17 @@ const FALLBACK = {
     "ویلاسنتو مرجع تخصصی املاک تفریحی و مسکونی؛ آگهی‌های تأییدشده خرید و فروش، رهن کامل، رهن و اجاره باغ، ویلا، باغ‌ویلا با مشاوران معتمد و درخواست بازدید آنلاین.",
 };
 
+// Metadata and Organization JSON-LD both need site settings on the same
+// request. React cache deduplicates the database read without persisting stale
+// settings across separate requests.
+const getSafeSiteSettings = cache(async (): Promise<Record<string, string>> => {
+  try {
+    return await getAllSettings();
+  } catch {
+    return {};
+  }
+});
+
 /** Settings-driven metadata (falls back to safe defaults when DB is unavailable) */
 export async function generateMetadata(): Promise<Metadata> {
   let siteName = "ویلاسنتو";
@@ -23,17 +35,13 @@ export async function generateMetadata(): Promise<Metadata> {
   let googleVerification: string | undefined;
   let ogImage: string | undefined;
 
-  try {
-    const s = await getAllSettings();
-    if (s["site.name"]) siteName = s["site.name"];
-    if (s["seo.defaultTitle"]) title = s["seo.defaultTitle"];
-    if (s["seo.defaultDescription"]) description = s["seo.defaultDescription"];
-    if (s["seo.keywords"]) keywords = s["seo.keywords"].split(",").map((k) => k.trim()).filter(Boolean);
-    if (s["seo.googleVerification"]) googleVerification = s["seo.googleVerification"];
-    if (s["seo.ogImage"]) ogImage = s["seo.ogImage"];
-  } catch {
-    /* DB not reachable (e.g. build sandbox) — use defaults */
-  }
+  const s = await getSafeSiteSettings();
+  if (s["site.name"]) siteName = s["site.name"];
+  if (s["seo.defaultTitle"]) title = s["seo.defaultTitle"];
+  if (s["seo.defaultDescription"]) description = s["seo.defaultDescription"];
+  if (s["seo.keywords"]) keywords = s["seo.keywords"].split(",").map((k) => k.trim()).filter(Boolean);
+  if (s["seo.googleVerification"]) googleVerification = s["seo.googleVerification"];
+  if (s["seo.ogImage"]) ogImage = s["seo.ogImage"];
 
   // Google Search Console verification: DB setting first, then the
   // GOOGLE_SITE_VERIFICATION environment variable (zero-host-config deploys).
@@ -90,13 +98,9 @@ const THEME_BOOTSTRAP = `(function(){try{var p=JSON.parse(localStorage.getItem("
 
 /** Server-rendered JSON-LD so crawlers see it without executing JS */
 async function SiteJsonLd() {
-  let phone: string | undefined;
-  let address: string | undefined;
-  try {
-    const s = await getAllSettings();
-    if (s["site.supportPhone"]) phone = s["site.supportPhone"];
-    if (s["site.address"]) address = s["site.address"];
-  } catch { /* defaults */ }
+  const settings = await getSafeSiteSettings();
+  const phone = settings["site.supportPhone"];
+  const address = settings["site.address"];
   const org = organizationJsonLd(phone, address, siteUrl("/"));
   const website = websiteJsonLd();
   return (

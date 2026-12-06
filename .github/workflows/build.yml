@@ -57,6 +57,8 @@ jobs:
         run: npm run test:listing-step-scroll
       - name: Run SEO Autopilot core rules tests
         run: npm run test:seo-autopilot-core
+      - name: Run SEO Autopilot crawler tests
+        run: npm run test:seo-autopilot-crawler
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

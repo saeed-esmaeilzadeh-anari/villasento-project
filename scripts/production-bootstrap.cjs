@@ -722,6 +722,23 @@ async function bootstrapProductionServer() {
   } finally {
     await client.$disconnect().catch(() => {});
   }
+  // ── AI SEO Autopilot tables (additive, idempotent) ──
+  // The audit engine is read-only against public pages. Its history tables
+  // are added only after a safety backup and never replace the production DB.
+  try {
+    client = new PrismaClient({ log: ["error"] });
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const seoResult = await ensureSeoAutopilotSchema(client, normalized.filePath);
+    if (seoResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] AI SEO Autopilot tables are ready.");
+    }
+  } catch (error) {
+    console.error("[VILASENTO_DB_BOOTSTRAP] SEO Autopilot schema bootstrap failed — SEO audit history disabled this boot:", error && error.message ? error.message : error);
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
   return { migrated: true, databasePath: normalized.filePath };
 }
 
@@ -892,6 +909,130 @@ async function ensureTrustSchema(client, databasePath) {
   return { migrated: true };
 }
 
+
+
+/**
+ * Additive AI SEO Autopilot history schema.
+ * Both tables and indexes are safe to create repeatedly. An existing database
+ * is backed up first; no public site content or existing rows are rewritten.
+ */
+async function ensureSeoAutopilotSchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  const required = {
+    SeoAuditRun: [
+      "id", "idempotencyKey", "trigger", "status", "siteOrigin", "lockToken",
+      "activeKey", "startedAt", "completedAt", "discoveredUrlCount",
+      "fetchedPageCount", "findingCount", "errorCount", "summaryJson",
+      "errorMessage", "createdAt", "updatedAt",
+    ],
+    SeoFinding: [
+      "id", "fingerprint", "ruleId", "severity", "title", "description",
+      "recommendation", "url", "evidenceJson", "status", "priorityScore",
+      "priorityExplanation", "firstSeenAt", "lastSeenAt", "resolvedAt",
+      "lastRunId", "createdAt", "updatedAt",
+    ],
+  };
+  const missingTables = Object.keys(required).filter((name) => !tableNames.has(name));
+  const missingColumns = [];
+  for (const [tableName, columns] of Object.entries(required)) {
+    if (!tableNames.has(tableName)) continue;
+    for (const column of columns) {
+      if (!(await columnExists(client, tableName, column))) {
+        missingColumns.push(tableName + "." + column);
+      }
+    }
+  }
+
+  if (!missingTables.length && !missingColumns.length) return { migrated: false };
+  if (missingColumns.length) {
+    throw new Error(
+      "SEO Autopilot schema is partially present and requires manual review; missing columns: " +
+      missingColumns.join(", ") + ". No destructive change was attempted."
+    );
+  }
+
+  const backup = await createSafetyBackup(databasePath, "pre-seo-autopilot-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] SEO Autopilot schema is incomplete (missing: " +
+    missingTables.join(", ") + "); safety backup " +
+    (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  const statements = [
+    'CREATE TABLE IF NOT EXISTS "SeoAuditRun" (' +
+      '"id" TEXT NOT NULL PRIMARY KEY, ' +
+      '"idempotencyKey" TEXT NOT NULL, ' +
+      '"trigger" TEXT NOT NULL DEFAULT \'MANUAL\', ' +
+      '"status" TEXT NOT NULL DEFAULT \'RUNNING\', ' +
+      '"siteOrigin" TEXT NOT NULL, ' +
+      '"lockToken" TEXT NOT NULL, ' +
+      '"activeKey" TEXT, ' +
+      '"startedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      '"completedAt" DATETIME, ' +
+      '"discoveredUrlCount" INTEGER NOT NULL DEFAULT 0, ' +
+      '"fetchedPageCount" INTEGER NOT NULL DEFAULT 0, ' +
+      '"findingCount" INTEGER NOT NULL DEFAULT 0, ' +
+      '"errorCount" INTEGER NOT NULL DEFAULT 0, ' +
+      '"summaryJson" TEXT NOT NULL DEFAULT \'{}\', ' +
+      '"errorMessage" TEXT, ' +
+      '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      '"updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP' +
+    ')',
+    'CREATE TABLE IF NOT EXISTS "SeoFinding" (' +
+      '"id" TEXT NOT NULL PRIMARY KEY, ' +
+      '"fingerprint" TEXT NOT NULL, ' +
+      '"ruleId" TEXT NOT NULL, ' +
+      '"severity" TEXT NOT NULL, ' +
+      '"title" TEXT NOT NULL, ' +
+      '"description" TEXT NOT NULL, ' +
+      '"recommendation" TEXT NOT NULL, ' +
+      '"url" TEXT NOT NULL, ' +
+      '"evidenceJson" TEXT NOT NULL DEFAULT \'{}\', ' +
+      '"status" TEXT NOT NULL DEFAULT \'OPEN\', ' +
+      '"priorityScore" INTEGER NOT NULL DEFAULT 0, ' +
+      '"priorityExplanation" TEXT NOT NULL DEFAULT \'\', ' +
+      '"firstSeenAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      '"lastSeenAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      '"resolvedAt" DATETIME, ' +
+      '"lastRunId" TEXT, ' +
+      '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      '"updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+      'FOREIGN KEY ("lastRunId") REFERENCES "SeoAuditRun"("id") ON DELETE SET NULL' +
+    ')',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "SeoAuditRun_idempotencyKey_key" ON "SeoAuditRun"("idempotencyKey")',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "SeoAuditRun_activeKey_key" ON "SeoAuditRun"("activeKey")',
+    'CREATE INDEX IF NOT EXISTS "SeoAuditRun_status_startedAt_idx" ON "SeoAuditRun"("status", "startedAt")',
+    'CREATE INDEX IF NOT EXISTS "SeoAuditRun_createdAt_idx" ON "SeoAuditRun"("createdAt")',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "SeoFinding_fingerprint_key" ON "SeoFinding"("fingerprint")',
+    'CREATE INDEX IF NOT EXISTS "SeoFinding_status_priorityScore_idx" ON "SeoFinding"("status", "priorityScore")',
+    'CREATE INDEX IF NOT EXISTS "SeoFinding_url_idx" ON "SeoFinding"("url")',
+    'CREATE INDEX IF NOT EXISTS "SeoFinding_lastSeenAt_idx" ON "SeoFinding"("lastSeenAt")',
+  ];
+
+  await client.$transaction(
+    async (tx) => {
+      for (const statement of statements) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  const after = await getTableNames(client);
+  const stillMissing = Object.keys(required).filter((name) => !after.has(name));
+  if (stillMissing.length) {
+    throw new Error("SEO Autopilot schema migration is incomplete: missing " + stillMissing.join(", "));
+  }
+  for (const [tableName, columns] of Object.entries(required)) {
+    for (const column of columns) {
+      if (!(await columnExists(client, tableName, column))) {
+        throw new Error('SEO Autopilot schema migration is incomplete: missing "' + tableName + '"."' + column + '"');
+      }
+    }
+  }
+  return { migrated: true };
+}
+
 module.exports = {
   bootstrapProductionServer,
   normalizeSqliteDatabaseUrl,
@@ -899,6 +1040,7 @@ module.exports = {
   migrateSupportSchema,
   ensureBotSchema,
   ensureTrustSchema,
+  ensureSeoAutopilotSchema,
   createSafetyBackup,
 };
 

@@ -58,12 +58,14 @@ type ExistingRun = {
   activeKey: string | null;
   lockToken: string;
   startedAt: Date;
+  completedAt: Date | null;
   idempotencyKey: string;
 };
 
 type ClaimResult =
   | { kind: "CLAIMED"; runId: string; lockToken: string }
-  | { kind: "COMPLETED" | "RUNNING"; run: ExistingRun };
+  | { kind: "COMPLETED"; run: ExistingRun }
+  | { kind: "RUNNING"; run: ExistingRun };
 
 async function claimRun(args: {
   idempotencyKey: string;

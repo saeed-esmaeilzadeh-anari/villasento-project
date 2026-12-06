@@ -4,6 +4,7 @@ import { setSetting } from "../src/server/settings.ts";
 import {
   getSeoAutopilotDashboard,
   runSeoAutopilot,
+  runSeoAutopilotForAdmin,
   setSeoFindingStatus,
 } from "../src/server/seo-autopilot/service.ts";
 
@@ -32,6 +33,12 @@ const fixtureFetcher = async (input) => {
 };
 
 try {
+  await assert.rejects(
+    () => runSeoAutopilotForAdmin({ id: "agent-1", role: "AGENT" }, { trigger: "MANUAL" }),
+    (error) => error?.status === 403,
+  );
+  console.log("✓ manual execution is restricted to admin roles");
+
   await setSetting("seoAutopilot.enabled", "true");
   await setSetting("seoAutopilot.maxUrls", "10");
 

@@ -162,7 +162,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
     case "seo-autopilot": {
       if (body.action === "run") {
         await limitOrThrow("seo-autopilot-manual:" + user.id, 2, 60_000, "در هر دقیقه حداکثر دو تحلیل دستی مجاز است.");
-        return ok(await SeoAutopilot.runSeoAutopilot({ trigger: "MANUAL", actorId: user.id }));
+        return ok(await SeoAutopilot.runSeoAutopilotForAdmin(user, { trigger: "MANUAL", actorId: user.id }));
       }
       if (body.action === "configure") {
         return ok(await SeoAutopilot.updateSeoAutopilotSettings(user, { enabled: body.enabled, maxUrls: body.maxUrls }));

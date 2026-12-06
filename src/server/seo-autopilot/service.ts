@@ -489,3 +489,15 @@ export async function runSeoAutopilot(options: {
     throw error;
   }
 }
+
+/**
+ * Manual dashboard entry point. The internal Cron route intentionally uses
+ * runSeoAutopilot directly after validating its independent shared secret.
+ */
+export async function runSeoAutopilotForAdmin(
+  user: SafeUser,
+  options: { trigger: "MANUAL"; actorId?: string | null },
+) {
+  adminOnly(user);
+  return runSeoAutopilot(options);
+}

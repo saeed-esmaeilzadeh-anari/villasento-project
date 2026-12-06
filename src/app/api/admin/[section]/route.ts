@@ -12,6 +12,7 @@ import * as Regions from "@/server/services/regions";
 import * as Verification from "@/server/services/verification";
 import * as Signals from "@/server/services/signals";
 import * as SeoAutopilot from "@/server/seo-autopilot/service";
+import * as SeoFixes from "@/server/seo-autopilot/fixes";
 import { limitOrThrow } from "@/server/rateLimit";
 import { z } from "zod";
 
@@ -75,6 +76,7 @@ const actionSchema = z.object({
   password: z.string().optional(), // admin password reset (set-password)
   enabled: z.boolean().optional(),
   maxUrls: z.number().int().min(10).max(500).optional(),
+  autoFix: z.boolean().optional(),
 });
 
 /** POST /api/admin/[section] — action dispatch */
@@ -165,10 +167,16 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
         return ok(await SeoAutopilot.runSeoAutopilotForAdmin(user, { trigger: "MANUAL", actorId: user.id }));
       }
       if (body.action === "configure") {
-        return ok(await SeoAutopilot.updateSeoAutopilotSettings(user, { enabled: body.enabled, maxUrls: body.maxUrls }));
+        return ok(await SeoAutopilot.updateSeoAutopilotSettings(user, { enabled: body.enabled, maxUrls: body.maxUrls, autoFix: body.autoFix }));
       }
       if (body.action === "dismiss") return ok(await SeoAutopilot.setSeoFindingStatus(user, id, "DISMISSED"));
       if (body.action === "reopen") return ok(await SeoAutopilot.setSeoFindingStatus(user, id, "OPEN"));
+      if (body.action === "fix.apply") {
+        await limitOrThrow("seo-autopilot-fix:" + user.id, 10, 60_000, "در هر دقیقه حداکثر ۱۰ اصلاح قابل اعمال است.");
+        return ok(await SeoFixes.applyFixForAdmin(user, id));
+      }
+      if (body.action === "fix.reject") return ok(await SeoFixes.rejectFixForAdmin(user, id));
+      if (body.action === "fix.rollback") return ok(await SeoFixes.rollbackFixForAdmin(user, id));
       break;
     }
   }

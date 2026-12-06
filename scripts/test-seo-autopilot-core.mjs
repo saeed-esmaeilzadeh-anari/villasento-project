@@ -16,6 +16,9 @@ const validHtml = `
 <head>
   <title>خرید ویلا در مشهد | ویلاسنتو</title>
   <meta name="description" content="مشاهده آگهی‌های واقعی ویلا در مشهد و بررسی جزئیات هر ملک در ویلاسنتو.">
+  <meta property="og:title" content="خرید ویلا در مشهد | ویلاسنتو">
+  <meta property="og:description" content="مشاهده آگهی‌های واقعی ویلا در مشهد و بررسی جزئیات هر ملک در ویلاسنتو.">
+  <meta property="og:image" content="https://www.vilasento.ir/og-cover.png">
   <link rel="canonical" href="https://www.vilasento.ir/property/villa-sample">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"RealEstateListing"}</script>
 </head>
@@ -68,6 +71,38 @@ const mismatch = auditSeoHtmlPage({
 });
 assert.equal(mismatch.findings.some((item) => item.ruleId === "canonical.offsite"), true);
 console.log("✓ off-site canonical detection");
+
+// ── New autonomous rules: duplicate title/canonical, OG, heading hierarchy ──
+const ogMeta = '<meta property="og:title" content="t"><meta property="og:description" content="d"><meta property="og:image" content="i">';
+const duplicateTags = auditSeoHtmlPage({
+  ...base,
+  html: `<title>عنوان اول</title><title>عنوان دوم</title><meta name="description" content="توضیح معتبر برای صفحه">${ogMeta}<link rel="canonical" href="/property/villa-sample"><link rel="canonical" href="/property/villa-sample-2"><h1>عنوان</h1>`,
+});
+const duplicateRules = new Set(duplicateTags.findings.map((item) => item.ruleId));
+assert.equal(duplicateRules.has("metadata.title.multiple"), true);
+assert.equal(duplicateRules.has("canonical.duplicate"), true);
+console.log("✓ duplicate title and canonical detection");
+
+const ogMissing = auditSeoHtmlPage({
+  ...base,
+  html: '<title>عنوان</title><meta name="description" content="توضیح معتبر برای صفحه"><link rel="canonical" href="/property/villa-sample"><h1>عنوان</h1>',
+});
+const ogFinding = ogMissing.findings.find((item) => item.ruleId === "social.og.missing");
+assert.ok(ogFinding, "missing Open Graph metadata must be reported");
+assert.match(String(ogFinding.evidence.missingOpenGraph ?? ""), /og:title/);
+const ogComplete = auditSeoHtmlPage({
+  ...base,
+  html: `<title>عنوان</title><meta name="description" content="توضیح معتبر برای صفحه">${ogMeta}<link rel="canonical" href="/property/villa-sample"><h1>عنوان</h1>`,
+});
+assert.equal(ogComplete.findings.some((item) => item.ruleId === "social.og.missing"), false, "complete OG metadata must not be reported");
+console.log("✓ Open Graph completeness check (property attribute supported)");
+
+const hierarchy = auditSeoHtmlPage({
+  ...base,
+  html: '<title>عنوان</title><meta name="description" content="توضیح معتبر برای صفحه">' + ogMeta + '<link rel="canonical" href="/property/villa-sample"><h2>زیرعنوان</h2><h1>عنوان اصلی</h1>',
+});
+assert.equal(hierarchy.findings.some((item) => item.ruleId === "content.heading_hierarchy"), true);
+console.log("✓ invalid heading hierarchy detection");
 
 const errorPage = auditSeoHtmlPage({ ...base, status: 404, html: "<title>Not found</title>" });
 assert.equal(errorPage.findings.some((item) => item.ruleId === "http.error"), true);

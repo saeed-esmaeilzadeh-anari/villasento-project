@@ -3,7 +3,7 @@ import { crawlAndAuditSite } from "../src/server/seo-autopilot/crawler.ts";
 
 const origin = "https://www.vilasento.ir";
 const calls = [];
-const htmlOk = '<title>عنوان صفحه</title><meta name="description" content="توضیحات واقعی صفحه"><link rel="canonical" href="/property/one"><h1>عنوان</h1><a href="/region/santoo-road">سنتو</a>';
+const htmlOk = '<title>عنوان صفحه</title><meta name="description" content="توضیحات واقعی صفحه"><link rel="canonical" href="/property/one"><meta property="og:title" content="t"><meta property="og:description" content="d"><meta property="og:image" content="i"><h1>عنوان</h1><a href="/region/santoo-road">سنتو</a>';
 const html404 = '<html><head><title>پیدا نشد</title></head><body><h1>404</h1></body></html>';
 
 const result = await crawlAndAuditSite(origin, {

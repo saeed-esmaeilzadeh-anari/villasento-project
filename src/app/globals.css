@@ -89,9 +89,9 @@
    sets these attributes BEFORE first paint from localStorage.
    ════════════════════════════════════════════════════════════════ */
 :root {
-  --user-primary: #0d5c46; /* VillaSento brand green (default palette) */
+  --user-primary: #2d7b95; /* VillaSento brand green (default palette) */
 }
-[data-palette="brand"]  { --user-primary: #0d5c46; }
+[data-palette="brand"]  { --user-primary: #2d7b95; }
 [data-palette="blue"]   { --user-primary: #2563eb; }
 [data-palette="green"]  { --user-primary: #16a34a; }
 [data-palette="purple"] { --user-primary: #7c3aed; }
@@ -99,7 +99,7 @@
 [data-palette="orange"] { --user-primary: #ea580c; }
 [data-palette="red"]    { --user-primary: #dc2626; }
 [data-palette="slate"]  { --user-primary: #475569; }
-[data-palette="custom"] { --user-primary: var(--custom-primary, #0d5c46); }
+[data-palette="custom"] { --user-primary: var(--custom-primary, #2d7b95); }
 
 /* apply palette to primary/ring/sidebar/charts (light mode) */
 :root {
@@ -272,7 +272,7 @@ input[type="number"] {
   display: inline-block;
   transform: translate(-50%, -50%);
   background: #ffffff;
-  color: #0d5c46;
+  color: #2d7b95;
   border: 1.5px solid rgba(13, 92, 70, 0.35);
   border-radius: 9999px;
   padding: 3px 10px;
@@ -284,7 +284,7 @@ input[type="number"] {
 }
 .vs-pill:hover > span,
 .vs-pill.sel > span {
-  background: #0d5c46;
+  background: #2d7b95;
   color: #ffffff;
   border-color: #ffffff;
   transform: translate(-50%, -50%) scale(1.12);
@@ -310,3 +310,70 @@ input[type="number"] {
 .maplibregl-ctrl-attrib.maplibregl-compact { direction: ltr; }
 .vs-pill.sel { z-index: 30; }
 .maplibregl-marker:has(.vs-pill.sel) { z-index: 30; }
+
+
+/* Mobile overflow guard for the hash app, map overlays and wide data tables. */
+@media (max-width: 640px) {
+  html, body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  main {
+    min-width: 0;
+    max-width: 100%;
+  }
+  img, video, iframe, canvas {
+    max-width: 100%;
+  }
+  .maplibregl-ctrl-bottom-left,
+  .maplibregl-ctrl-bottom-right {
+    max-width: calc(100% - 12px);
+  }
+}
+
+/* Shared MapLibre/Neshan marker styles used by property search and map picker. */
+.vs-map-pin,
+.vs-map-cluster {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.vs-map-pin > span {
+  display: block;
+  max-width: min(168px, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1.5px solid rgba(255,255,255,.95);
+  border-radius: 9999px;
+  padding: 5px 10px;
+  color: #fff;
+  background: var(--vs-pin-color, #2d7b95);
+  box-shadow: 0 2px 8px rgba(0,0,0,.28);
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 900;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.vs-map-pin:hover > span,
+.vs-map-pin.selected > span {
+  transform: scale(1.09);
+  box-shadow: 0 4px 14px rgba(0,0,0,.3);
+}
+.vs-map-cluster > span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  color: #fff;
+  background: #2d7b95;
+  box-shadow: 0 3px 10px rgba(0,0,0,.3);
+  font-size: 12px;
+  font-weight: 900;
+}

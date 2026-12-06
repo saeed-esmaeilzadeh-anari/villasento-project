@@ -306,7 +306,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
             <h2 className="font-black text-sm mb-3">موقعیت مکانی</h2>
             <p className="text-xs text-muted-foreground mb-3">{p.address || p.province + "، " + p.city}</p>
             {p.lat && p.lng ? (
-              <MapView pins={[{ id: p.id, lat: p.lat, lng: p.lng, title: p.title, image: p.image }]} height={320} zoom={14} />
+              <MapView pins={[{ id: p.id, lat: p.lat, lng: p.lng, title: p.title, image: p.image, price: priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount), ptype: p.type }]} height={320} zoom={14} />
             ) : (
               <div className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">موقعیت نقشه‌ای برای این ملک ثبت نشده است</div>
             )}

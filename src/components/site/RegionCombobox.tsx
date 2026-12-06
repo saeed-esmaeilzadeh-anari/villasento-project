@@ -87,7 +87,7 @@ export function RegionCombobox({
           <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[320px] p-0" align="start" sideOffset={4}>
+      <PopoverContent className="w-[min(92vw,320px)] max-w-[92vw] p-0" align="start" sideOffset={4}>
         <Command shouldFilter={false}>
           <CommandInput
             placeholder="نام منطقه را بنویسید… (نام‌های جایگزین هم جستجو می‌شود)"

@@ -32,8 +32,10 @@
     "test:internal-routes": "node --experimental-strip-types --experimental-default-type=module scripts/test-internal-routes.mjs",
     "test:iran-regions": "node scripts/test-iran-regions.mjs",
     "test:performance-loading": "node scripts/test-performance-loading.mjs",
-    "test:seo-autopilot-core": "node --experimental-strip-types --experimental-default-type=module scripts/test-seo-autopilot-core.mjs",
-    "test:seo-autopilot-crawler": "node --experimental-strip-types --experimental-default-type=module scripts/test-seo-autopilot-crawler.mjs",
+    "test:seo-autopilot-core": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-core.mjs",
+    "test:seo-autopilot-crawler": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-crawler.mjs",
+    "test:seo-autopilot-scheduler": "npx -y esbuild scripts/test-seo-autopilot-scheduler.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/seo-autopilot-scheduler.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-scheduler.mjs",
+    "test:seo-autopilot-fixes": "npx -y esbuild scripts/test-seo-autopilot-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/seo-autopilot-fixes.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-fixes.mjs",
     "seo:run": "node scripts/run-seo-autopilot.mjs",
     "test:seo-autopilot-bootstrap": "node scripts/test-seo-autopilot-bootstrap.mjs",
     "test:seo-autopilot-service": "npx -y esbuild scripts/test-seo-autopilot-service.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/seo-autopilot-service.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-service.mjs"

@@ -7,6 +7,7 @@
  * Admin: CRUD with duplicate prevention + audit logging (server-side authz).
  */
 import { db } from "@/lib/db";
+import iranAdministrativeDivisions from "@/data/iran-administrative-divisions.json";
 import { audit } from "../audit";
 import { badRequest, forbidden, notFound } from "../http";
 import type { SafeUser } from "../session";
@@ -15,11 +16,12 @@ import { isAdmin } from "./properties";
 export const REGION_TYPES: Record<string, string> = {
   PROVINCE: "استان",
   COUNTY: "شهرستان",
+  DISTRICT: "بخش",
   DEHESTAN: "دهستان",
   CITY: "شهر",
   ROAD: "محور / جاده",
   VILLAGE: "روستا",
-  AREA: "محدوده / محله",
+  AREA: "محدوده / محله / ناحیه شهری",
 };
 
 export const REGION_GEO_STATUS: Record<string, string> = {
@@ -44,17 +46,259 @@ export type RegionNode = Omit<RegionRow, "_count"> & {
   path: string; // "شهرستان مشهد › دهستان میان ولایت › رضویه"
 };
 
-/** All regions (optionally incl. inactive for admin) */
-async function fetchRegions(opts?: { includeInactive?: boolean }): Promise<RegionRow[]> {
-  return db.region.findMany({
-    where: opts?.includeInactive ? {} : { isActive: true },
-    orderBy: [{ sort: "asc" }, { name: "asc" }],
-    include: { _count: { select: { properties: { where: { status: "PUBLISHED" } } } } },
-  }) as unknown as Promise<RegionRow[]>;
+type NationalRegionData = {
+  provinces: { id: number; name: string; slug: string; lat: number | null; lng: number | null }[];
+  counties: { id: number; name: string; slug: string; provinceId: number; lat: number | null; lng: number | null }[];
+  districts: { id: number; name: string; slug: string; provinceId: number; countyId: number }[];
+  cities: { id: number; name: string; slug: string; provinceId: number; countyId: number; districtId: number }[];
+  urbanZones: { id: number; name: string; slug: string; provinceId: number; countyId: number; districtId: number; cityId: number }[];
+  ruralDistricts: { id: number; name: string; slug: string; provinceId: number; countyId: number; districtId: number }[];
+};
+
+const NATIONAL_REGIONS = iranAdministrativeDivisions as NationalRegionData;
+let nationalRegionsBootstrap: Promise<void> | null = null;
+
+function normalizeAdministrativeName(value: string): string {
+  return value
+    .replace(/^استان\\s*/, "")
+    .replace(/^شهرستان\\s*/, "")
+    .replace(/\\u200c/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
 }
 
-function buildPath(rows: RegionRow[], node: RegionRow): string {
-  const byId = new Map(rows.map((r) => [r.id, r]));
+function existingKey(type: string, parentId: string | null, name: string): string {
+  return type + ":" + (parentId ?? "") + ":" + normalizeAdministrativeName(name);
+}
+
+async function createRegionChunks(rows: Record<string, unknown>[]): Promise<void> {
+  const size = 40;
+  for (let index = 0; index < rows.length; index += size) {
+    await db.region.createMany({ data: rows.slice(index, index + size) as never[] });
+  }
+}
+
+/**
+ * Idempotently seed the complete national administrative hierarchy:
+ * province → county → district → city → urban zone, plus rural districts.
+ * Existing curated VillaSento nodes (especially Mashhad and the Santoo route)
+ * are reused and never overwritten. Only coordinates available from the
+ * dataset's attributed GeoNames province/county centre file are applied.
+ */
+async function ensureNationalAdministrativeRegions(): Promise<void> {
+  if (!nationalRegionsBootstrap) {
+    nationalRegionsBootstrap = (async () => {
+      const existing = await db.region.findMany({
+        select: { id: true, name: true, nameEn: true, type: true, parentId: true, provinceId: true },
+      });
+
+      const byTypeParentName = new Map<string, string>();
+      const byTypeProvinceName = new Map<string, string>();
+      for (const row of existing) {
+        byTypeParentName.set(existingKey(row.type, row.parentId, row.name), row.id);
+        if (row.provinceId) {
+          byTypeProvinceName.set(existingKey(row.type, row.provinceId, row.name), row.id);
+        }
+      }
+
+      const findExisting = (type: string, parentId: string | null, provinceId: string, name: string) =>
+        byTypeParentName.get(existingKey(type, parentId, name)) ??
+        byTypeProvinceName.get(existingKey(type, provinceId, name)) ??
+        null;
+
+      const provinceIds = new Map<number, string>();
+      const provinceRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.provinces.forEach((province, index) => {
+        const key = normalizeAdministrativeName(province.name);
+        const existingId = existing.find((row) =>
+          row.type === "PROVINCE" && normalizeAdministrativeName(row.name) === key
+        )?.id;
+        const id = existingId ?? "iran-province-" + province.id;
+        provinceIds.set(province.id, id);
+        if (existingId) return;
+        provinceRows.push({
+          id,
+          name: province.name,
+          nameEn: "iran-province-" + province.id,
+          altNames: province.slug,
+          type: "PROVINCE",
+          parentId: null,
+          provinceId: null,
+          lat: province.lat,
+          lng: province.lng,
+          geoStatus: province.lat != null && province.lng != null ? "VERIFIED" : "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: province.name === "خراسان رضوی" ? 0 : 100 + index,
+          description: "تقسیمات کشوری سال ۱۴۰۴؛ مختصات مرکز استان از GeoNames (با ذکر منبع).",
+        });
+      });
+      await createRegionChunks(provinceRows);
+
+      const countyIds = new Map<number, string>();
+      const countyRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.counties.forEach((county, index) => {
+        const provinceId = provinceIds.get(county.provinceId);
+        if (!provinceId) return;
+        const existingId = findExisting("COUNTY", provinceId, provinceId, county.name);
+        const id = existingId ?? "iran-county-" + county.id;
+        countyIds.set(county.id, id);
+        if (existingId) return;
+        countyRows.push({
+          id,
+          name: county.name,
+          nameEn: "iran-county-" + county.id,
+          altNames: county.slug,
+          type: "COUNTY",
+          parentId: provinceId,
+          provinceId,
+          lat: county.lat,
+          lng: county.lng,
+          geoStatus: county.lat != null && county.lng != null ? "VERIFIED" : "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: index + 1,
+          description: "تقسیمات کشوری سال ۱۴۰۴؛ مختصات مرکز شهرستان/کرسی اداری از GeoNames و نه مرز شهرستان.",
+        });
+      });
+      await createRegionChunks(countyRows);
+
+      const districtIds = new Map<number, string>();
+      const districtRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.districts.forEach((district, index) => {
+        const parentId = countyIds.get(district.countyId);
+        const provinceId = provinceIds.get(district.provinceId);
+        if (!parentId || !provinceId) return;
+        const existingId = findExisting("DISTRICT", parentId, provinceId, district.name);
+        const id = existingId ?? "iran-district-" + district.id;
+        districtIds.set(district.id, id);
+        if (existingId) return;
+        districtRows.push({
+          id,
+          name: district.name,
+          nameEn: "iran-district-" + district.id,
+          altNames: district.slug,
+          type: "DISTRICT",
+          parentId,
+          provinceId,
+          lat: null,
+          lng: null,
+          geoStatus: "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: index + 1,
+          description: "بخش بر اساس فایل رسمی تقسیمات کشوری سال ۱۴۰۴؛ برای تعیین نقطه ملک از نقشه نشان استفاده کنید.",
+        });
+      });
+      await createRegionChunks(districtRows);
+
+      const cityIds = new Map<number, string>();
+      const cityRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.cities.forEach((city, index) => {
+        const districtId = districtIds.get(city.districtId);
+        const countyId = countyIds.get(city.countyId);
+        const provinceId = provinceIds.get(city.provinceId);
+        if (!districtId || !countyId || !provinceId) return;
+        // Reuse historic city nodes which were directly attached to a county
+        // (e.g. Mashhad) as well as a node under its exact district.
+        const existingId =
+          findExisting("CITY", districtId, provinceId, city.name) ??
+          findExisting("CITY", countyId, provinceId, city.name);
+        const id = existingId ?? "iran-city-" + city.id;
+        cityIds.set(city.id, id);
+        if (existingId) return;
+        cityRows.push({
+          id,
+          name: city.name,
+          nameEn: "iran-city-" + city.id,
+          altNames: city.slug,
+          type: "CITY",
+          parentId: districtId,
+          provinceId,
+          lat: null,
+          lng: null,
+          geoStatus: "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: index + 1,
+          description: "شهر بر اساس فایل تقسیمات کشوری سال ۱۴۰۴؛ مختصات دقیق نقطه ملک باید روی نقشه نشان انتخاب شود.",
+        });
+      });
+      await createRegionChunks(cityRows);
+
+      const urbanRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.urbanZones.forEach((zone, index) => {
+        const cityId = cityIds.get(zone.cityId);
+        const provinceId = provinceIds.get(zone.provinceId);
+        if (!cityId || !provinceId) return;
+        if (findExisting("AREA", cityId, provinceId, zone.name)) return;
+        urbanRows.push({
+          id: "iran-urban-zone-" + zone.id,
+          name: zone.name,
+          nameEn: "iran-urban-zone-" + zone.id,
+          altNames: zone.slug,
+          type: "AREA",
+          parentId: cityId,
+          provinceId,
+          lat: null,
+          lng: null,
+          geoStatus: "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: index + 1,
+          description: "ناحیه شهری بر اساس داده تقسیمات کشوری؛ برای نقطه دقیق ملک از نقشه نشان استفاده کنید.",
+        });
+      });
+      await createRegionChunks(urbanRows);
+
+      const ruralRows: Record<string, unknown>[] = [];
+      NATIONAL_REGIONS.ruralDistricts.forEach((rural, index) => {
+        const districtId = districtIds.get(rural.districtId);
+        const provinceId = provinceIds.get(rural.provinceId);
+        if (!districtId || !provinceId) return;
+        const existingId = findExisting("DEHESTAN", districtId, provinceId, rural.name);
+        if (existingId) return;
+        ruralRows.push({
+          id: "iran-rural-district-" + rural.id,
+          name: rural.name,
+          nameEn: "iran-rural-district-" + rural.id,
+          altNames: rural.slug,
+          type: "DEHESTAN",
+          parentId: districtId,
+          provinceId,
+          lat: null,
+          lng: null,
+          geoStatus: "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: index + 1,
+          description: "دهستان بر اساس فایل تقسیمات کشوری سال ۱۴۰۴؛ برای ثبت موقعیت دقیق ملک از نقشه نشان استفاده کنید.",
+        });
+      });
+      await createRegionChunks(ruralRows);
+
+      console.info("[regions] national administrative hierarchy ready", {
+        provinces: NATIONAL_REGIONS.provinces.length,
+        counties: NATIONAL_REGIONS.counties.length,
+        districts: NATIONAL_REGIONS.districts.length,
+        cities: NATIONAL_REGIONS.cities.length,
+        urbanZones: NATIONAL_REGIONS.urbanZones.length,
+        ruralDistricts: NATIONAL_REGIONS.ruralDistricts.length,
+      });
+    })();
+  }
+
+  try {
+    await nationalRegionsBootstrap;
+  } catch (error) {
+    // A transient database/race failure must not make region browsing unavailable.
+    nationalRegionsBootstrap = null;
+    console.warn("[regions] national administrative directory bootstrap skipped:", error);
+  }
+}
+
+function buildPath(byId: Map<string, RegionRow>, node: RegionRow): string {
   const parts: string[] = [node.name];
   let cur = node.parentId;
   while (cur) {
@@ -68,6 +312,7 @@ function buildPath(rows: RegionRow[], node: RegionRow): string {
 
 function buildTree(rows: RegionRow[]): RegionNode[] {
   const countByDirect = new Map<string, number>();
+  const rowById = new Map(rows.map((row) => [row.id, row]));
   for (const r of rows) countByDirect.set(r.id, r._count?.properties ?? 0);
 
   const nodes = new Map<string, RegionNode>();
@@ -79,7 +324,7 @@ function buildTree(rows: RegionRow[]): RegionNode[] {
       count: countByDirect.get(r.id) ?? 0,
       totalCount: 0,
       children: [],
-      path: buildPath(rows, r),
+      path: buildPath(rowById, r),
     } as RegionNode);
   }
   const roots: RegionNode[] = [];
@@ -103,8 +348,12 @@ export async function regionTreePublic() {
   // map focus = the FEATURED (main) verified regions first — the جاده سنتو
   // corridor itself — falling back to every verified region with coordinates.
   const featured = rows.filter((r) => r.isFeatured && r.geoStatus === "VERIFIED" && r.lat != null && r.lng != null);
-  const verified = rows.filter((r) => r.geoStatus === "VERIFIED" && r.lat != null && r.lng != null);
-  const scope = featured.length ? featured : verified;
+  const santooFocus = rows.filter((r) =>
+    ["santoo-road", "razaviyeh", "nazariyeh", "chahar-fasl"].includes(r.nameEn) &&
+    r.geoStatus === "VERIFIED" && r.lat != null && r.lng != null
+  );
+  // National province/county centres must not zoom the default map out to all Iran.
+  const scope = featured.length ? featured : santooFocus;
   const bbox = scope.length
     ? {
         minLat: Math.min(...scope.map((r) => r.lat!)),

@@ -156,13 +156,20 @@ Do not infer the host timezone or assume Cron is enabled until the cPanel accoun
 - Existing SEO, analytics, authentication, settings, database bootstrap, CI and hosting constraints recorded.
 - Architecture and risk boundaries documented.
 
-### Phase 1 — core, first executable release
-- Additive Prisma schema + production bootstrap + safety tests.
-- Run/idempotency/finding/action persistence.
-- Bounded same-origin technical crawler and deterministic rule engine.
-- Explainable priority scoring and finding lifecycle.
-- Admin-only API and a minimal usable findings/runs view.
-- Manual execution and secure cron endpoint.
+### Phase 1 — core, first executable release (in progress)
+
+**Implemented in the current branch:**
+- Deterministic HTML audit rules for HTTP status, title, description, canonical, noindex in sitemap, H1, image alt and JSON-LD parse errors.
+- Stable SHA-256 finding fingerprinting that ignores query parameters and fragments.
+- Explainable 0–100 internal priority scoring with input bounds and a separate risk penalty.
+- Bounded, read-only sitemap crawler with same-origin URL filtering, manual redirect handling, sitemap-index support, URL/concurrency/time/response-size limits.
+- Independent tests for the rule engine, scoring, fingerprints and crawler; the commands are wired into GitHub Actions.
+
+**Still remaining in Phase 1:**
+- Additive Prisma schema + production bootstrap + backup/idempotency tests.
+- Persist audit runs, findings, evidence and action lifecycle.
+- Admin-only API and the findings/runs UI.
+- Manual execution and a secure Cron endpoint with a database lock.
 - No automatic writes to public pages.
 
 ### Phase 2 — Search Console

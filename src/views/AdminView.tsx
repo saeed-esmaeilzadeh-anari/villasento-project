@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
-  MessageSquare, Phone,
+  MessageSquare, Phone, Activity,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -31,6 +31,7 @@ import { AuditSection } from "./admin/Audit";
 import { SupportSection } from "./admin/Support";
 import { CommsSection } from "./admin/Comms";
 import { TrustSection } from "./admin/Trust";
+import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -42,6 +43,7 @@ const SECTIONS = [
   { key: "support", label: "پشتیبانی آنلاین", icon: Headset },
   { key: "cms", label: "مدیریت محتوا", icon: Newspaper },
   { key: "regions", label: "مناطق جغرافیایی", icon: MapPin },
+  { key: "seo-autopilot", label: "دستیار هوشمند سئو", icon: Activity },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
   { key: "audit", label: "لاگ فعالیت‌ها", icon: ScrollText },
@@ -108,6 +110,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "requests" && <RequestsSection />}
           {renderActive === "cms" && <CmsSection />}
           {renderActive === "regions" && <RegionsSection />}
+          {renderActive === "seo-autopilot" && <SeoAutopilotSection />}
           {renderActive === "comms" && <CommsSection />}
           {renderActive === "settings" && <SettingsSection />}
           {renderActive === "audit" && <AuditSection />}

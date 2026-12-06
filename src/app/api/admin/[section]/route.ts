@@ -11,6 +11,8 @@ import * as Props from "@/server/services/properties";
 import * as Regions from "@/server/services/regions";
 import * as Verification from "@/server/services/verification";
 import * as Signals from "@/server/services/signals";
+import * as SeoAutopilot from "@/server/seo-autopilot/service";
+import { limitOrThrow } from "@/server/rateLimit";
 import { z } from "zod";
 
 type Ctx = { params: Promise<{ section: string }> };
@@ -45,6 +47,7 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));
+    case "seo-autopilot": return ok(await SeoAutopilot.getSeoAutopilotDashboard(user));
     case "export": {
       const res = await Users.exportCsv(user, sp.get("entity") ?? "listings");
       return new NextResponse(res.csv, {
@@ -70,6 +73,8 @@ const actionSchema = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   reply: z.string().optional(),
   password: z.string().optional(), // admin password reset (set-password)
+  enabled: z.boolean().optional(),
+  maxUrls: z.number().int().min(10).max(500).optional(),
 });
 
 /** POST /api/admin/[section] — action dispatch */
@@ -152,6 +157,18 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
     }
     case "settings": {
       if (body.action === "update") return ok(await Admin.updateSettings(user, body.data as Record<string, string>));
+      break;
+    }
+    case "seo-autopilot": {
+      if (body.action === "run") {
+        await limitOrThrow("seo-autopilot-manual:" + user.id, 2, 60_000, "در هر دقیقه حداکثر دو تحلیل دستی مجاز است.");
+        return ok(await SeoAutopilot.runSeoAutopilot({ trigger: "MANUAL", actorId: user.id }));
+      }
+      if (body.action === "configure") {
+        return ok(await SeoAutopilot.updateSeoAutopilotSettings(user, { enabled: body.enabled, maxUrls: body.maxUrls }));
+      }
+      if (body.action === "dismiss") return ok(await SeoAutopilot.setSeoFindingStatus(user, id, "DISMISSED"));
+      if (body.action === "reopen") return ok(await SeoAutopilot.setSeoFindingStatus(user, id, "OPEN"));
       break;
     }
   }

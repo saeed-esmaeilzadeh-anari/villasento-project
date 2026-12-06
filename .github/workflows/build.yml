@@ -63,6 +63,8 @@ jobs:
         run: npm run test:seo-autopilot-bootstrap
       - name: Run SEO Autopilot persisted runner tests
         run: npm run test:seo-autopilot-service
+      - name: Run ESLint
+        run: npm run lint
       - name: Run TypeScript validation
         run: npm run typecheck
       - name: Build frontend and API

@@ -95,6 +95,7 @@ try {
       code: "VS-H2", hostId: owner.id, title: "ویلای آزمون HTTP فاز ۲", type: "VILLA",
       transactionType: "SALE", cityId: city.id, status: "PUBLISHED", publishedAt: new Date(),
       buildArea: 200, salePrice: 5_000_000_000, bedrooms: 3,
+      lat: 36.451, lng: 59.195,
       description: "توضیح آزمایشی برای تست HTTP.",
       images: { create: [{ url: "/f/h.jpg", sort: 0 }] },
       contactName: "میزبان", contactPhone: "09130000002",
@@ -169,6 +170,59 @@ try {
   check("delete saved search (200)", savedDel.status === 200);
   const savedAnon = await api("/api/me/saved-searches");
   check("saved search anonymous → 401", savedAnon.status === 401, String(savedAnon.status));
+
+  // ── 3.5) map search + filters against real records ──
+  const bboxHit = await api("/api/properties?bbox=36.46,36.44,59.21,59.19");
+  check("bbox filter finds the real seeded record", bboxHit.status === 200 && bboxHit.json?.items?.some((i) => i.code === "VS-H2"), `n=${bboxHit.json?.items?.length}`);
+  const bboxMiss = await api("/api/properties?bbox=35.80,35.60,51.50,51.30");
+  check("bbox filter excludes records outside the viewport", bboxMiss.status === 200 && !bboxMiss.json?.items?.some((i) => i.code === "VS-H2"), `n=${bboxMiss.json?.items?.length}`);
+  const priceHit = await api("/api/properties?tt=SALE&minPrice=4000000000&maxPrice=6000000000");
+  check("price + transaction filter matches the seeded record", priceHit.status === 200 && priceHit.json?.items?.some((i) => i.code === "VS-H2"), `n=${priceHit.json?.items?.length}`);
+  const priceMiss = await api("/api/properties?tt=SALE&maxPrice=1000000000");
+  check("price filter excludes over-budget records", priceMiss.status === 200 && !priceMiss.json?.items?.some((i) => i.code === "VS-H2"), `n=${priceMiss.json?.items?.length}`);
+  const rentMiss = await api("/api/properties?tt=RENT");
+  check("transaction filter excludes mismatched type", rentMiss.status === 200 && !rentMiss.json?.items?.some((i) => i.code === "VS-H2"), `n=${rentMiss.json?.items?.length}`);
+  const buildHit = await api("/api/properties?minBuild=150&maxBuild=250");
+  check("building-area filter matches real record", buildHit.status === 200 && buildHit.json?.items?.some((i) => i.code === "VS-H2"), `n=${buildHit.json?.items?.length}`);
+  const comboHit = await api("/api/properties?tt=SALE&bbox=36.46,36.44,59.21,59.19&minPrice=4000000000");
+  check("combined map+filters (map view state) matches", comboHit.status === 200 && comboHit.json?.items?.some((i) => i.code === "VS-H2"), `n=${comboHit.json?.items?.length}`);
+
+  // ── 3.6) listing lifecycle: create → edit → submit → publish (real workflow) ──
+  const createAnon = await api("/api/properties", { method: "POST", body: JSON.stringify({ title: "نباید شود" }) });
+  check("anonymous listing creation rejected (401)", createAnon.status === 401, String(createAnon.status));
+
+  const createdListing = await api("/api/properties", { method: "POST", body: JSON.stringify({
+    title: "ویلای چرخهٔ عمر آزمون", type: "VILLA", transactionType: "SALE",
+    description: "توضیحات کامل برای آزمون چرخهٔ عمر آگهی؛ طول آن بیش از سی نویسه است.",
+    cityId: city.id, buildArea: 180, salePrice: 3_000_000_000,
+    contactName: "میزبان آزمون", contactPhone: "09130000002",
+  })}, ownerCookie);
+  check("owner creates draft listing (200)", createdListing.status === 200 && !!createdListing.json?.id, createdListing.json?.error ?? String(createdListing.status));
+  const listingId = createdListing.json?.id;
+
+  const editByCustomer = await api(`/api/properties/${listingId}`, { method: "PATCH", body: JSON.stringify({ title: "تلاش تغییر غریبه" }) }, customerCookie);
+  check("non-owner edit rejected (401/403)", editByCustomer.status === 401 || editByCustomer.status === 403, String(editByCustomer.status));
+
+  const edited = await api(`/api/properties/${listingId}`, { method: "PATCH", body: JSON.stringify({
+    title: "ویلای چرخهٔ عمر آزمون ویراسته", buildArea: 190, salePrice: 3_200_000_000,
+  })}, ownerCookie);
+  check("owner edits listing (200)", edited.status === 200 && edited.json?.buildArea === 190, String(edited.status));
+
+  const submitNoImage = await api(`/api/properties/${listingId}/submit`, { method: "POST" }, ownerCookie);
+  check("submit without image rejected with clear reason (400)", submitNoImage.status === 400 && submitNoImage.json?.error?.includes("تصویر"), submitNoImage.json?.error ?? String(submitNoImage.status));
+
+  const withImage = await api(`/api/properties/${listingId}`, { method: "PATCH", body: JSON.stringify({ images: ["/f/lifecycle.jpg"] }) }, ownerCookie);
+  check("image added for submit readiness", withImage.status === 200, String(withImage.status));
+  const submitted = await api(`/api/properties/${listingId}/submit`, { method: "POST" }, ownerCookie);
+  const submittedDetail = await api(`/api/properties/${listingId}`, {}, ownerCookie);
+  check("owner submits listing for review → PENDING", submitted.status === 200 && submitted.json?.ok === true && submittedDetail.json?.status === "PENDING", String(submittedDetail.json?.status));
+
+  const publishByOwner = await api("/api/admin/properties", { method: "POST", body: JSON.stringify({ id: listingId, action: "approve" }) }, ownerCookie);
+  check("non-admin publish rejected (401/403)", publishByOwner.status === 401 || publishByOwner.status === 403, String(publishByOwner.status));
+  const publishByAdmin = await api("/api/admin/properties", { method: "POST", body: JSON.stringify({ id: listingId, action: "approve" }) }, adminCookie);
+  check("admin publishes listing → PUBLISHED", publishByAdmin.status === 200 && publishByAdmin.json?.ok === true && publishByAdmin.json?.error == null, publishByAdmin.json?.error ?? String(publishByAdmin.status));
+  const publicDetail = await api(`/api/properties/${listingId}`);
+  check("published listing visible anonymously with edited data", publicDetail.status === 200 && publicDetail.json?.status === "PUBLISHED" && publicDetail.json?.buildArea === 190, `status=${publicDetail.json?.status}`);
 
   // ── 3) share + price insight ──
   const share = await api(`/api/properties/${prop.id}/share`);

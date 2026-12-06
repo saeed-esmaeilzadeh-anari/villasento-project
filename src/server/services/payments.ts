@@ -22,6 +22,39 @@ export interface PaymentGateway {
   verify(authority: string): Promise<{ ok: boolean; refId?: string; cardMask?: string; reason?: string }>;
 }
 
+/**
+ * Master Prompt rule: "Never simulate successful payment transactions."
+ *
+ * The mock gateway exists for local development and QA only. It is NEVER
+ * usable in production unless the operator explicitly opts in with
+ * PAYMENT_ALLOW_MOCK=true (staging hosts). A real PSP (e.g. Zarinpal) is
+ * connected by implementing PaymentGateway, registering it with
+ * registerGateway() and setting PAYMENT_GATEWAY=<gateway key> in the host
+ * environment — no change on the booking flow is needed.
+ */
+export function resolveGatewayKey(): string {
+  return process.env.PAYMENT_GATEWAY?.trim() || "MOCK_GATEWAY";
+}
+
+const isProduction = process.env.NODE_ENV === "production";
+
+function mockRefused(): boolean {
+  return (
+    isProduction &&
+    resolveGatewayKey() === "MOCK_GATEWAY" &&
+    process.env.PAYMENT_ALLOW_MOCK?.trim() !== "true"
+  );
+}
+
+/** True when production refuses the mock gateway (no real PSP configured). */
+export function isMockRefusedInProduction(): boolean {
+  return mockRefused();
+}
+
+const MOCK_REFUSED_MESSAGE =
+  "پرداخت آنلاین هنوز فعال نشده است: درگاه پرداخت واقعی روی سرور پیکربندی نشده است. " +
+  "درخواست رزرو شما ثبت شده اما قطعی نمی‌شود؛ پس از اتصال درگاه پرداخت می‌توانید پرداخت را ادامه دهید.";
+
 class MockGateway implements PaymentGateway {
   readonly key = "MOCK_GATEWAY";
   async start(bookingId: string, amount: number): Promise<StartResult> {
@@ -51,7 +84,9 @@ export async function startPayment(user: SafeUser, bookingId: string) {
   if (booking.status !== BOOKING_STATUS.PENDING_PAYMENT)
     throw badRequest("این رزرو در وضعیت قابل پرداخت نیست");
 
-  const gw = getGateway("MOCK_GATEWAY");
+  if (mockRefused()) throw badRequest(MOCK_REFUSED_MESSAGE);
+
+  const gw = getGateway(resolveGatewayKey());
   const started = await gw.start(booking.id, booking.totalAmount, "/api/payments?x=callback");
   const payment = await db.payment.create({
     data: {
@@ -71,6 +106,10 @@ export async function settlePayment(authority: string, result: "success" | "fail
   const payment = await db.payment.findUnique({ where: { authority }, include: { booking: { include: { property: true } } } });
   if (!payment) throw notFound("تراکنش یافت نشد");
   if (payment.status === "PAID") return { payment, booking: payment.booking, alreadyPaid: true };
+
+  // Defense in depth: a payment row created through the mock gateway in
+  // development must never be settled on a production host.
+  if (payment.gateway === "MOCK_GATEWAY" && mockRefused()) throw badRequest(MOCK_REFUSED_MESSAGE);
 
   const gw = getGateway(payment.gateway);
 

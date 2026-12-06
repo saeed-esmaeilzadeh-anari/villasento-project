@@ -1,5 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#0d5c46"/>
-  <path d="M20 44 L32 18 L44 44" stroke="#faf9f7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M26 44 L32 31 L38 44" stroke="#d9a23a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Vilasento — House emblem</title>
+  <desc id="desc">A separated ivory roof, smaller gold roof, four gold window panes and a curved gold underline on an emerald background.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#087858"/>
+      <stop offset="0.48" stop-color="#04523d"/>
+      <stop offset="1" stop-color="#003426"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.23" cy="0.12" r="0.9">
+      <stop offset="0" stop-color="#25c18b" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#002d22" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffef8"/>
+      <stop offset="0.52" stop-color="#f1eadc"/>
+      <stop offset="1" stop-color="#d9cdb9"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1a8"/>
+      <stop offset="0.34" stop-color="#ffd66a"/>
+      <stop offset="0.72" stop-color="#e5a02b"/>
+      <stop offset="1" stop-color="#bd7619"/>
+    </linearGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5b9"/>
+      <stop offset="0.52" stop-color="#ffd76b"/>
+      <stop offset="1" stop-color="#e49a25"/>
+    </linearGradient>
+    <filter id="softShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/>
+      <feOffset in="blur" dy="7" result="offset"/>
+      <feColorMatrix in="offset" type="matrix" values="0 0 0 0 0  0 0 0 0 0.08  0 0 0 0 0.05  0 0 0 .30 0" result="shadow"/>
+      <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="rounded">
+      <rect x="0" y="0" width="512" height="512" rx="88"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <rect width="512" height="512" fill="url(#background)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+
+    <!-- Quiet double frame: decorative only, kept clear of the emblem. -->
+    <rect x="9" y="9" width="494" height="494" rx="80" fill="none" stroke="#e8b64e" stroke-width="2" opacity=".72"/>
+    <rect x="17" y="17" width="478" height="478" rx="73" fill="none" stroke="#c2f0d9" stroke-width="1" opacity=".13"/>
+
+    <!-- Outer roof: one clean, open ivory chevron. -->
+    <path d="M104 338 L240 132 Q256 108 272 132 L408 338"
+          fill="none" stroke="#092f25" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity=".32" transform="translate(0 7)"/>
+    <path d="M104 338 L240 132 Q256 108 272 132 L408 338"
+          fill="none" stroke="url(#ivory)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" filter="url(#softShadow)"/>
+    <path d="M111 330 L244 137 Q256 120 268 137"
+          fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+
+    <!-- Inner roof: visibly inset with a dark gap around it. -->
+    <path d="M174 311 L246 214 Q256 200 266 214 L338 311"
+          fill="none" stroke="#002f23" stroke-width="27" stroke-linecap="round" stroke-linejoin="round" opacity=".65" transform="translate(0 5)"/>
+    <path d="M174 306 L246 209 Q256 195 266 209 L338 306"
+          fill="none" stroke="url(#gold)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" filter="url(#softShadow)"/>
+    <path d="M181 301 L249 211 Q256 202 263 211"
+          fill="none" stroke="#fff3b7" stroke-width="2" stroke-linecap="round" opacity=".62"/>
+
+    <!-- Four independent window panes with generous, even spacing. -->
+    <g filter="url(#softShadow)">
+      <rect x="224" y="326" width="24" height="24" rx="5" fill="url(#pane)" stroke="#ffe9a0" stroke-width="1.5"/>
+      <rect x="264" y="326" width="24" height="24" rx="5" fill="url(#pane)" stroke="#ffe9a0" stroke-width="1.5"/>
+      <rect x="224" y="366" width="24" height="24" rx="5" fill="url(#pane)" stroke="#ffe9a0" stroke-width="1.5"/>
+      <rect x="264" y="366" width="24" height="24" rx="5" fill="url(#pane)" stroke="#ffe9a0" stroke-width="1.5"/>
+    </g>
+
+    <!-- Separate gold baseline, with a clear gap below the window. -->
+    <path d="M72 452 Q256 395 440 452"
+          fill="none" stroke="#002d21" stroke-width="17" stroke-linecap="round" opacity=".42" transform="translate(0 5)"/>
+    <path d="M72 447 Q256 390 440 447"
+          fill="none" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
+    <path d="M91 442 Q256 398 421 442"
+          fill="none" stroke="#fff0ad" stroke-width="1.8" stroke-linecap="round" opacity=".68"/>
+  </g>
 </svg>

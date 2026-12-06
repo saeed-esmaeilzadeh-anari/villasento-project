@@ -9,6 +9,7 @@ import { resolveNotificationRoute } from "@/lib/notificationLinks";
 import { faNum, ROLE_LABELS, BRAND } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import Image from 'next/image';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -212,7 +213,15 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
             </Sheet>
 
             <Link to="/" className="flex items-center gap-2" aria-label="ویلاسنتو — صفحه اصلی">
-              <span className="w-9 h-9 rounded-xl bg-primary text-primary-foreground grid place-items-center font-black text-base leading-none">VS</span>
+              {/* <span className="w-9 h-9 rounded-xl bg-primary text-primary-foreground grid place-items-center font-black text-base leading-none">VS</span> */}
+                <Image
+                      src="/icon.svg"
+                      alt="لوگوی ویلاسنتو"
+                      width={36}
+                      height={36}
+                      priority
+                      className="w-9 h-9 shrink-0 object-contain"
+                    />    
               <span className="text-xl font-black text-primary hidden sm:block">{BRAND}</span>
             </Link>
 

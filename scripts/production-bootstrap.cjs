@@ -594,10 +594,40 @@ async function bootstrapProductionServer() {
 
   const databaseStats = await fs.stat(normalized.filePath).catch(() => null);
   if (!databaseStats || !databaseStats.isFile() || databaseStats.size <= 0) {
-    throw new Error(
-      "Configured SQLite database file does not exist or is empty: " + normalized.filePath +
-      ". Startup refused to create a blank database."
-    );
+    // Fresh-host first boot. Safe and explicit by construction:
+    //  1) The packaging script (--with-db) can ship a SCHEMA-ONLY seed at
+    //     <dbDir>/custom.db.fresh-seed (built by prisma db push on the build
+    //     machine, zero user rows). When the database file itself is missing
+    //     AND VILASENTO_ALLOW_FRESH_DB=true, that seed is activated. An
+    //     existing host — db/custom.db present — never reaches this branch,
+    //     so extraction can never touch production data.
+    //  2) Otherwise startup aborts with guidance; a missing production
+    //     database file is never silently replaced by an empty site.
+    if (process.env.VILASENTO_ALLOW_FRESH_DB === "true") {
+      const seedPath = path.join(path.dirname(normalized.filePath), "custom.db.fresh-seed");
+      const seedStats = await fs.stat(seedPath).catch(() => null);
+      if (seedStats && seedStats.isFile() && seedStats.size > 0) {
+        await fs.mkdir(path.dirname(normalized.filePath), { recursive: true });
+        await fs.copyFile(seedPath, normalized.filePath);
+        console.log(
+          "[VILASENTO_DB_BOOTSTRAP] Fresh-host first boot: schema-only seed activated at " +
+          normalized.filePath + ". Delete VILASENTO_ALLOW_FRESH_DB after this first successful boot."
+        );
+      } else {
+        throw new Error(
+          "VILASENTO_ALLOW_FRESH_DB=true but no schema seed found at " + seedPath +
+          ". Rebuild the deploy package with --with-db (node scripts/package-deploy.mjs --with-db) " +
+          "so it carries db/custom.db.fresh-seed, or restore your db/custom.db backup."
+        );
+      }
+    } else {
+      throw new Error(
+        "Configured SQLite database file does not exist or is empty: " + normalized.filePath +
+        ". Startup refused to create or replace a database. For a brand-new host: extract a " +
+        "package built with --with-db and set VILASENTO_ALLOW_FRESH_DB=true once. For an " +
+        "existing host: restore your db/custom.db backup."
+      );
+    }
   }
 
   const { PrismaClient, Prisma } = require("@prisma/client");

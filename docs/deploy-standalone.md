@@ -9,7 +9,7 @@
 - **موتورهای Prisma همراه پکیج‌اند:** `prisma/schema.prisma` حالا موتور کوئری برای همه پلتفرم‌های رایج هاست (Debian/RHEL با OpenSSL 1 و 3 + پلتفرم خودِ ماشین build) را داخل خروجی standalone می‌گذارد؛ بنابراین روی هاست هیچ `prisma generate`ای لازم نیست و خطای «موتور برای این پلتفرم وجود ندارد» رخ نمی‌دهد.
 - **Tracing کامل Prisma Client:** `next.config.ts` با `outputFileTracingIncludes` کل `node_modules/.prisma/client` (همه موتورها + اسکیما) را در خروجی standalone تضمین می‌کند.
 - **اسکریپت شروع بدون تنظیمات:** فایل `start.cjs` در ریشه، هنگام اجرا مسیر مطلق دیتابیس (`db/custom.db`) را خودکار تنظیم می‌کند، فایل `.env` را می‌خواند (بدون بازنویسی متغیرهای محیطی که از cPanel آمده‌اند) و سرور standalone را بالا می‌آورد.
-- **دیتابیس همراه پکیج:** یک نسخه آماده از `db/custom.db` (هم‌اسکیما با کد، شامل جدول‌های پشتیبانی آنلاین) داخل پکیج هست؛ فقط برای اولین راه‌اندازی استفاده می‌شود و روی هاست‌هایی که دیتابیس دارند، هرگز بازنویسی نمی‌شود.
+- **دیتابیس به‌صورت پیش‌فرض همراه پکیج نیست (پیش‌فرض امن):** extract کردن پکیجی که داخلش `db/custom.db` باشد روی هاستِ موجود می‌تواند دیتابیس واقعی را بازنویسی کند؛ بنابراین بستهٔ deploy دیگر هیچ دیتابیسی را حمل نمی‌کند. دیتابیس خودِ هاست استفاده می‌شود و در هاست تازه، `production-bootstrap` در اولین بوت اسکیمای کامل را افزودنی می‌سازد. اگر صریحاً بذر اولین راه‌اندازی می‌خواهید: `node scripts/package-deploy.mjs --with-db`.
 - **اسکریپت cPanel بدون build:** `.cpanel.yml` فقط صحت پکیج را بررسی و Passenger را restart می‌کند.
 
 ## ۲) ساخت پکیج (فقط یک بار، روی کامپیوتر خودتان)
@@ -36,15 +36,15 @@ villasento-deploy/
 ├─ .next/               ← کد سرور + فایل‌های static
 ├─ node_modules/        ← فقط وابستگی‌های لازم + کل Prisma Client و موتورها
 ├─ public/              ← فایل‌های عمومی
-├─ db/custom.db         ← دیتابیس آماده (فقط برای اولین راه‌اندازی)
-├─ .env                 ← تولید خودکار با AUTH_SECRET تصادفی (یا فایل خودتان)
+├─ db/                  ← خالی است؛ دیتابیس هاست همین‌جا می‌نشیند (بذر فقط-اسکیما اختیاری: --with-db → db/custom.db.fresh-seed)
+├─ .env                 ← فقط وقتی خودتان --env=… یا .env.production داده باشید؛ در بستهٔ پیش‌فرض نیست
 ├─ .env.example         ← الگوی متغیرهای محیطی
 └─ tmp/                 ← سیگنال restart برای Passenger
 ```
 
 ### `.env` اختصاصی (اختیاری)
 
-به‌طور خودکار یک `.env` با `AUTH_SECRET` تصادفی ساخته می‌شود. اگر می‌خواهید مقدار مشخص بدهید، فایلی با نام `.env.production` کنار پروژه بسازید یا صریحاً بدهید:
+در بستهٔ پیش‌فرض هیچ `.env`ای وجود ندارد — هاست از `.env` خودش استفاده می‌کند (این رفتار امن، جلوگیری از پاک‌شدن ناخواستهٔ `BOT_TOKEN_ENCRYPTION_KEY` و `NEXT_PUBLIC_SITE_URL` هاست هنگام extract است). اگر واقعاً می‌خواهید `.env` داخل بسته باشد، فایلی با نام `.env.production` کنار پروژه بسازید یا صریحاً بدهید:
 
 ```bash
 node scripts/package-deploy.mjs --env=/path/to/.env.production
@@ -55,6 +55,8 @@ node scripts/package-deploy.mjs --env=/path/to/.env.production
 ## ۳) انتشار روی هاست cPanel
 
 1. **بکاپ:** قبل از هر انتشار، از `db/custom.db` و پوشه `uploads/` روی هاست نسخه پشتیبان بگیرید (در File Manager کپی ساده کافی است).
+
+   **هاست کاملاً جدید (اولین استقرار):** پکیج را روی سیستم build با `node scripts/package-deploy.mjs --with-db` بسازید تا «بذر اسکیما» (db/custom.db.fresh-seed — فقط اسکیما، بدون هیچ ردیف داده، ساخته‌شده با prisma db push) داخل بسته باشد. سپس در cPanel → Setup Node.js App این متغیرهای محیطی را تنظیم کنید: `DATABASE_URL="file:<مسیر مطلق اپلیکیشن>/db/custom.db"`, `AUTH_SECRET` (۳۲+ نویسه), `NEXT_PUBLIC_SITE_URL=https://www.vilasento.ir`, `BOT_WEBHOOK_BASE_URL=https://www.vilasento.ir` و بار اول `VILASENTO_ALLOW_FRESH_DB="true"` تا بذر اسکیما فعال شود؛ بعد از اولین بوت موفق این متغیر آخر را حذف کنید. روی هاست موجود هرگز `VILASENTO_ALLOW_FRESH_DB` را true نکنید — هاست موجود همیشه دیتابیس خودش را استفاده می‌کند و بذر هرگز فعال نمی‌شود.
 2. **آپلود:** فایل zip پکیج را در File Manager داخل **Application Root** (مثلاً `/home/vilasen1/villasento-project` — خارج از `public_html`) آپلود و **Extract** کنید. Extract بازنویسی می‌کند، پس اگر پوشه‌ای مثل `uploads/` روی هاست وجود دارد که در zip نیست، دست‌نخورده می‌ماند.
 3. **فایل شروع:** در cPanel → **Setup Node.js App** برنامه ویلاسنتو را باز کنید و مطمئن شوید:
    - Application startup file: `start.cjs`

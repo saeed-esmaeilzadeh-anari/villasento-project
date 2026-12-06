@@ -280,6 +280,39 @@ try {
   // far-future check-in → first tier penalty (usually 0% for FLEXIBLE)
   check("cancel preview penalty respects tier of days-to-check-in", preview.penaltyPercent === preview.tiers.find((t) => preview.daysToCheckIn >= t.untilDays)?.percent, `days=${preview.daysToCheckIn} pct=${preview.penaltyPercent}`);
 
+  // ═══ 7.5) DOUBLE-BOOKING GUARD (server-side, transactional) ═══
+  let overlapMsg = "";
+  try {
+    await Bookings.createBooking(safeBuyer, {
+      propertyId: stay.id, checkIn: "2031-03-01", checkOut: "2031-03-03",
+      adults: 2, children: 0, guestName: "تلاش رزرو همپوشان", guestPhone: "09110000003",
+    });
+  } catch (e) {
+    overlapMsg = String(e?.message ?? e);
+  }
+  check("double booking rejected (overlap with CONFIRMED stay)", overlapMsg.includes("همین الان رزرو شد"), overlapMsg.slice(0, 60));
+
+  let blockedMsg = "";
+  await db.calendarDay.create({
+    data: { propertyId: stay.id, date: "2031-04-10", isBlocked: true },
+  });
+  try {
+    await Bookings.createBooking(safeBuyer, {
+      propertyId: stay.id, checkIn: "2031-04-09", checkOut: "2031-04-11",
+      adults: 2, children: 0, guestName: "تلاش روی شب مسدود", guestPhone: "09110000003",
+    });
+  } catch (e) {
+    blockedMsg = String(e?.message ?? e);
+  }
+  check("host-blocked calendar night rejected", blockedMsg.includes("مسدود شده است"), blockedMsg.slice(0, 60));
+
+  // non-overlapping range on the same stay must succeed (proves guard is surgical)
+  const okBooking = await Bookings.createBooking(safeBuyer, {
+    propertyId: stay.id, checkIn: "2031-05-01", checkOut: "2031-05-03",
+    adults: 2, children: 0, guestName: "رزرو سالم", guestPhone: "09110000003",
+  }).catch((e) => ({ __failed: String(e?.message ?? e) }));
+  check("non-overlapping booking still succeeds", !okBooking.__failed && /^VLS-/.test(okBooking.code ?? ""), okBooking.__failed ?? okBooking.code);
+
   // ═══ 8) HOST EARNINGS ═══
   await db.booking.create({
     data: {

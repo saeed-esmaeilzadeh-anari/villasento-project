@@ -34,7 +34,7 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS "SupportConversation" (' +
     '"id" TEXT NOT NULL PRIMARY KEY, ' +
     '"userId" TEXT, "guestToken" TEXT, "guestName" TEXT, "guestPhone" TEXT, ' +
-    '"assignedAgentId" TEXT, "subject" TEXT NOT NULL DEFAULT \''', ' +
+    '"assignedAgentId" TEXT, "subject" TEXT NOT NULL DEFAULT \'\', ' +
     '"category" TEXT NOT NULL DEFAULT \'OTHER\', ' +
     '"status" TEXT NOT NULL DEFAULT \'NEW\', ' +
     '"priority" TEXT NOT NULL DEFAULT \'NORMAL\', ' +
@@ -1127,7 +1127,7 @@ module.exports = {
   createSafetyBackup,
 };
 
-// ── CLI entry ────────────────────────────────────────────────────────────
+// ── CLI entry ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Lets the additive, safety-backed-up schema bootstrap run standalone:
 //   node scripts/production-bootstrap.cjs
 // It is also wired into `npm run build`, so every production build migrates

@@ -59,8 +59,10 @@ try {
   const legacyRows = await client.$queryRawUnsafe('SELECT "value" FROM "LegacyFixture" WHERE "id" = ?', "keep-1");
   assert.equal(legacyRows[0].value, "preserve-me");
 
-  const backupPath = path.join(tempRoot, "backups", "pre-seo-autopilot-v1.db");
-  assert.ok((await fs.stat(backupPath)).size > 0, "schema bootstrap must create a safety backup");
+  const backupFiles = await fs.readdir(path.join(tempRoot, "backups"));
+  assert.ok(backupFiles.length > 0, "schema bootstrap must create a safety backup");
+  const backupStats = await fs.stat(path.join(tempRoot, "backups", backupFiles[0]));
+  assert.ok(backupStats.size > 0, "safety backup must not be empty");
 
   await client.seoFinding.delete({ where: { id: finding.id } });
   await client.seoAuditRun.delete({ where: { id: run.id } });

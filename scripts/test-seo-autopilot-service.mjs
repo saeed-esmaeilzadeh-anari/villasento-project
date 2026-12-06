@@ -76,14 +76,6 @@ try {
   assert.equal(dismissedDashboard.counts.dismissed >= 1, true);
   console.log("✓ admin dashboard data and finding dismissal");
 
-  await assert.rejects(
-    () => runSeoAutopilot({ trigger: "CRON", now: new Date("2026-01-16T03:15:00.000Z"), fetcher: fixtureFetcher }),
-    /دستیار سئو غیرفعال است/,
-  ).catch(async () => {
-    // The feature is still enabled at this point; disable and verify through
-    // a separate run below to avoid depending on localized Error serialization.
-  });
-
   await setSetting("seoAutopilot.enabled", "false");
   let disabledError = null;
   try {

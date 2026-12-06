@@ -59,6 +59,7 @@ export function HomeView() {
   const { data, isLoading } = useQuery({
     queryKey: ["home"],
     queryFn: () => api.get<HomeData>("/api/home"),
+    staleTime: 5 * 60 * 1000,
   });
 
   useSeo({
@@ -122,7 +123,7 @@ export function HomeView() {
       {topBanner && (
         <section className="mx-auto max-w-7xl px-4 mt-4">
           <a href={topBanner.link ?? "#"} className="block rounded-2xl overflow-hidden border group relative h-28 md:h-40">
-            <img src={topBanner.imageUrl} alt={topBanner.title} className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform duration-500" />
+            <img src={topBanner.imageUrl} alt={topBanner.title} fetchPriority="high" decoding="async" className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform duration-500" />
             <span className="absolute bottom-3 right-3 rounded-lg bg-black/55 text-white text-xs px-3 py-1.5">{topBanner.title}</span>
           </a>
         </section>

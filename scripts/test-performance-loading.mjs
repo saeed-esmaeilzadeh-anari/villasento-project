@@ -11,30 +11,25 @@ const homeView = await source("../src/views/HomeView.tsx");
 const footer = await source("../src/components/site/Footer.tsx");
 const layout = await source("../src/app/layout.tsx");
 
-const routeViews = [
-  ["HomeView", "HomeView"],
-  ["SearchView", "SearchView"],
-  ["PropertyView", "PropertyView"],
-  ["ListingForm", "ListingForm"],
-  ["AccountView", "AccountView"],
-  ["FavoritesView", "AccountView"],
-  ["ConversationView", "AccountView"],
-  ["CompareView", "CompareView"],
-  ["ArticlesView", "ArticlesView"],
-  ["ArticleView", "ArticlesView"],
-  ["AdminView", "AdminView"],
-  ["CmsPageView", "CmsPageView"],
-  ["NotFoundView", "CmsPageView"],
-  ["RequestsView", "RequestsView"],
+const expectedImports = [
+  'const HomeView = dynamic(() => import("@/views/HomeView").then((m) => m.HomeView), { loading: RouteLoading });',
+  'const SearchView = dynamic(() => import("@/views/SearchView").then((m) => m.SearchView), { loading: RouteLoading });',
+  'const PropertyView = dynamic(() => import("@/views/PropertyView").then((m) => m.PropertyView), { loading: RouteLoading });',
+  'const ListingForm = dynamic(() => import("@/views/ListingForm").then((m) => m.ListingForm), { loading: RouteLoading });',
+  'const AccountView = dynamic(() => import("@/views/AccountView").then((m) => m.AccountView), { loading: RouteLoading });',
+  'const FavoritesView = dynamic(() => import("@/views/AccountView").then((m) => m.FavoritesView), { loading: RouteLoading });',
+  'const ConversationView = dynamic(() => import("@/views/AccountView").then((m) => m.ConversationView), { loading: RouteLoading });',
+  'const CompareView = dynamic(() => import("@/views/CompareView").then((m) => m.CompareView), { loading: RouteLoading });',
+  'const ArticlesView = dynamic(() => import("@/views/ArticlesView").then((m) => m.ArticlesView), { loading: RouteLoading });',
+  'const ArticleView = dynamic(() => import("@/views/ArticlesView").then((m) => m.ArticleView), { loading: RouteLoading });',
+  'const AdminView = dynamic(() => import("@/views/AdminView").then((m) => m.AdminView), { loading: RouteLoading });',
+  'const CmsPageView = dynamic(() => import("@/views/CmsPageView").then((m) => m.CmsPageView), { loading: RouteLoading });',
+  'const NotFoundView = dynamic(() => import("@/views/CmsPageView").then((m) => m.NotFoundView), { loading: RouteLoading });',
+  'const RequestsView = dynamic(() => import("@/views/RequestsView").then((m) => m.RequestsView), { loading: RouteLoading });',
 ];
 
-for (const [exportName, moduleName] of routeViews) {
-  const pattern = new RegExp(
-    "const " + exportName + "\\s*=\\s*dynamic\\(\\(\\)\\s*=>\\s*import\\(\\"@/views/" +
-      moduleName + "\\"\\)\\.then\\(\\(m\\)\\s*=>\\s*m\\." + exportName +
-      "\\),\\s*\\{\\s*loading:\\s*RouteLoading\\s*\\}\\);"
-  );
-  assert.match(appShell, pattern, exportName + " must use a route-level dynamic import");
+for (const statement of expectedImports) {
+  assert.ok(appShell.includes(statement), "Missing dynamic route import: " + statement);
 }
 assert.doesNotMatch(
   appShell,
@@ -52,7 +47,7 @@ assert.equal((layout.match(/getAllSettings\(\)/g) ?? []).length, 1, "Site settin
 assert.equal((layout.match(/getSafeSiteSettings\(\)/g) ?? []).length, 2, "Metadata and JSON-LD should share the cached settings helper");
 
 console.log("Performance loading checks passed:");
-console.log("  - " + routeViews.length + " route-level view imports are split");
+console.log("  - " + expectedImports.length + " route-level view imports are split");
 console.log("  - Home/Header/Footer share a five-minute home-data cache");
 console.log("  - The main home banner has high fetch priority");
 console.log("  - Metadata and JSON-LD share one request-scoped settings read");

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
   <title id="title">Vilasento — House emblem</title>
-  <desc id="desc">A separated ivory roof, smaller gold roof, four gold window panes and a curved gold underline on an emerald background.</desc>
+  <desc id="desc">A separated ivory roof, smaller gold roof, four gold window panes and a curved gold underline on a deep teal-blue background.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#087858"/>
-      <stop offset="0.48" stop-color="#04523d"/>
-      <stop offset="1" stop-color="#003426"/>
+      <stop offset="0" stop-color="#3b91a9"/>
+      <stop offset="0.48" stop-color="#2d7b95"/>
+      <stop offset="1" stop-color="#174d62"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.23" cy="0.12" r="0.9">
-      <stop offset="0" stop-color="#25c18b" stop-opacity=".40"/>
-      <stop offset="1" stop-color="#002d22" stop-opacity="0"/>
+      <stop offset="0" stop-color="#92d6e5" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#123f52" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="ivory" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#fffef8"/>
@@ -49,7 +49,7 @@
 
     <!-- Outer roof: one clean, open ivory chevron. -->
     <path d="M104 338 L240 132 Q256 108 272 132 L408 338"
-          fill="none" stroke="#092f25" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity=".32" transform="translate(0 7)"/>
+          fill="none" stroke="#17465a" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity=".32" transform="translate(0 7)"/>
     <path d="M104 338 L240 132 Q256 108 272 132 L408 338"
           fill="none" stroke="url(#ivory)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" filter="url(#softShadow)"/>
     <path d="M111 330 L244 137 Q256 120 268 137"
@@ -57,7 +57,7 @@
 
     <!-- Inner roof: visibly inset with a dark gap around it. -->
     <path d="M174 311 L246 214 Q256 200 266 214 L338 311"
-          fill="none" stroke="#002f23" stroke-width="27" stroke-linecap="round" stroke-linejoin="round" opacity=".65" transform="translate(0 5)"/>
+          fill="none" stroke="#123f52" stroke-width="27" stroke-linecap="round" stroke-linejoin="round" opacity=".65" transform="translate(0 5)"/>
     <path d="M174 306 L246 209 Q256 195 266 209 L338 306"
           fill="none" stroke="url(#gold)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" filter="url(#softShadow)"/>
     <path d="M181 301 L249 211 Q256 202 263 211"
@@ -73,7 +73,7 @@
 
     <!-- Separate gold baseline, with a clear gap below the window. -->
     <path d="M72 452 Q256 395 440 452"
-          fill="none" stroke="#002d21" stroke-width="17" stroke-linecap="round" opacity=".42" transform="translate(0 5)"/>
+          fill="none" stroke="#123f52" stroke-width="17" stroke-linecap="round" opacity=".42" transform="translate(0 5)"/>
     <path d="M72 447 Q256 390 440 447"
           fill="none" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
     <path d="M91 442 Q256 398 421 442"

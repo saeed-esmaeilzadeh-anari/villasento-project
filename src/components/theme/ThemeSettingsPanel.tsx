@@ -109,7 +109,7 @@ export function ThemeSettingsPanel({ open, onOpenChange }: { open: boolean; onOp
               <label className="text-xs text-muted-foreground shrink-0">رنگ دلخواه:</label>
               <input
                 type="color"
-                value={prefs.palette === "custom" && prefs.customColor ? prefs.customColor : "#0d5c46"}
+                value={prefs.palette === "custom" && prefs.customColor ? prefs.customColor : "#2d7b95"}
                 onChange={(e) => set({ palette: "custom", customColor: e.target.value })}
                 className="w-10 h-9 rounded-lg border cursor-pointer bg-transparent"
                 aria-label="انتخاب رنگ دلخواه"
@@ -146,7 +146,7 @@ export function ThemeSettingsPanel({ open, onOpenChange }: { open: boolean; onOp
           </div>
 
           <Button variant="outline" className="w-full" onClick={() => set({
-            mode: "auto", palette: "brand", customColor: null, fontSize: "m", density: "comfortable", radius: "m", dayStart: 7, dayEnd: 19,
+            mode: "light", palette: "brand", customColor: null, fontSize: "m", density: "comfortable", radius: "m", dayStart: 7, dayEnd: 19,
           })}>
             بازگشت به تنظیمات پیش‌فرض
           </Button>

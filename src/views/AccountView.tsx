@@ -11,6 +11,7 @@ import {
   LISTING_STATUS_LABELS, LISTING_STATUS_COLORS, VISIT_STATUS_LABELS, VISIT_STATUS_COLORS, ROLE_LABELS,
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";
+import { useFavoriteItems } from "@/lib/favorites";
 import { PropertyStatusBadge, EmptyState, StatCard } from "@/components/site/misc";
 import { BookingsTab } from "@/views/BookingsTab";
 import { Button } from "@/components/ui/button";
@@ -658,16 +659,14 @@ export function ConversationView({ id }: { id: string }) {
 // ───────────────── Favorites ─────────────────
 export function FavoritesView() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
-    queryKey: ["favorites"],
-    queryFn: () => api.get<{ items: import("@/lib/api").PropertyCardT[] }>("/api/favorites"),
-  });
+  const { data: favoriteItems = [], isLoading, isError, error, refetch } = useFavoriteItems();
 
   useSeo({ title: "علاقه‌مندی‌ها | ویلاسنتو", noIndex: true });
 
   const toggleM = useMutation({
     mutationFn: (propertyId: string) => api.post("/api/favorites", { propertyId }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["favorites"] }),
+    onError: (err) => toast.error((err as Error).message),
   });
 
   return (
@@ -677,15 +676,23 @@ export function FavoritesView() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-64 rounded-2xl" />)}
         </div>
-      ) : (data?.items.length ?? 0) === 0 ? (
+      ) : isError ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-center space-y-3">
+          <p className="text-sm font-bold text-red-800">دریافت علاقه‌مندی‌ها ناموفق بود</p>
+          <p className="text-xs text-red-700">{error instanceof Error ? error.message : "خطای ارتباط با سرور"}</p>
+          <Button variant="outline" onClick={() => void refetch()}>تلاش مجدد</Button>
+        </div>
+      ) : favoriteItems.length === 0 ? (
         <EmptyState icon={<Heart className="h-12 w-12" />} title="لیست علاقه‌مندی خالی است" desc="با زدن آیکن قلب در صفحه هر ملک آن را اینجا ذخیره کنید." action={<Button asChild><Link to="/search">جستجوی املاک</Link></Button>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {data!.items.map((p) => (
+          {favoriteItems.map((p) => (
             <div key={p.id} className="relative">
               <PropertyCard p={p} />
               <button
-                className="absolute top-2 left-2 z-10 rounded-full bg-black/55 text-white p-1.5 hover:bg-red-600 transition-colors"
+                type="button"
+                disabled={toggleM.isPending}
+                className="absolute top-2 left-2 z-10 rounded-full bg-black/55 text-white p-1.5 hover:bg-red-600 transition-colors disabled:opacity-50"
                 onClick={() => toggleM.mutate(p.id)}
                 aria-label="حذف از علاقه‌مندی‌ها"
               >

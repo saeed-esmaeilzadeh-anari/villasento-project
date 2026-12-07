@@ -23,6 +23,7 @@ jobs:
       DATABASE_URL: file:${{ github.workspace }}/prisma/db/ci.db
       AUTH_SECRET: ci-only-not-for-production
       NEXT_PUBLIC_SITE_URL: https://www.vilasento.ir
+      NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: G-DB4G6MV55Z
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,6 +46,8 @@ jobs:
         run: npm run test:favorites-map
       - name: Verify React Query provider covers App Router routes
         run: npm run test:query-provider-root
+      - name: Verify Google Analytics 4 integration
+        run: npm run test:google-analytics
       - name: Run canonical internal route regression tests
         run: npm run test:internal-routes
       - name: Validate national administrative region data

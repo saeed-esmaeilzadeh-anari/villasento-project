@@ -62,7 +62,7 @@ assert.match(stayDetailView, /queryKey: \["favorites"\]/);
 assert.match(listingForm, /onPick=\{\(pos\) => setForm\(\(f\) => \(\{ \.\.\.f, lat: pos\.lat, lng: pos\.lng \}\)\)\}/);
 assert.match(listingForm, /lat: form\.lat,\s*lng: form\.lng,/);
 assert.match(listingForm, /center=\{form\.lat != null && form\.lng != null \?/);
-assert.match(listingForm, /focus=\{form\.lat == null \|\| form\.lng == null \?/);
+assert.match(listingForm, /focus=\{form\.lat == null \|\| form\.lng == null\s*\?/);
 for (const [name, source] of [["create", propertiesCreateRoute], ["update", propertiesUpdateRoute]]) {
   assert.match(source, /lat: z\.number\(\)\.finite\(\)\.min\(-90\)\.max\(90\)\.nullable\(\)\.optional\(\)/, name + " latitude schema");
   assert.match(source, /lng: z\.number\(\)\.finite\(\)\.min\(-180\)\.max\(180\)\.nullable\(\)\.optional\(\)/, name + " longitude schema");

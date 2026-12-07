@@ -91,6 +91,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     onSuccess: (res) => {
       toast.success(res.favorited ? "به علاقه‌مندی‌ها اضافه شد" : "از علاقه‌مندی‌ها حذف شد");
       qc.invalidateQueries({ queryKey: ["property", id] });
+      void qc.invalidateQueries({ queryKey: ["favorites"] });
     },
     onError: (e) => { if ((e as Error).message !== "login") toast.error((e as Error).message); },
   });

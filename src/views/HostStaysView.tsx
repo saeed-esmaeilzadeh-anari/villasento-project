@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { RegionCombobox } from "@/components/site/RegionCombobox";
+import { MapView } from "@/components/site/MapView";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -176,6 +177,9 @@ export function HostStaysView() {
   );
   const stays = staysQuery.data?.items ?? [];
   const activeStay = stays.find((stay) => stay.id === activeStayId) ?? stays[0] ?? null;
+  const selectedLat = optionalNumber(form.lat);
+  const selectedLng = optionalNumber(form.lng);
+  const hasSelectedCoordinates = selectedLat != null && selectedLng != null;
 
   const calendarQuery = useQuery({
     queryKey: ["host-stay-calendar", activeStay?.id, calendarDate],
@@ -634,6 +638,36 @@ export function HostStaysView() {
                   <div className="md:col-span-2"><Field label="نشانی یا محدوده *"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={500} placeholder="نشانی یا توضیح قابل‌فهم برای مهمان" /></Field></div>
                   <Field label="عرض جغرافیایی (اختیاری)"><Input inputMode="decimal" dir="ltr" value={form.lat} onChange={(e) => set("lat", e.target.value)} placeholder="36.3" /></Field>
                   <Field label="طول جغرافیایی (اختیاری)"><Input inputMode="decimal" dir="ltr" value={form.lng} onChange={(e) => set("lng", e.target.value)} placeholder="59.5" /></Field>
+                  <div className="md:col-span-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold flex items-center gap-1.5"><MapPin className="h-4 w-4 text-primary" /> انتخاب موقعیت اقامتگاه روی نقشه</span>
+                      {hasSelectedCoordinates && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setForm((current) => ({ ...current, lat: "", lng: "" }))}>
+                          پاک کردن موقعیت
+                        </Button>
+                      )}
+                    </div>
+                    <MapView
+                      picker
+                      picked={hasSelectedCoordinates ? { lat: selectedLat, lng: selectedLng } : null}
+                      center={hasSelectedCoordinates ? [selectedLat, selectedLng] : undefined}
+                      onPick={(position) => {
+                        setForm((current) => ({
+                          ...current,
+                          lat: position.lat.toFixed(7),
+                          lng: position.lng.toFixed(7),
+                        }));
+                        setStayStepError("");
+                      }}
+                      height={300}
+                      enableRegionSearch={false}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      {hasSelectedCoordinates
+                        ? `مختصات انتخاب‌شده: ${selectedLat.toFixed(5)}, ${selectedLng.toFixed(5)}`
+                        : "برای تعیین موقعیت، روی نقطه موردنظر نقشه کلیک کنید."}
+                    </p>
+                  </div>
                 </div>
               </section>
 

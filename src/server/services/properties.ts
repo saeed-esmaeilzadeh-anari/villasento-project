@@ -510,8 +510,8 @@ export type ListingInput = {
   areaId?: string;
   regionId?: string;
   address?: string;
-  lat?: number;
-  lng?: number;
+  lat?: number | null;
+  lng?: number | null;
   landArea?: number;
   buildArea?: number;
   bedrooms?: number;
@@ -537,6 +537,18 @@ export type ListingInput = {
   submit?: boolean; // true → send to review (PENDING)
   draft?: boolean; // save as draft (default on create without submit)
 };
+
+function validateCoordinatePair(lat: number | null | undefined, lng: number | null | undefined) {
+  if ((lat == null) !== (lng == null)) {
+    throw badRequest("برای ثبت موقعیت مکانی، طول و عرض جغرافیایی باید با هم ثبت شوند");
+  }
+  if (lat != null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) {
+    throw badRequest("عرض جغرافیایی معتبر نیست");
+  }
+  if (lng != null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) {
+    throw badRequest("طول جغرافیایی معتبر نیست");
+  }
+}
 
 function validateListing(input: ListingInput, forSubmit: boolean) {
   if (forSubmit) {
@@ -582,6 +594,7 @@ async function resolveLocation(input: ListingInput) {
 export async function createProperty(user: SafeUser, input: ListingInput) {
   const forSubmit = !!input.submit;
   validateListing(input, forSubmit);
+  validateCoordinatePair(input.lat, input.lng);
   // moderation can be disabled by the admin (listing.requireApproval=false):
   // submitted listings then go live immediately
   const autoPublish = forSubmit && (await getSetting("listing.requireApproval")) === "false";
@@ -604,7 +617,7 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
       areaId: input.areaId || null,
       regionId: location.regionId,
       address: input.address ?? "",
-      lat: input.lat, lng: input.lng,
+      lat: input.lat ?? null, lng: input.lng ?? null,
       landArea: input.landArea, buildArea: input.buildArea,
       bedrooms: input.bedrooms ?? 0,
       bathrooms: input.bathrooms ?? 1,
@@ -721,8 +734,13 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
   for (const f of numFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
   const moneyFields = ["salePrice", "rahnAmount", "rentAmount"] as const;
   for (const f of moneyFields) if (input[f] !== undefined) (data as Record<string, unknown>)[f] = input[f];
-  if (input.lat != null) data.lat = input.lat;
-  if (input.lng != null) data.lng = input.lng;
+  const nextLat = input.lat !== undefined ? input.lat : existing.lat;
+  const nextLng = input.lng !== undefined ? input.lng : existing.lng;
+  validateCoordinatePair(nextLat, nextLng);
+  if (input.lat !== undefined || input.lng !== undefined) {
+    data.lat = nextLat;
+    data.lng = nextLng;
+  }
   if (input.negotiable != null) data.negotiable = input.negotiable;
   // location update: server-side validation for region/city (IDOR-safe)
   if (input.regionId !== undefined || input.cityId !== undefined || input.areaId !== undefined) {

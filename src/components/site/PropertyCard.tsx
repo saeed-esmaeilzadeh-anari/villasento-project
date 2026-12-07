@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
+import { useFavoriteItems } from "@/lib/favorites";
 import { faNum, priceLine, TRANSACTION_TYPE_LABELS, TRANSACTION_TYPE_COLORS } from "@/lib/fa";
 import { Badge } from "@/components/ui/badge";
 import { SmartImage } from "@/components/site/SmartImage";
@@ -27,9 +29,11 @@ const TYPE_ICONS: Record<string, typeof Home> = {
 export function PropertyCard({ p, className }: { p: PropertyCardT; className?: string }) {
   const TypeIcon = TYPE_ICONS[p.type] ?? Home;
   const { me, openAuth } = useAuth();
+  const qc = useQueryClient();
+  const favoritesQuery = useFavoriteItems();
   const [fav, setFav] = useState<boolean | null>(null);
   const [favBusy, setFavBusy] = useState(false);
-  const isFav = fav ?? false;
+  const isFav = fav ?? Boolean(favoritesQuery.data?.some((item) => item.id === p.id));
 
   const toggleFavorite = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -42,6 +46,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
     try {
       const res = await api.post<{ favorited: boolean }>("/api/favorites", { propertyId: p.id });
       setFav(res.favorited);
+      void qc.invalidateQueries({ queryKey: ["favorites"] });
       toast.success(res.favorited ? "به علاقه‌مندی‌ها اضافه شد" : "از علاقه‌مندی‌ها حذف شد", { duration: 1500 });
     } catch (err) {
       setFav(isFav); // revert

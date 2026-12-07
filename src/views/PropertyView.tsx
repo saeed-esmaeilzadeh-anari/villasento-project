@@ -91,6 +91,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     onSuccess: (res) => {
       toast.success(res.favorited ? "به علاقه‌مندی‌ها اضافه شد" : "از علاقه‌مندی‌ها حذف شد");
       qc.invalidateQueries({ queryKey: ["property", id] });
+      void qc.invalidateQueries({ queryKey: ["favorites"] });
     },
     onError: (e) => { if ((e as Error).message !== "login") toast.error((e as Error).message); },
   });
@@ -305,8 +306,13 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           <div className="rounded-2xl border bg-card p-5">
             <h2 className="font-black text-sm mb-3">موقعیت مکانی</h2>
             <p className="text-xs text-muted-foreground mb-3">{p.address || p.province + "، " + p.city}</p>
-            {p.lat && p.lng ? (
-              <MapView pins={[{ id: p.id, lat: p.lat, lng: p.lng, title: p.title, image: p.image, price: priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount), ptype: p.type }]} height={320} zoom={14} />
+            {p.lat != null && p.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? (
+              <MapView
+                pins={[{ id: p.id, lat: p.lat, lng: p.lng, title: p.title, image: p.image, price: priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount), ptype: p.type }]}
+                center={[p.lat, p.lng]}
+                height={320}
+                zoom={14}
+              />
             ) : (
               <div className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">موقعیت نقشه‌ای برای این ملک ثبت نشده است</div>
             )}

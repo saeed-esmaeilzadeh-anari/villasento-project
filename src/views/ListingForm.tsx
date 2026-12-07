@@ -405,8 +405,8 @@ export function ListingForm({ editId }: { editId?: string }) {
         cityId: form.cityId || undefined,
         areaId: form.areaId || undefined,
         address: form.address,
-        lat: form.lat ?? undefined,
-        lng: form.lng ?? undefined,
+        lat: form.lat,
+        lng: form.lng,
         landArea: form.landArea ? Number(form.landArea) : undefined,
         buildArea: form.buildArea ? Number(form.buildArea) : undefined,
         bedrooms: form.bedrooms ? Number(form.bedrooms) : 0,
@@ -878,7 +878,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 picked={form.lat != null && form.lng != null ? { lat: form.lat, lng: form.lng } : null}
                 onPick={(pos) => setForm((f) => ({ ...f, lat: pos.lat, lng: pos.lng }))}
                 height={340}
-                center={form.lat && form.lng ? [form.lat, form.lng] : undefined}
+                center={form.lat != null && form.lng != null ? [form.lat, form.lng] : undefined}
                 focus={form.regionLat != null && form.regionLng != null ? { lat: form.regionLat, lng: form.regionLng, zoom: 14 } : null}
                 enableRegionSearch={false}
               />

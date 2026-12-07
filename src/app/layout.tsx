@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cache } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { QueryProvider } from "@/components/providers/QueryProvider";
 import { SupportMount } from "@/components/site/support/SupportMount";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
@@ -129,9 +130,11 @@ export default function RootLayout({
       </head>
       <body className="antialiased bg-background text-foreground font-sans min-h-screen">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
-        {children}
-        <SupportMount />
-        <Toaster position="top-center" richColors closeButton dir="rtl" />
+        <QueryProvider>
+          {children}
+          <SupportMount />
+          <Toaster position="top-center" richColors closeButton dir="rtl" />
+        </QueryProvider>
       </body>
     </html>
   );

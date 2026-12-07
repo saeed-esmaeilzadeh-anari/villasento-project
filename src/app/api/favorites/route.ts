@@ -6,7 +6,7 @@ import { z } from "zod";
 /** GET /api/favorites */
 export const GET = handler(async () => {
   const user = await requireUser();
-  return ok(await Social.listFavorites(user));
+  return ok({ items: await Social.listFavorites(user) });
 });
 
 /** POST /api/favorites — toggle { propertyId } */

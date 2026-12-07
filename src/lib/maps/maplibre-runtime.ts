@@ -25,5 +25,5 @@ export function resolveMapLibreRuntime<T>(moduleValue: unknown): T {
     );
   }
 
-  return runtime as T;
+  return runtime as unknown as T;
 }

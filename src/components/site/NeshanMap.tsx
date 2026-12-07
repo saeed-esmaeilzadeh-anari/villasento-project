@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
+import { resolveMapLibreRuntime } from "@/lib/maps/maplibre-runtime";
 import "@neshan-maps-platform/maplibre-sdk/style.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -89,23 +90,48 @@ export function NeshanMap({
       let provider: "neshan" | "osm";
 
       if (key) {
-        const sdk = await import("@neshan-maps-platform/maplibre-sdk");
-        if (cancelled || !ref.current) return;
-        const isDark = document.documentElement.classList.contains("dark");
-        map = new sdk.Map({
-          container: el,
-          apiKey: key,
-          style: isDark ? NESHAN_DARK_STYLE : NESHAN_LIGHT_STYLE,
-          center: centerArr,
-          zoom,
-          ...(minZoom != null ? { minZoom } : {}),
-          ...(maxZoom != null ? { maxZoom } : {}),
-          interactive,
-          scrollZoom,
-          rtl: { lazy: false },
-        }) as unknown as MLMap;
-        lib = sdk as unknown as NeshanLib;
-        provider = "neshan";
+        try {
+          const sdkModule = await import("@neshan-maps-platform/maplibre-sdk");
+          if (cancelled || !ref.current) return;
+          const isDark = document.documentElement.classList.contains("dark");
+          // The SDK exposes its complete MapLibre namespace as the default
+          // export. The module namespace may expose Map as a named export,
+          // but Marker/Popup are not guaranteed to exist on that namespace.
+          const sdkRuntime = resolveMapLibreRuntime<NeshanLib>(sdkModule);
+          map = new sdkModule.Map({
+            container: el,
+            apiKey: key,
+            style: isDark ? NESHAN_DARK_STYLE : NESHAN_LIGHT_STYLE,
+            center: centerArr,
+            zoom,
+            ...(minZoom != null ? { minZoom } : {}),
+            ...(maxZoom != null ? { maxZoom } : {}),
+            interactive,
+            scrollZoom,
+            rtl: { lazy: false },
+          }) as unknown as MLMap;
+          // Keep Map, Marker and Popup from the exact SDK runtime that created
+          // the map; mixing constructors from another MapLibre copy is unsafe.
+          lib = sdkRuntime;
+          provider = "neshan";
+        } catch (error) {
+          if (cancelled || !ref.current) return;
+          console.error("[NeshanMap] Neshan SDK initialization failed; falling back to OpenStreetMap.", error);
+          const ml = await import("maplibre-gl");
+          if (cancelled || !ref.current) return;
+          map = new ml.default.Map({
+            container: el,
+            style: OSM_RASTER_STYLE,
+            center: centerArr,
+            zoom,
+            ...(minZoom != null ? { minZoom } : {}),
+            ...(maxZoom != null ? { maxZoom } : {}),
+            interactive,
+            scrollZoom,
+          });
+          lib = ml.default as unknown as NeshanLib;
+          provider = "osm";
+        }
       } else {
         const ml = await import("maplibre-gl");
         if (cancelled || !ref.current) return;

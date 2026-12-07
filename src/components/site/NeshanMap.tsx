@@ -39,10 +39,6 @@ const OSM_RASTER_STYLE: StyleSpecification = {
   layers: [{ id: "osm", type: "raster", source: "osm" }],
 };
 
-export function neshanKeyConfigured(): boolean {
-  return Boolean((process.env.NEXT_PUBLIC_NESHAN_MAP_KEY ?? "").trim());
-}
-
 export function NeshanMap({
   center,
   zoom = 12,
@@ -84,7 +80,18 @@ export function NeshanMap({
       const centerLatLng = center ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
       const centerArr: [number, number] = [centerLatLng[1], centerLatLng[0]]; // MapLibre = [lng, lat]
 
-      const key = (process.env.NEXT_PUBLIC_NESHAN_MAP_KEY ?? "").trim();
+      // Resolve the public Web key at request time so changing the hosting
+      // environment does not require rebuilding the Next.js client bundle.
+      let key = "";
+      try {
+        const response = await fetch("/api/config/maps", { cache: "no-store" });
+        if (response.ok) {
+          const config = await response.json() as { neshanMapKey?: unknown };
+          key = typeof config.neshanMapKey === "string" ? config.neshanMapKey.trim() : "";
+        }
+      } catch (error) {
+        console.warn("[NeshanMap] Runtime map configuration is unavailable; using OpenStreetMap.", error);
+      }
       let map: MLMap;
       let lib: NeshanLib;
       let provider: "neshan" | "osm";

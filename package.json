@@ -19,6 +19,7 @@
     "admin:bootstrap": "bun scripts/bootstrap-admin.ts",
     "test:property-videos": "node --experimental-strip-types --experimental-default-type=module scripts/test-property-videos.mjs",
     "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
+    "test:favorites-map": "node --experimental-strip-types --experimental-default-type=module scripts/test-favorites-map-regressions.mjs",
     "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
     "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
     "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",

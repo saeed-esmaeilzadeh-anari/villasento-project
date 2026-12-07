@@ -663,12 +663,6 @@ export function FavoritesView() {
 
   useSeo({ title: "علاقه‌مندی‌ها | ویلاسنتو", noIndex: true });
 
-  const toggleM = useMutation({
-    mutationFn: (propertyId: string) => api.post("/api/favorites", { propertyId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["favorites"] }),
-    onError: (err) => toast.error((err as Error).message),
-  });
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <h1 className="text-xl font-black mb-5">علاقه‌مندی‌های من</h1>
@@ -686,20 +680,7 @@ export function FavoritesView() {
         <EmptyState icon={<Heart className="h-12 w-12" />} title="لیست علاقه‌مندی خالی است" desc="با زدن آیکن قلب در صفحه هر ملک آن را اینجا ذخیره کنید." action={<Button asChild><Link to="/search">جستجوی املاک</Link></Button>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {favoriteItems.map((p) => (
-            <div key={p.id} className="relative">
-              <PropertyCard p={p} />
-              <button
-                type="button"
-                disabled={toggleM.isPending}
-                className="absolute top-2 left-2 z-10 rounded-full bg-black/55 text-white p-1.5 hover:bg-red-600 transition-colors disabled:opacity-50"
-                onClick={() => toggleM.mutate(p.id)}
-                aria-label="حذف از علاقه‌مندی‌ها"
-              >
-                <Heart className="h-4 w-4 fill-current" />
-              </button>
-            </div>
-          ))}
+          {favoriteItems.map((p) => <PropertyCard key={p.id} p={p} />)}
         </div>
       )}
     </div>

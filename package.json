@@ -21,6 +21,7 @@
     "test:notification-links": "node --experimental-strip-types --experimental-default-type=module scripts/test-notification-links.mjs",
     "test:favorites-map": "node --experimental-strip-types --experimental-default-type=module scripts/test-favorites-map-regressions.mjs",
     "test:query-provider-root": "node --experimental-strip-types --experimental-default-type=module scripts/test-query-provider-root.mjs",
+    "test:google-analytics": "node --experimental-strip-types --experimental-default-type=module scripts/test-google-analytics.mjs",
     "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
     "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
     "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",

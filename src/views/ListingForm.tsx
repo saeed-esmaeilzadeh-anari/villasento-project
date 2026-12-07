@@ -879,7 +879,11 @@ export function ListingForm({ editId }: { editId?: string }) {
                 onPick={(pos) => setForm((f) => ({ ...f, lat: pos.lat, lng: pos.lng }))}
                 height={340}
                 center={form.lat != null && form.lng != null ? [form.lat, form.lng] : undefined}
-                focus={form.regionLat != null && form.regionLng != null ? { lat: form.regionLat, lng: form.regionLng, zoom: 14 } : null}
+                focus={form.lat == null || form.lng == null
+                  ? (form.regionLat != null && form.regionLng != null
+                    ? { lat: form.regionLat, lng: form.regionLng, zoom: 14 }
+                    : null)
+                  : null}
                 enableRegionSearch={false}
               />
               {form.lat != null && form.lng != null ? (

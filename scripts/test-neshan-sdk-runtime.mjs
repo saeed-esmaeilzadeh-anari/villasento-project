@@ -21,10 +21,9 @@ assert.throws(
   /Map, Marker and Popup/
 );
 
-console.log("PASS: Neshan SDK default export resolves a complete MapLibre runtime.");
 
 assert.equal(getNeshanMapKey({ NESHAN_MAP_WEB_KEY: "  web.runtime-key  " }), "web.runtime-key");
 assert.equal(getNeshanMapKey({ NEXT_PUBLIC_NESHAN_MAP_KEY: "web.legacy-key" }), "web.legacy-key");
 assert.equal(getNeshanMapKey({}), "");
 
-console.log("PASS: Neshan map key is resolved from runtime environment with legacy compatibility.");
+console.log("PASS: SDK exports and runtime Neshan key configuration.");

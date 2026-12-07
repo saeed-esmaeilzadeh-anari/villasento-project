@@ -41,6 +41,8 @@ jobs:
         run: npm run test:property-videos
       - name: Run notification routing regression tests
         run: npm run test:notification-links
+      - name: Run favorites and map location regression tests
+        run: npm run test:favorites-map
       - name: Run canonical internal route regression tests
         run: npm run test:internal-routes
       - name: Validate national administrative region data

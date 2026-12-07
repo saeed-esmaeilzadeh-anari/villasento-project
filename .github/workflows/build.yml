@@ -55,6 +55,8 @@ jobs:
         run: npm run test:production-bootstrap
       - name: Run listing step scroll regression tests
         run: npm run test:listing-step-scroll
+      - name: Validate Neshan/MapLibre SDK runtime exports
+        run: npm run test:neshan-sdk-runtime
       - name: Run SEO Autopilot core rules tests
         run: npm run test:seo-autopilot-core
       - name: Run SEO Autopilot crawler tests

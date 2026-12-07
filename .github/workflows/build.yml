@@ -43,6 +43,8 @@ jobs:
         run: npm run test:notification-links
       - name: Run favorites and map location regression tests
         run: npm run test:favorites-map
+      - name: Verify React Query provider covers App Router routes
+        run: npm run test:query-provider-root
       - name: Run canonical internal route regression tests
         run: npm run test:internal-routes
       - name: Validate national administrative region data

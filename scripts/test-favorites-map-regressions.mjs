@@ -40,10 +40,15 @@ const [
 assert.match(favoritesRoute, /return ok\(\{ items: await Social\.listFavorites\(user\) \}\);/);
 assert.match(favoritesHook, /Array\.isArray\(response\)/);
 assert.match(favoritesHook, /Array\.isArray\(response\?\.items\)/);
-assert.match(accountView, /useFavoriteItems\(\)/);
-assert.doesNotMatch(accountView, /data\?\.items\.length|data!\.items/);
-assert.match(accountView, /isError \?/);
-assert.match(accountView, /refetch\(\)/);
+const favoritesViewStart = accountView.indexOf("export function FavoritesView()");
+const favoritesViewEnd = accountView.indexOf("function FavoritesTab", favoritesViewStart);
+assert.ok(favoritesViewStart >= 0 && favoritesViewEnd > favoritesViewStart, "FavoritesView section is present");
+const favoritesView = accountView.slice(favoritesViewStart, favoritesViewEnd);
+assert.match(favoritesView, /useFavoriteItems\(\)/);
+assert.doesNotMatch(favoritesView, /data\?\.items\.length|data!\.items/);
+assert.match(favoritesView, /isError \?/);
+assert.match(favoritesView, /refetch\(\)/);
+assert.match(favoritesView, /favoriteItems\.map\(\(p\) => <PropertyCard key=\{p\.id\} p=\{p\} \/>\)/);
 
 for (const [name, source] of [["PropertyCard", propertyCard], ["StayCard", stayCard]]) {
   assert.match(source, /useFavoriteItems\(\)/, name + " reads persisted favorite state");

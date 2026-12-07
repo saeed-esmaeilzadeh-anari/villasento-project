@@ -22,6 +22,7 @@
     "test:support-presence": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-presence.mjs",
     "test:support-prisma-guard": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-prisma-guard.mjs",
     "test:listing-step-scroll": "node --experimental-strip-types --experimental-default-type=module scripts/test-listing-step-scroll.mjs",
+    "test:neshan-sdk-runtime": "node --experimental-strip-types --experimental-default-type=module scripts/test-neshan-sdk-runtime.mjs",
     "test:production-bootstrap": "node scripts/test-production-bootstrap.mjs",
     "test:seo": "node scripts/test-seo.mjs",
     "test:bots": "node scripts/test-bots-integration.mjs",

@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { api, type StayDetailT, type StayAvailabilityT } from "@/lib/api";
 import { JalaliRangeCalendar, type CalNightData } from "@/components/site/JalaliRangeCalendar";
@@ -56,6 +56,7 @@ function AmenityIcon({ aKey, icon, name }: { aKey: string; icon: string; name: s
 
 export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const { me, openAuth } = useAuth();
+  const qc = useQueryClient();
   const [d, setD] = useState<StayDetailT>(initialData);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [allRules, setAllRules] = useState(false);
@@ -210,6 +211,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
     try {
       const res = await api.post<{ favorited: boolean }>("/api/favorites", { propertyId: d.id });
       setD((prev) => ({ ...prev, favorited: res.favorited }));
+      void qc.invalidateQueries({ queryKey: ["favorites"] });
     } catch (err) {
       setD((prev) => ({ ...prev, favorited: was }));
       toast.error((err as Error).message);

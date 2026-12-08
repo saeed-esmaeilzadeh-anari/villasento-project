@@ -12,7 +12,7 @@ const [adminView, growthView, tracker, callback, trackRoute, goRoute, instrument
     read("../src/app/api/growth/track/route.ts"),
     read("../src/app/go/[code]/route.ts"),
     read("../src/instrumentation.ts"),
-    read("../scripts/production-bootstrap.cjs"),
+    read("../growth-bootstrap.cjs"),
   ]);
 
 // ── admin menu + dashboard shell ──
@@ -47,6 +47,6 @@ assert.match(instrumentation, /registerGrowthScheduler/, "the growth scheduler a
 assert.match(bootstrap, /ensureGrowthEngineSchema/, "the bootstrap wires the growth schema phase");
 assert.match(bootstrap, /pre-ai-growth-engine-v1/, "the safety backup tag exists");
 assert.match(bootstrap, /GrowthGoogleConnection/, "bootstrap creates the connection table");
-assert.match(bootstrap, /PropertyImage[\s\S]*alt[\s\S]*TEXT NOT NULL DEFAULT ''/, "alt column is add-only with a default");
+assert.match(bootstrap, /PropertyImage[\s\S]*alt: "TEXT NOT NULL DEFAULT ''"/, "alt column is add-only with a default");
 
 console.log("AI Growth Engine dashboard/integration contract tests passed.");

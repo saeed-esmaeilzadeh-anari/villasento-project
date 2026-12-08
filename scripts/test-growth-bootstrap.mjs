@@ -17,7 +17,7 @@ import { PrismaClient } from "@prisma/client";
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "villasento-growth-engine-"));
 const databasePath = path.join(tempRoot, "growth.db");
 const databaseUrl = "file:" + databasePath.replace(/\\/g, "/");
-const { ensureGrowthEngineSchema } = await import("../scripts/production-bootstrap.cjs");
+const { ensureGrowthEngineSchema } = await import("../growth-bootstrap.cjs");
 let client;
 
 try {

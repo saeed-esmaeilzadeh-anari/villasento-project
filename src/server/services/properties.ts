@@ -344,3 +344,160 @@ export function mapCard(pr: PropertyRow) {
     verified: !!(pr.agent?.isHostVerified || pr.host?.isHostVerified),
   };
 }
+
+// ──────────────────────────── Detail ────────────────────────────
+
+export async function propertyDetail(
+  idOrSlug: string,
+  viewer?: SafeUser | null,
+  opts?: { countView?: boolean }
+) {
+  await lazyExpire();
+  let prop = (await db.property.findUnique({
+    where: { id: idOrSlug },
+    include: {
+      city: { include: { province: true } },
+      area: true,
+      region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true, parentId: true } },
+      images: { orderBy: { sort: "asc" } },
+      amenities: { include: { amenity: true } },
+      host: { select: { id: true, fullName: true, phone: true, isHostVerified: true, createdAt: true } },
+      agent: {
+        select: { id: true, fullName: true, phone: true, isHostVerified: true, createdAt: true, agentProfile: { select: { agencyName: true, bio: true, photoUrl: true } } },
+      },
+    },
+  })) as unknown as (PropertyRow & {
+    slug?: string | null;
+    host: { id: string; fullName: string | null; phone: string; isHostVerified: boolean; createdAt: Date };
+    agent: { id: string; fullName: string | null; phone: string; isHostVerified: boolean; createdAt: Date; agentProfile: { agencyName: string | null; bio: string | null; photoUrl: string | null } | null } | null;
+  }) | null;
+
+  // slug fallback: clean URLs like /property/villa-tehran-300m-vs3i82je
+  if (!prop && /^[a-z0-9-]+$/.test(idOrSlug)) {
+    prop = (await db.property.findUnique({
+      where: { slug: idOrSlug },
+      include: {
+        city: { include: { province: true } },
+        area: true,
+        region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true, parentId: true } },
+        images: { orderBy: { sort: "asc" } },
+        amenities: { include: { amenity: true } },
+        host: { select: { id: true, fullName: true, phone: true, isHostVerified: true, createdAt: true } },
+        agent: {
+          select: { id: true, fullName: true, phone: true, isHostVerified: true, createdAt: true, agentProfile: { select: { agencyName: true, bio: true, photoUrl: true } } },
+        },
+      },
+    })) as unknown as typeof prop;
+  }
+  if (!prop) throw notFound("آگهی یافت نشد");
+
+  // lazy slug backfill for listings created before the SEO upgrade
+  if (!prop.slug) {
+    try {
+      prop.slug = await assignSlug(buildSlug(prop), prop.id);
+      await db.property.update({ where: { id: prop.id }, data: { slug: prop.slug } });
+    } catch { /* non-fatal */ }
+  }
+
+  const isOwnerOrAdmin = viewer && (viewer.id === prop.hostId || viewer.id === prop.agentId || isAdmin(viewer));
+  if (!PUBLIC_STATUSES.includes(prop.status) && !isOwnerOrAdmin) throw notFound("این آگهی در دسترس نیست");
+
+  // record a real view (dedupe per viewer+day is handled by /api/track; SSR renders skip counting)
+  if (opts?.countView !== false && !isOwnerOrAdmin && viewer?.id !== prop.hostId) {
+    await db.property.update({ where: { id: prop.id }, data: { viewCount: { increment: 1 } } }).catch(() => {});
+  }
+
+  const favorited = viewer
+    ? !!(await db.favorite.findUnique({ where: { userId_propertyId: { userId: viewer.id, propertyId: prop.id } } }))
+    : false;
+
+  // "listing.showPhone" setting: when disabled, the official support number is
+  // shown instead of the poster's personal phone (privacy mode)
+  const showPhone = (await getSetting("listing.showPhone")) !== "false";
+  const supportPhone = (await getSetting("site.supportPhone")) ?? "09356966365";
+
+  // similar listings: prefer the same region (region-ID link), then same type anywhere
+  const similarRegionIds = prop.regionId ? await regionWithDescendantsIds(prop.regionId) : [];
+  const similar = await db.property.findMany({
+    where: {
+      id: { not: prop.id },
+      status: "PUBLISHED",
+      OR: [
+        { type: prop.type },
+        ...(similarRegionIds.length ? [{ regionId: { in: similarRegionIds } }] : []),
+        ...(prop.cityId ? [{ cityId: prop.cityId }] : []),
+      ],
+      transactionType: prop.transactionType,
+    },
+    include: {
+      city: { include: { province: true } },
+      region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true } },
+      images: { orderBy: { sort: "asc" }, take: 1 },
+      host: { select: { isHostVerified: true } },
+    },
+    orderBy: [{ isFeatured: "desc" }, { viewCount: "desc" }],
+    take: 6,
+  });
+
+  const videos = parseStoredPropertyVideos(prop.videoUrl, prop.videoPosterUrl);
+  const detail = {
+    ...mapCard(prop as unknown as PropertyRow),
+    description: prop.description,
+    floors: prop.floors,
+    paymentTerms: prop.paymentTerms,
+    amenitiesExtra: prop.amenitiesExtra ? prop.amenitiesExtra.split(",").map((s) => s.trim()).filter(Boolean) : [],
+    videoUrl: videos[0]?.url ?? null,
+    videoPosterUrl: videos[0]?.posterUrl ?? null,
+    videos,
+    tourUrl: prop.tourUrl,
+    status: prop.status,
+    rejectionReason: prop.rejectionReason,
+    expiresAt: prop.expiresAt,
+    allAmenities: prop.amenities.map((a) => a.amenity),
+    images: prop.images.map((i) => i.url),
+    // Persian alt texts (AI Growth Engine suggestions, admin approved);
+    // empty strings fall back to the title-based alt in ImageGallery.
+    imageAlts: prop.images.map((i) => (i as { alt?: string }).alt ?? ""),
+    // Trust panel: real verification rows only (expired badges are reported as expired)
+    trust: await trustSummary(prop.id),
+    // Raw contact fields are returned only to admins so admin edits never replace
+    // the owner's contact details with the administrator's own profile values.
+    ...(viewer && isAdmin(viewer)
+      ? { adminEditableContactName: prop.contactName, adminEditableContactPhone: prop.contactPhone }
+      : {}),
+    // contact info: phone revealed only when preference allows CALL/BOTH; message allowed when MESSAGE/BOTH
+    owner: prop.agent
+      ? {
+          kind: "AGENT" as const,
+          id: prop.agent.id,
+          name: prop.agent.fullName ?? "مشاور ویلاسنتو",
+          phone: showPhone ? (prop.contactPhone ?? prop.agent.phone) : supportPhone,
+          verified: prop.agent.isHostVerified,
+          agency: prop.agent.agentProfile?.agencyName ?? null,
+          bio: prop.agent.agentProfile?.bio ?? null,
+          photo: prop.agent.agentProfile?.photoUrl ?? null,
+          since: prop.agent.createdAt,
+        }
+      : {
+          kind: "OWNER" as const,
+          id: prop.host.id,
+          name: prop.contactName ?? prop.host.fullName ?? "مالک",
+          phone: showPhone ? (prop.contactPhone ?? prop.host.phone) : supportPhone,
+          verified: prop.host.isHostVerified,
+          agency: null,
+          bio: null,
+          photo: null,
+          since: prop.host.createdAt,
+        },
+    similar: similar.map((s) => ({
+      id: s.id, slug: s.slug, code: s.code, title: s.title, type: s.type, transactionType: s.transactionType,
+      city: s.city?.name ?? s.region?.name ?? "", salePrice: s.salePrice, rahnAmount: s.rahnAmount, rentAmount: s.rentAmount,
+      bedrooms: s.bedrooms, landArea: s.landArea, buildArea: s.buildArea,
+      image: s.images[0]?.url ?? null,
+    })),
+    favorited,
+    hostId: prop.hostId,
+    agentId: prop.agentId,
+  };
+  return detail;
+}

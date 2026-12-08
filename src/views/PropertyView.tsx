@@ -217,7 +217,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
         {/* main */}
         <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* gallery (built-in lightbox: keyboard / fullscreen / zoom / swipe) */}
-          <ImageGallery images={p.images} title={p.title} />
+          <ImageGallery images={p.images} title={p.title} alts={p.imageAlts} />
           {propertyVideos.length > 0 && (
             <section className="space-y-3" aria-label="ویدیوهای معرفی ملک">
               <h2 className="font-black text-sm">ویدیوهای معرفی ملک</h2>

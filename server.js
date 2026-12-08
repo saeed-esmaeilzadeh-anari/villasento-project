@@ -3,11 +3,13 @@
 
 const path = require("node:path");
 const { bootstrapProductionServer } = require("./production-bootstrap.cjs");
+const { runGrowthBootstrap } = require("./growth-bootstrap.cjs");
 
 process.env.NODE_ENV = "production";
 process.chdir(__dirname);
 
 bootstrapProductionServer()
+  .then((result) => runGrowthBootstrap(result.databasePath))
   .then(() => {
     require(path.join(__dirname, "server-next.js"));
   })

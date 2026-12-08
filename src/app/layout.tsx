@@ -5,6 +5,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { GoogleAnalyticsTracker } from "@/components/analytics/GoogleAnalyticsTracker";
+import { GrowthFunnelTracker } from "@/components/analytics/GrowthFunnelTracker";
 import { SupportMount } from "@/components/site/support/SupportMount";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
@@ -151,6 +152,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <QueryProvider>
           {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}
+          <GrowthFunnelTracker />
           {children}
           <SupportMount />
           <Toaster position="top-center" richColors closeButton dir="rtl" />

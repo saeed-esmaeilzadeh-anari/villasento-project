@@ -194,6 +194,9 @@ model PropertyImage {
   id         String   @id @default(cuid())
   propertyId String
   url        String
+  /// Descriptive Persian alt text (AI Growth Engine suggestions, admin
+  /// approved). Empty by default; additive column, never alters existing rows.
+  alt        String   @default("")
   sort       Int      @default(0)
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
@@ -614,7 +617,7 @@ model Faq {
   isActive Boolean @default(true)
 }
 
-// ───────────────────────────── Support / Online Chat ─────────────────────────
+// ──────────────────────────── Support / Online Chat ────────────────────────────
 // پشتیبانی آنلاین ویلاسنتو — گفتگوهای کاربران/مهمان‌ها با کارشناسان.
 // جدول‌های مستقل از Conversation (گفتگوی ملک/میزبان) تا آن فرآیند دست‌نخورده بماند.
 
@@ -987,7 +990,6 @@ model ReferralLedger {
   @@index([accountId, createdAt])
 }
 
-
  
 // ── AI SEO Autopilot (additive, read-only audit history) ──
 model SeoAuditRun {
@@ -1093,4 +1095,188 @@ model SeoFix {
 
   @@index([status, kind, createdAt])
   @@index([url])
+}
+
+// ────────────────────────────
+// AI Growth Engine — additive models only (organic traffic & acquisition).
+// All credentials are stored encrypted server-side (AES-256-GCM, same
+// BOT_TOKEN_ENCRYPTION_KEY key material as the bots integration) and are
+// never sent to the browser. No statistics are ever fabricated: every number
+// in these tables comes from a real Google API response or real user action.
+// ────────────────────────────
+
+/// Singleton Google OAuth connection (Search Console + Analytics read scopes).
+/// clientId/clientSecret may also come from env (GOOGLE_OAUTH_CLIENT_ID/…);
+/// dashboard-provided secrets are encrypted at rest or refused when the
+/// encryption key is not configured.
+model GrowthGoogleConnection {
+  id                  String    @id @default(cuid())
+  provider            String    @unique @default("GOOGLE")
+  status              String    @default("DISCONNECTED") // DISCONNECTED|CONNECTED|ERROR|EXPIRED
+  clientId            String    @default("")
+  clientSecretEnc     String?
+  refreshTokenEnc     String?
+  tokenExpiresAt      DateTime?
+  grantedScopes       String    @default("")
+  // Search Console
+  siteUrl             String?   // "sc-domain:vilasento.ir" or "https://www.vilasento.ir/"
+  sitePermissionLevel String?
+  // GA4 (when the analytics.readonly scope is granted)
+  analyticsPropertyId String?
+  analyticsPropertyName String?
+  lastSyncAt          DateTime?
+  lastSyncError       String?
+  lastSyncErrorAt     DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+/// Durable ledger for every scheduled or manual growth job. The unique
+/// idempotencyKey doubles as the DB-level lease ("gsc-sync:2026-12-08") so
+/// duplicate executions across processes are impossible.
+model GrowthSyncRun {
+  id             String    @id @default(cuid())
+  kind           String    // GSC_SYNC | KEYWORD_ANALYSIS | WEEKLY_REPORT | INDEXING_CHECK
+  trigger        String    @default("MANUAL") // SCHEDULED | MANUAL | BOOTSTRAP
+  status         String    @default("RUNNING") // RUNNING|SUCCESS|FAILED
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  statsJson      String    @default("{}")
+  errorMessage   String?
+  idempotencyKey String?   @unique
+  @@index([kind, status, startedAt])
+}
+
+/// Search analytics snapshots from the Search Console API, aggregated per
+/// Tehran calendar day. dimension/key mirror the API's dimensions; "" for
+/// site totals. Refresh tokens and metrics live only on the server.
+model GrowthSearchDaily {
+  id          String   @id @default(cuid())
+  day         String   // YYYY-MM-DD as returned by the Search Console API
+  dimension   String   @default("SITE") // SITE | QUERY | PAGE
+  key         String   @default("")     // query text or landing page URL
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  ctr         Float    @default(0)
+  position    Float    @default(0)
+  fetchedAt   DateTime @default(now())
+  @@unique([day, dimension, key])
+  @@index([dimension, day])
+}
+
+/// Keyword opportunity rows computed from REAL Search Console queries plus
+/// the real published inventory. No search-volume or ranking numbers are
+/// invented; impressions/clicks/ctr/position only appear when GSC is synced.
+model GrowthKeywordOpportunity {
+  id                  String   @id @default(cuid())
+  dedupeKey           String   @unique
+  source              String   @default("GSC") // GSC | INVENTORY
+  query               String   @default("")
+  area                String   @default("")    // real region/city name or ""
+  intent              String   @default("")    // BUY|SELL|RENT|STAY|LAND|GUIDE|…
+  impressions         Int?     // null = no GSC data (honest)
+  clicks              Int?
+  ctr                 Float?
+  position            Float?
+  suggestedLanding    String   @default("")
+  rationale           String   @default("")
+  aiExplanation       String?
+  aiEnhanced          Boolean  @default(false)
+  priority            Int      @default(0)
+  priorityExplanation String   @default("")
+  status              String   @default("NEW") // NEW|ACCEPTED|DISMISSED
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  @@index([status, priority])
+}
+
+/// AI/deterministic SEO and content suggestions that ALWAYS wait for an
+/// administrator decision before anything is applied. Applies write through
+/// guarded, verified updates with the original value stored for rollback.
+model GrowthAiSuggestion {
+  id                String    @id @default(cuid())
+  dedupeKey         String    @unique
+  kind              String    // META_TITLE | META_DESC | ALT_TEXT | FAQ | CONTENT_IDEA | INTERNAL_LINK
+  targetType        String    // PROPERTY | ARTICLE | LANDING | FAQ | SITE | IMAGE
+  targetId          String?
+  targetUrl         String?
+  targetLabel       String    @default("")
+  proposedValue     String    @default("")
+  originalValue     String    @default("")
+  rationale         String    @default("")
+  aiEnhanced        Boolean   @default(false)
+  status            String    @default("PENDING") // PENDING|APPLIED|REJECTED|DISMISSED|FAILED
+  appliedAt         DateTime?
+  appliedResultJson String    @default("{}")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  @@index([status, kind, createdAt])
+}
+
+/// Original, genuinely useful content drafts built from real inventory data.
+/// Never auto-published, bounded per run, no thin/duplicate page farms, no
+/// unverified prices or fabricated statistics.
+model GrowthContentDraft {
+  id                     String    @id @default(cuid())
+  dedupeKey              String    @unique
+  kind                   String    // LOCATION_LANDING | BUYING_GUIDE | RENTAL_GUIDE | MARKET_INFO | FAQ_SET
+  title                  String
+  bodyMarkdown           String    @default("")
+  summary                String    @default("")
+  regionName             String?
+  city                   String?
+  inventorySnapshotJson  String    @default("{}") // verified counts/listings used
+  status                 String    @default("DRAFT") // DRAFT|APPROVED|PUBLISHED|REJECTED
+  aiEnhanced             Boolean   @default(false)
+  publishedArticleId     String?
+  publishedCmsPageId     String?
+  reviewNote             String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  @@index([status, kind, createdAt])
+}
+
+/// Campaign/share links with UTM parameters. Clicks are counted aggregated
+/// (no IP, no fingerprint, no PII) at the /go/[code] redirect.
+model GrowthShareLink {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  propertyId  String?
+  targetUrl   String
+  channel     String    @default("LINK") // LINK|TELEGRAM|BALE|WHATSAPP|INSTAGRAM|OTHER
+  utmSource   String    @default("")
+  utmMedium   String    @default("")
+  utmCampaign String    @default("")
+  utmContent  String    @default("")
+  utmTerm     String    @default("")
+  label       String    @default("")
+  clickCount  Int       @default(0)
+  lastClickAt DateTime?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  @@index([propertyId])
+}
+
+/// Aggregated daily clicks per share link (privacy-preserving, no raw hits).
+model GrowthCampaignDaily {
+  id     String @id @default(cuid())
+  linkId String
+  day    String
+  clicks Int    @default(0)
+  @@unique([linkId, day])
+  @@index([day])
+}
+
+/// Real funnel counters that are not already covered by PropertyView
+/// (VIEW/CONTACT). Server-derived conversions (listing registrations,
+/// inquiries, bookings) are computed from the real tables at read time and
+/// are NOT stored here.
+model GrowthEventDaily {
+  id      String @id @default(cuid())
+  day     String // YYYY-MM-DD (Tehran calendar day)
+  kind    String // SEARCH_USED | FORM_SUCCESS
+  channel String @default("SITE")
+  count   Int    @default(0)
+  @@unique([day, kind, channel])
+  @@index([day, kind])
 }

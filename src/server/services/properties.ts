@@ -14,7 +14,7 @@ import { trustSummary, VERIFICATION_KINDS } from "./verification";
 
 export { cityNameToSlug, citySlugToName };
 
-// ───────────────────────── Domain constants ─────────────────────────
+// ──────────────────────────── Domain constants ────────────────────────────
 
 export const PROPERTY_TYPES: Record<string, string> = {
   GARDEN: "باغ",
@@ -69,13 +69,13 @@ export function isAdmin(user: Pick<SafeUser, "role">) {
   return AMIN_ROLES.includes(user.role);
 }
 
-// ───────────────────────── Helpers ─────────────────────────
+// ──────────────────────────── Helpers ────────────────────────────
 
 function genCode(): string {
   return "VS-" + Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
-// ── SEO-friendly slug ─────────────────────────────────────────────
+// ── SEO-friendly slug ────────────────────────────
 // Format: {type-en}-{city-en}[-{area-en}]-{size}m-{code}
 // e.g. "villa-tehran-lavasan-300m-vs3i82je" — ASCII-only, unique (code suffix)
 // (type/city transliteration lives in @/lib/placeSlug — shared with client)
@@ -145,7 +145,7 @@ function priceWhere(p: { transactionTypes?: string[]; minPrice?: number; maxPric
   return or.length ? or : null;
 }
 
-// ───────────────────────── Search (server-side) ─────────────────────────
+// ──────────────────────────── Search (server-side) ────────────────────────────
 
 export type SearchParams = {
   q?: string;
@@ -345,7 +345,7 @@ export function mapCard(pr: PropertyRow) {
   };
 }
 
-// ───────────────────────── Detail ─────────────────────────
+// ──────────────────────────── Detail ────────────────────────────
 
 export async function propertyDetail(
   idOrSlug: string,
@@ -455,6 +455,9 @@ export async function propertyDetail(
     expiresAt: prop.expiresAt,
     allAmenities: prop.amenities.map((a) => a.amenity),
     images: prop.images.map((i) => i.url),
+    // Persian alt texts (AI Growth Engine suggestions, admin approved);
+    // empty strings fall back to the title-based alt in ImageGallery.
+    imageAlts: prop.images.map((i) => (i as { alt?: string }).alt ?? ""),
     // Trust panel: real verification rows only (expired badges are reported as expired)
     trust: await trustSummary(prop.id),
     // Raw contact fields are returned only to admins so admin edits never replace
@@ -499,7 +502,7 @@ export async function propertyDetail(
   return detail;
 }
 
-// ───────────────────────── CRUD (owner / agent) ─────────────────────────
+// ──────────────────────────── CRUD (owner / agent) ────────────────────────────
 
 export type ListingInput = {
   title?: string;
@@ -989,7 +992,7 @@ export async function exportMyPropertiesCsv(user: SafeUser): Promise<{ filename:
   return { filename: `my-listings-${todayStr()}.csv`, csv: "\uFEFF" + lines.join("\r\n") };
 }
 
-// ───────────────────────── Report invalid listing ─────────────────────────
+// ──────────────────────────── Report invalid listing ────────────────────────────
 
 export async function reportListing(user: SafeUser | null, propertyId: string, body: { reason: string; detail?: string }) {
   const prop = await db.property.findUnique({ where: { id: propertyId } });
@@ -1014,7 +1017,7 @@ export async function reportListing(user: SafeUser | null, propertyId: string, b
   return complaint;
 }
 
-// ───────────────────────── View tracking (called by /api/track) ─────────────────────────
+// ──────────────────────────── View tracking (called by /api/track) ────────────────────────────
 
 export async function trackView(opts: {
   propertyId: string;
@@ -1048,7 +1051,7 @@ export async function trackView(opts: {
   return { counted: true, kind };
 }
 
-// ───────────────────────── Expiry sweep (used by admin/cron) ─────────────────────────
+// ──────────────────────────── Expiry sweep (used by admin/cron) ────────────────────────────
 
 export async function sweepExpiries() {
   const res = await db.property.updateMany({

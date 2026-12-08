@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
-  MessageSquare, Phone, Activity,
+  MessageSquare, Phone, Activity, TrendingUp,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -32,6 +32,7 @@ import { SupportSection } from "./admin/Support";
 import { CommsSection } from "./admin/Comms";
 import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
+import { GrowthEngineSection } from "./admin/GrowthEngine";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -44,6 +45,7 @@ const SECTIONS = [
   { key: "cms", label: "مدیریت محتوا", icon: Newspaper },
   { key: "regions", label: "مناطق جغرافیایی", icon: MapPin },
   { key: "seo-autopilot", label: "دستیار هوشمند سئو", icon: Activity },
+  { key: "growth", label: "رشد هوشمند ویلاسنتو", icon: TrendingUp },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
   { key: "audit", label: "لاگ فعالیت‌ها", icon: ScrollText },
@@ -111,6 +113,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "cms" && <CmsSection />}
           {renderActive === "regions" && <RegionsSection />}
           {renderActive === "seo-autopilot" && <SeoAutopilotSection />}
+          {renderActive === "growth" && <GrowthEngineSection />}
           {renderActive === "comms" && <CommsSection />}
           {renderActive === "settings" && <SettingsSection />}
           {renderActive === "audit" && <AuditSection />}
@@ -121,7 +124,7 @@ export function AdminView({ section }: { section?: string }) {
   );
 }
 
-// ───────────────── Dashboard (real stats) ─────────────────
+// ──────────────────────────── Dashboard (real stats) ────────────────────────────
 type Overview = {
   kpis: {
     propsTotal: number; propsPublished: number; propsPending: number; propsRejected: number;
@@ -297,4 +300,3 @@ function Dashboard() {
     </div>
   );
 }
-

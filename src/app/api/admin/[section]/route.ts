@@ -13,6 +13,7 @@ import * as Verification from "@/server/services/verification";
 import * as Signals from "@/server/services/signals";
 import * as SeoAutopilot from "@/server/seo-autopilot/service";
 import * as SeoFixes from "@/server/seo-autopilot/fixes";
+import * as Growth from "@/server/growth/service";
 import { limitOrThrow } from "@/server/rateLimit";
 import { z } from "zod";
 
@@ -49,6 +50,8 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));
     case "seo-autopilot": return ok(await SeoAutopilot.getSeoAutopilotDashboard(user));
+    case "growth": return ok(await Growth.getGrowthDashboard(user));
+    case "growth-share-links": return ok(await Growth.listShareLinksAction(user));
     case "export": {
       const res = await Users.exportCsv(user, sp.get("entity") ?? "listings");
       return new NextResponse(res.csv, {
@@ -77,6 +80,25 @@ const actionSchema = z.object({
   enabled: z.boolean().optional(),
   maxUrls: z.number().int().min(10).max(500).optional(),
   autoFix: z.boolean().optional(),
+  // AI Growth Engine action fields (all optional, validated in the service)
+  clientId: z.string().max(300).optional(),
+  clientSecret: z.string().max(300).optional(),
+  siteUrl: z.string().max(200).optional(),
+  propertyId: z.string().max(100).optional(),
+  propertyName: z.string().max(120).optional(),
+  targetUrl: z.string().max(500).optional(),
+  channel: z.string().max(32).optional(),
+  label: z.string().max(120).optional(),
+  utmSource: z.string().max(64).optional(),
+  utmMedium: z.string().max(64).optional(),
+  utmCampaign: z.string().max(64).optional(),
+  kind: z.string().max(40).optional(),
+  regionName: z.string().max(120).optional(),
+  provider: z.string().max(20).optional(),
+  text: z.string().max(3500).optional(),
+  url: z.string().max(500).optional(),
+  feedPath: z.string().max(120).optional(),
+  values: z.record(z.string(), z.string()).optional(),
 });
 
 /** POST /api/admin/[section] — action dispatch */
@@ -177,6 +199,81 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
       }
       if (body.action === "fix.reject") return ok(await SeoFixes.rejectFixForAdmin(user, id));
       if (body.action === "fix.rollback") return ok(await SeoFixes.rollbackFixForAdmin(user, id));
+      break;
+    }
+    case "growth": {
+      switch (body.action) {
+        // Google connection
+        case "google.save-credentials":
+          return ok(await Growth.saveGoogleCredentialsAction(user, body.clientId ?? "", body.clientSecret ?? ""));
+        case "google.start-connect":
+          return ok(await Growth.startGoogleConnect(user));
+        case "google.disconnect":
+          return ok(await Growth.disconnectGoogleAction(user));
+        case "google.select-site":
+          return ok(await Growth.selectGscSiteAction(user, body.siteUrl ?? ""));
+        case "google.list-ga4-properties":
+          return ok(await Growth.listGa4PropertiesAction(user));
+        case "google.select-ga4-property":
+          return ok(await Growth.selectGa4PropertyAction(user, body.propertyId ?? "", body.propertyName ?? ""));
+        // Sync
+        case "sync-now":
+          return ok(await Growth.syncNowAction(user));
+        case "sync.latest":
+          return ok(await Growth.latestSyncAction(user));
+        // Keyword opportunities
+        case "keyword.accept":
+          return ok(await Growth.setOpportunityStatusAction(user, id, "ACCEPTED"));
+        case "keyword.dismiss":
+          return ok(await Growth.setOpportunityStatusAction(user, id, "DISMISSED"));
+        // SEO suggestions
+        case "seo.generate-suggestions":
+          return ok(await Growth.generateSuggestionsAction(user));
+        case "seo.apply":
+          return ok(await Growth.applySuggestionAction(user, id));
+        case "seo.reject":
+          return ok(await Growth.rejectSuggestionAction(user, id));
+        case "seo.dismiss":
+          return ok(await Growth.dismissSuggestionAction(user, id));
+        // Content drafts
+        case "content.generate":
+          return ok(await Growth.generateDraftsAction(user, body.kind, body.regionName));
+        case "content.approve":
+          return ok(await Growth.approveDraftAction(user, id));
+        case "content.reject":
+          return ok(await Growth.rejectDraftAction(user, id, body.reason));
+        case "content.publish":
+          return ok(await Growth.publishDraftAction(user, id));
+        // Shares & campaigns
+        case "share.create":
+          return ok(await Growth.createShareLinkAction(user, {
+            propertyId: body.propertyId ?? null,
+            targetUrl: body.targetUrl,
+            channel: body.channel,
+            label: body.label,
+            utmSource: body.utmSource,
+            utmMedium: body.utmMedium,
+            utmCampaign: body.utmCampaign,
+          }));
+        case "share.social-post":
+          return ok(await Growth.generateSocialPostAction(user, body.propertyId ?? id));
+        case "share.publish-channel":
+          return ok(await Growth.publishToChannelAction(user, body.provider ?? "TELEGRAM", body.text ?? ""));
+        // Indexing
+        case "indexing.check":
+          return ok(await Growth.indexingCheckAction(user));
+        case "indexing.submit-sitemap":
+          return ok(await Growth.submitSitemapAction(user, body.feedPath));
+        case "indexing.inspect-url":
+          return ok(await Growth.inspectUrlAction(user, body.url ?? ""));
+        // Settings & report
+        case "settings.update":
+          return ok(await Growth.updateGrowthSettingsAction(user, body.values ?? {}));
+        case "report.weekly":
+          return ok(await Growth.generateWeeklyReportAction(user));
+        default:
+          break;
+      }
       break;
     }
   }

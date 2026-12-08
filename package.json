@@ -42,7 +42,11 @@
     "test:seo-autopilot-fixes": "npx -y esbuild scripts/test-seo-autopilot-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/seo-autopilot-fixes.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-fixes.mjs",
     "seo:run": "node scripts/run-seo-autopilot.mjs",
     "test:seo-autopilot-bootstrap": "node scripts/test-seo-autopilot-bootstrap.mjs",
-    "test:seo-autopilot-service": "npx -y esbuild scripts/test-seo-autopilot-service.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/seo-autopilot-service.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-service.mjs"
+    "test:seo-autopilot-service": "npx -y esbuild scripts/test-seo-autopilot-service.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/seo-autopilot-service.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-service.mjs",
+    "test:growth-core": "npx -y esbuild scripts/test-growth-core.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/growth-core.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/growth-core.mjs",
+    "test:growth-scheduler": "npx -y esbuild scripts/test-growth-scheduler.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/growth-scheduler.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/growth-scheduler.mjs",
+    "test:growth-dashboard": "node scripts/test-growth-dashboard.mjs",
+    "test:growth-bootstrap": "node scripts/test-growth-bootstrap.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -13,6 +13,7 @@ const publicDir = path.join(projectRoot, "public");
 const prismaClientDir = path.join(projectRoot, "node_modules", "@prisma", "client");
 const generatedPrismaDir = path.join(projectRoot, "node_modules", ".prisma", "client");
 const bootstrapSource = path.join(projectRoot, "scripts", "production-bootstrap.cjs");
+const growthBootstrapSource = path.join(projectRoot, "growth-bootstrap.cjs");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
@@ -26,11 +27,13 @@ const SERVER_WRAPPER = [
   "",
   'const path = require("node:path");',
   'const { bootstrapProductionServer } = require("./production-bootstrap.cjs");',
+  'const { runGrowthBootstrap } = require("./growth-bootstrap.cjs");',
   "",
   'process.env.NODE_ENV = "production";',
   "process.chdir(__dirname);",
   "",
   "bootstrapProductionServer()",
+  "  .then((result) => runGrowthBootstrap(result.databasePath))",
   "  .then(() => {",
   '    require(path.join(__dirname, "server-next.js"));',
   "  })",
@@ -108,6 +111,7 @@ async function main() {
   // the preflight entry point that migrates SQLite before Next accepts traffic.
   await fs.copyFile(generatedServer, path.join(standaloneDir, "server-next.js"));
   await fs.copyFile(bootstrapSource, path.join(standaloneDir, "production-bootstrap.cjs"));
+  await fs.copyFile(growthBootstrapSource, path.join(standaloneDir, "growth-bootstrap.cjs"));
   await fs.writeFile(generatedServer, SERVER_WRAPPER, "utf8");
 
   await fs.mkdir(deployDir, { recursive: true });
@@ -136,6 +140,7 @@ async function main() {
     "server.js",
     "server-next.js",
     "production-bootstrap.cjs",
+    "growth-bootstrap.cjs",
     "node_modules/@prisma/client",
     "node_modules/.prisma/client",
     ".next/static",

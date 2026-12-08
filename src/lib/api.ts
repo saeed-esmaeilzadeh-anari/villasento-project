@@ -191,6 +191,8 @@ export type PropertyDetailT = PropertyCardT & {
   status: string; rejectionReason: string | null; expiresAt: string | Date | null;
   allAmenities: AmenityT[];
   images: string[];
+  /** Per-image Persian alt texts (AI Growth Engine); optional for older cached payloads. */
+  imageAlts?: string[];
   /** Present only for ADMIN/SUPER_ADMIN edit sessions; never exposed to public visitors. */
   adminEditableContactName?: string | null;
   adminEditableContactPhone?: string | null;

@@ -104,7 +104,7 @@ export function RowSkeleton() {
  *  fullscreen, zoom, swipe, counter) + skeleton + error fallback.
  * RTL-aware: «بعدی» (next) lives on the LEFT side with ChevronLeft.
  */
-export function ImageGallery({ images, title }: { images: string[]; title: string }) {
+export function ImageGallery({ images, title, alts }: { images: string[]; title: string; alts?: string[] }) {
   const [open, setOpen] = useState(false);
   const [idx, setIdx] = useState(0);
   const list = (images ?? []).filter(Boolean);
@@ -121,7 +121,7 @@ export function ImageGallery({ images, title }: { images: string[]; title: strin
   return (
     <>
       {/* ── main stage ── */}
-      <GalleryStage list={list} title={title} idx={idx} setIdx={setIdx} onExpand={() => { setIdx(idx); setOpen(true); }} />
+      <GalleryStage list={list} title={title} idx={idx} setIdx={setIdx} onExpand={() => { setIdx(idx); setOpen(true); }} alts={alts} />
 
       {/* ── thumbnail strip ── */}
       {list.length > 1 && (
@@ -159,14 +159,17 @@ export function ImageGallery({ images, title }: { images: string[]; title: strin
 }
 
 /** Main stage: big image + overlay arrows + counter + expand button */
-function GalleryStage({ list, title, idx, setIdx, onExpand }: {
+function GalleryStage({ list, title, idx, setIdx, onExpand, alts }: {
   list: string[]; title: string; idx: number;
   setIdx: (i: number) => void; onExpand: () => void;
+  /** Optional per-image alt texts (AI Growth Engine, admin approved). */
+  alts?: string[];
 }) {
   const many = list.length > 1;
+  const stageAlt = (alts?.[idx] ?? "").trim() || `${title} — تصویر ${faNum(idx + 1)}`;
   return (
     <div className="relative aspect-[16/10] md:aspect-[16/9] rounded-2xl overflow-hidden bg-muted group/stage">
-      <SmartImage key={idx} src={list[idx]} alt={`${title} — تصویر ${faNum(idx + 1)}`} eager={idx === 0} />
+      <SmartImage key={idx} src={list[idx]} alt={stageAlt} eager={idx === 0} />
 
       {many && (
         <>
@@ -376,7 +379,6 @@ function Lightbox({ list, title, idx, onClose, onNav }: {
                   i === idx ? "ring-2 ring-white" : "opacity-60 hover:opacity-100"
                 )}
               >
-                { }
                 <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
               </button>
             ))}

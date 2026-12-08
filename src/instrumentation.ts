@@ -20,4 +20,13 @@ export async function register() {
   } catch (e) {
     console.error("[INSTRUMENTATION_SEO_SCHEDULER]", e);
   }
+  try {
+    // AI Growth Engine scheduler: daily Search Console sync + weekly report.
+    // Same guarantees as the SEO scheduler: no Cron, no secret, DB-level
+    // lease, production-only, never during build.
+    const { registerGrowthScheduler } = await import("@/server/growth/scheduler");
+    registerGrowthScheduler();
+  } catch (e) {
+    console.error("[INSTRUMENTATION_GROWTH_SCHEDULER]", e);
+  }
 }

@@ -501,3 +501,564 @@ export async function propertyDetail(
   };
   return detail;
 }
+
+// ──────────────────────────── CRUD (owner / agent) ────────────────────────────
+
+export type ListingInput = {
+  title?: string;
+  type?: string;
+  transactionType?: string;
+  description?: string;
+  cityId?: string;
+  areaId?: string;
+  regionId?: string;
+  address?: string;
+  lat?: number | null;
+  lng?: number | null;
+  landArea?: number;
+  buildArea?: number;
+  bedrooms?: number;
+  bathrooms?: number;
+  floors?: number;
+  buildYear?: number;
+  documentStatus?: string;
+  amenitiesExtra?: string;
+  salePrice?: number;
+  rahnAmount?: number;
+  rentAmount?: number;
+  negotiable?: boolean;
+  paymentTerms?: string;
+  videoUrl?: string;
+  videoPosterUrl?: string;
+  videos?: PropertyVideo[];
+  tourUrl?: string;
+  contactName?: string;
+  contactPhone?: string;
+  contactPreference?: string;
+  images?: string[];
+  amenityKeys?: string[];
+  submit?: boolean; // true → send to review (PENDING)
+  draft?: boolean; // save as draft (default on create without submit)
+};
+
+function validateCoordinatePair(lat: number | null | undefined, lng: number | null | undefined) {
+  if ((lat == null) !== (lng == null)) {
+    throw badRequest("برای ثبت موقعیت مکانی، طول و عرض جغرافیایی باید با هم ثبت شوند");
+  }
+  if (lat != null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) {
+    throw badRequest("عرض جغرافیایی معتبر نیست");
+  }
+  if (lng != null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) {
+    throw badRequest("طول جغرافیایی معتبر نیست");
+  }
+}
+
+function validateListing(input: ListingInput, forSubmit: boolean) {
+  if (forSubmit) {
+    if (!input.title?.trim() || input.title.trim().length < 8) throw badRequest("عنوان آگهی باید حداقل ۸ نویسه باشد");
+    if (!input.cityId && !input.regionId) throw badRequest("منطقه یا شهر را انتخاب کنید");
+    if (!input.transactionType || !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله را انتخاب کنید");
+    if (!input.type || !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک را انتخاب کنید");
+    if (!input.images?.length) throw badRequest("حداقل یک تصویر برای انتشار آگهی لازم است");
+    if (input.transactionType === "SALE" && !input.salePrice) throw badRequest("قیمت فروش را وارد کنید");
+    if ((input.transactionType === "RAHN" || input.transactionType === "RAHN_RENT") && !input.rahnAmount) throw badRequest("مبلغ رهن را وارد کنید");
+    if ((input.transactionType === "RENT" || input.transactionType === "RAHN_RENT") && !input.rentAmount) throw badRequest("مبلغ اجاره ماهانه را وارد کنید");
+    if (!input.description?.trim() || input.description.trim().length < 30) throw badRequest("توضیحات آگهی باید حداقل ۳۰ نویسه باشد");
+  }
+}
+
+/** Validate region/city/area links server-side (no trusting client ids) */
+async function resolveLocation(input: ListingInput) {
+  let region: { id: string; legacyCityId: string | null } | null = null;
+  if (input.regionId) {
+    region = await db.region.findFirst({
+      where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
+      select: { id: true, legacyCityId: true },
+    });
+    if (!region) throw badRequest("منطقه انتخابی نامعتبر است");
+  }
+  let cityId: string | null = input.cityId ?? null;
+  if (cityId) {
+    const city = await db.city.findUnique({ where: { id: cityId } });
+    if (!city) throw badRequest("شهر نامعتبر است");
+  } else if (region?.legacyCityId) {
+    // backward compatibility: old city filters keep matching listings in legacy cities
+    cityId = region.legacyCityId;
+  }
+  if (input.areaId) {
+    const area = await db.area.findUnique({ where: { id: input.areaId } });
+    if (!area) throw badRequest("منطقه (Area) نامعتبر است");
+    if (cityId && area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
+  }
+  if (!cityId && !region) throw badRequest("شهر یا منطقه را انتخاب کنید");
+  return { regionId: region?.id ?? null, cityId };
+}
+
+export async function createProperty(user: SafeUser, input: ListingInput) {
+  const forSubmit = !!input.submit;
+  validateListing(input, forSubmit);
+  validateCoordinatePair(input.lat, input.lng);
+  // moderation can be disabled by the admin (listing.requireApproval=false):
+  // submitted listings then go live immediately
+  const autoPublish = forSubmit && (await getSetting("listing.requireApproval")) === "false";
+  const location = await resolveLocation(input);
+  const storedVideoFields = input.videos !== undefined
+    ? serializePropertyVideos(input.videos)
+    : { videoUrl: input.videoUrl ?? null, videoPosterUrl: input.videoPosterUrl ?? null };
+  if (input.transactionType && !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله نامعتبر است");
+  if (input.type && !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک نامعتبر است");
+
+  const prop = await db.property.create({
+    data: {
+      code: genCode(),
+      hostId: user.id,
+      title: input.title?.trim() ?? "آگهی بدون عنوان",
+      type: input.type && input.type in PROPERTY_TYPES ? input.type : "VILLA",
+      transactionType: input.transactionType && input.transactionType in TRANSACTION_TYPES ? input.transactionType : "SALE",
+      description: input.description ?? "",
+      cityId: location.cityId,
+      areaId: input.areaId || null,
+      regionId: location.regionId,
+      address: input.address ?? "",
+      lat: input.lat ?? null, lng: input.lng ?? null,
+      landArea: input.landArea, buildArea: input.buildArea,
+      bedrooms: input.bedrooms ?? 0,
+      bathrooms: input.bathrooms ?? 1,
+      floors: input.floors ?? 1,
+      buildYear: input.buildYear,
+      documentStatus: input.documentStatus && input.documentStatus in DOCUMENT_STATUS ? input.documentStatus : "MALIKI",
+      amenitiesExtra: input.amenitiesExtra ?? "",
+      salePrice: input.salePrice ?? null,
+      rahnAmount: input.rahnAmount ?? null,
+      rentAmount: input.rentAmount ?? null,
+      negotiable: !!input.negotiable,
+      paymentTerms: input.paymentTerms ?? null,
+      ...storedVideoFields,
+      tourUrl: input.tourUrl ?? null,
+      contactName: input.contactName ?? user.fullName ?? null,
+      contactPhone: input.contactPhone ?? user.phone,
+      contactPreference: input.contactPreference && input.contactPreference in CONTACT_PREFS ? input.contactPreference : "BOTH",
+      status: autoPublish ? "PUBLISHED" : forSubmit ? "PENDING" : "DRAFT",
+      ...(autoPublish
+        ? { publishedAt: new Date(), expiresAt: new Date(Date.now() + ((await getSettingNumber("listing.validityDays", 60)) || 60) * 86400000) }
+        : {}),
+      images: {
+        create: (input.images ?? []).slice(0, 12).map((url, i) => ({ url, sort: i })),
+      },
+      ...(input.amenityKeys?.length
+        ? {
+            amenities: {
+              create: (await db.amenity.findMany({ where: { key: { in: input.amenityKeys } } })).map((a) => ({ amenityId: a.id })),
+            },
+          }
+        : {}),
+    },
+  });
+
+  // SEO-friendly slug (type + location + size + code)
+  try {
+    const areaRow = input.areaId ? await db.area.findUnique({ where: { id: input.areaId } }) : null;
+    const regionRow = location.regionId ? await db.region.findUnique({ where: { id: location.regionId }, select: { nameEn: true } }) : null;
+    const cityRow = location.cityId ? await db.city.findUnique({ where: { id: location.cityId }, select: { name: true } }) : null;
+    const slug = await assignSlug(
+      buildSlug({
+        type: prop.type, code: prop.code, landArea: prop.landArea, buildArea: prop.buildArea,
+        city: cityRow ? { name: cityRow.name } : null, area: areaRow ? { name: areaRow.name } : null,
+        region: regionRow ? { nameEn: regionRow.nameEn } : null,
+      }),
+      prop.id
+    );
+    await db.property.update({ where: { id: prop.id }, data: { slug } });
+  } catch { /* non-fatal */ }
+
+  // A user who posts a listing becomes OWNER
+  if (user.role === "CUSTOMER") {
+    await db.user.update({ where: { id: user.id }, data: { role: "OWNER" } });
+  }
+
+  await audit({ actorId: user.id, action: forSubmit ? "LISTING_SUBMIT" : "LISTING_DRAFT", entity: "Property", entityId: prop.id, meta: { title: prop.title, code: prop.code } });
+
+  // Messenger bots: listing created (fire-and-forget).
+  void notifyEvent({
+    eventKey: forSubmit ? "LISTING_SUBMITTED" : "LISTING_CREATED",
+    payload: {
+      id: prop.id, title: prop.title, code: prop.code, type: prop.type,
+      transactionType: prop.transactionType, salePrice: prop.salePrice,
+      rahnAmount: prop.rahnAmount, rentAmount: prop.rentAmount,
+      cityName: location.cityId ? (await db.city.findUnique({ where: { id: location.cityId }, select: { name: true } }))?.name ?? null : null,
+      hostName: user.fullName,
+    },
+    dedupeKey: `${forSubmit ? "LISTING_SUBMITTED" : "LISTING_CREATED"}:${prop.id}`,
+  });
+
+  if (forSubmit && (await getSetting("notify.adminNewListing")) !== "false") {
+    const admins = await db.user.findMany({ where: { role: { in: AMIN_ROLES } }, select: { id: true } });
+    if (admins.length) {
+      await db.notification.createMany({
+        data: admins.map((a) => ({
+          userId: a.id, type: "LISTING",
+          title: "آگهی جدید در انتظار بررسی",
+          body: `آگهی «${prop.title}» ثبت شد و در انتظار تأیید است.`,
+          link: "#/admin/listings?status=PENDING",
+        })),
+      });
+    }
+  }
+  return prop;
+}
+
+async function assertOwnership(user: SafeUser, propertyId: string) {
+  const prop = await db.property.findUnique({ where: { id: propertyId } });
+  if (!prop) throw notFound("آگهی یافت نشد");
+  if (prop.hostId !== user.id && prop.agentId !== user.id && !isAdmin(user)) throw forbidden();
+  return prop;
+}
+
+export async function updateProperty(user: SafeUser, id: string, input: ListingInput) {
+  const existing = await assertOwnership(user, id);
+  const adminEdit = isAdmin(user);
+  const forSubmit = !!input.submit;
+  // Published ads are edited in place (without resubmission), but their required
+  // publication fields must remain valid on the server as well as in the UI.
+  if (forSubmit || existing.status === "PUBLISHED") validateListing(input, true);
+
+  const data: Record<string, unknown> = {};
+  const strFields = ["title", "description", "address", "type", "transactionType", "documentStatus", "amenitiesExtra", "paymentTerms", "tourUrl", "contactName", "contactPhone", "contactPreference"] as const;
+  for (const f of strFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
+  if (input.contactName !== undefined) data.contactName = input.contactName.trim() || null;
+  if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim() || null;
+  if (input.videos !== undefined) {
+    Object.assign(data, serializePropertyVideos(input.videos));
+  } else {
+    if (input.videoUrl !== undefined) data.videoUrl = input.videoUrl || null;
+    if (input.videoPosterUrl !== undefined) data.videoPosterUrl = input.videoPosterUrl || null;
+  }
+  const numFields = ["bedrooms", "bathrooms", "floors", "landArea", "buildArea", "buildYear"] as const;
+  for (const f of numFields) if (input[f] != null) (data as Record<string, unknown>)[f] = input[f];
+  const moneyFields = ["salePrice", "rahnAmount", "rentAmount"] as const;
+  for (const f of moneyFields) if (input[f] !== undefined) (data as Record<string, unknown>)[f] = input[f];
+  const nextLat = input.lat !== undefined ? input.lat : existing.lat;
+  const nextLng = input.lng !== undefined ? input.lng : existing.lng;
+  validateCoordinatePair(nextLat, nextLng);
+  if (input.lat !== undefined || input.lng !== undefined) {
+    data.lat = nextLat;
+    data.lng = nextLng;
+  }
+  if (input.negotiable != null) data.negotiable = input.negotiable;
+  // location update: server-side validation for region/city (IDOR-safe)
+  if (input.regionId !== undefined || input.cityId !== undefined || input.areaId !== undefined) {
+    const current = await db.property.findUnique({ where: { id }, select: { cityId: true, regionId: true, areaId: true } });
+    const merged: ListingInput = {
+      regionId: input.regionId !== undefined ? (input.regionId || undefined) : (current?.regionId ?? undefined),
+      cityId: input.cityId !== undefined ? (input.cityId || undefined) : (current?.cityId ?? undefined),
+      areaId: input.areaId !== undefined ? (input.areaId || undefined) : (current?.areaId ?? undefined),
+    };
+    const location = await resolveLocation(merged);
+    data.regionId = location.regionId;
+    data.cityId = location.cityId;
+    if (input.areaId !== undefined) data.areaId = input.areaId || null;
+  }
+  if (input.type && !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک نامعتبر است");
+  if (input.transactionType && !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله نامعتبر است");
+
+  if (forSubmit) {
+    const prop0 = await db.property.findUnique({ where: { id } });
+    if (prop0 && prop0.status === "PUBLISHED") throw badRequest("این آگهی منتشرشده است؛ ابتدا آن را از انتشار خارج کنید");
+    data.status = "PENDING";
+    data.rejectionReason = null;
+  }
+
+  const updated = await db.property.update({ where: { id }, data });
+
+  if (input.images) {
+    await db.propertyImage.deleteMany({ where: { propertyId: id } });
+    await db.propertyImage.createMany({
+      data: input.images.slice(0, 12).map((url, i) => ({ propertyId: id, url, sort: i })),
+    });
+  }
+  if (input.amenityKeys) {
+    await db.propertyAmenity.deleteMany({ where: { propertyId: id } });
+    const list = await db.amenity.findMany({ where: { key: { in: input.amenityKeys } } });
+    if (list.length) {
+      await db.propertyAmenity.createMany({ data: list.map((a) => ({ propertyId: id, amenityId: a.id })) });
+    }
+  }
+
+  await audit({
+    actorId: user.id,
+    action: adminEdit ? "LISTING_ADMIN_UPDATE" : forSubmit ? "LISTING_RESUBMIT" : "LISTING_UPDATE",
+    entity: "Property",
+    entityId: id,
+    meta: adminEdit ? { status: existing.status, changedBy: user.role } : undefined,
+  });
+
+  // Messenger bots: listing edited / resubmitted for approval.
+  void notifyEvent({
+    eventKey: forSubmit ? "LISTING_SUBMITTED" : "LISTING_EDITED",
+    payload: {
+      id: updated.id, title: updated.title, code: updated.code, type: updated.type,
+      transactionType: updated.transactionType, salePrice: updated.salePrice,
+      rahnAmount: updated.rahnAmount, rentAmount: updated.rentAmount,
+      hostName: user.fullName,
+    },
+    dedupeKey: `${forSubmit ? "LISTING_SUBMITTED" : "LISTING_EDITED"}:${id}:${Date.now()}`,
+  });
+
+  // Keep the listing owner informed when an administrator corrects their ad.
+  // A published listing opens publicly; a moderated listing opens the owner's
+  // listing workspace, where its current status and details are available.
+  if (adminEdit && (await getSetting("notify.listingStatus")) !== "false") {
+    try {
+      await db.notification.create({
+        data: {
+          userId: existing.hostId,
+          type: "LISTING",
+          title: "آگهی شما توسط مدیریت اصلاح شد",
+          body: `اطلاعات آگهی «${updated.title}» توسط تیم ویلاسنتو ویرایش شد.`,
+          link: existing.status === "PUBLISHED"
+            ? `#/property/${updated.slug ?? id}`
+            : "#/account/listings",
+        },
+      });
+    } catch (error) {
+      console.error("[NOTIFY_FAILED] admin listing edit", error);
+    }
+  }
+
+  return updated;
+}
+
+export async function deleteProperty(user: SafeUser, id: string) {
+  await assertOwnership(user, id);
+  const prop = await db.property.findUnique({ where: { id } });
+  if (prop?.status === "PUBLISHED" && !isAdmin(user)) {
+    throw badRequest("آگهی منتشرشده ابتدا باید از انتشار خارج شود");
+  }
+  await db.property.delete({ where: { id } });
+  await audit({ actorId: user.id, action: "LISTING_DELETE", entity: "Property", entityId: id });
+  return { ok: true };
+}
+
+export async function submitProperty(user: SafeUser, id: string) {
+  await assertOwnership(user, id);
+  const prop = await db.property.findUnique({ where: { id }, include: { images: true } });
+  if (!prop) throw notFound();
+  if (!["DRAFT", "REJECTED", "APPROVED"].includes(prop.status)) throw badRequest("این آگهی در وضعیت قابل ارسال نیست");
+  if (!prop.title || prop.title.length < 8) throw badRequest("عنوان آگهی باید حداقل ۸ نویسه باشد");
+  if (!prop.description || prop.description.length < 30) throw badRequest("توضیحات آگهی باید حداقل ۳۰ نویسه باشد");
+  if (!prop.images.length) throw badRequest("حداقل یک تصویر برای انتشار لازم است");
+  const hasPrice = prop.salePrice || prop.rahnAmount || prop.rentAmount;
+  if (!hasPrice) throw badRequest("اطلاعات مالی آگهی کامل نیست");
+  await db.property.update({ where: { id }, data: { status: "PENDING", rejectionReason: null } });
+  await audit({ actorId: user.id, action: "LISTING_SUBMIT", entity: "Property", entityId: id });
+  void notifyEvent({
+    eventKey: "LISTING_SUBMITTED",
+    payload: {
+      id: prop.id, title: prop.title, code: prop.code, type: prop.type,
+      transactionType: prop.transactionType, salePrice: prop.salePrice,
+      rahnAmount: prop.rahnAmount, rentAmount: prop.rentAmount,
+      hostName: user.fullName,
+    },
+    dedupeKey: `LISTING_SUBMITTED:${id}:${Date.now()}`,
+  });
+  return { ok: true };
+}
+
+export async function extendProperty(user: SafeUser, id: string) {
+  await assertOwnership(user, id);
+  const prop = await db.property.findUnique({ where: { id } });
+  if (!prop) throw notFound();
+  if (prop.status !== "EXPIRED" && !(prop.status === "PUBLISHED" && prop.expiresAt && new Date(prop.expiresAt).getTime() - Date.now() < 7 * 86400000)) {
+    throw badRequest("تمدید فقط برای آگهی‌های منقضی یا نزدیک به انقضا امکان دارد");
+  }
+  const days = await getSettingNumber("listing.validityDays", 60);
+  await db.property.update({
+    where: { id },
+    data: { status: "PUBLISHED", expiresAt: new Date(Date.now() + days * 86400000) },
+  });
+  await audit({ actorId: user.id, action: "LISTING_EXTEND", entity: "Property", entityId: id, meta: { days } });
+  return { ok: true, expiresAt: new Date(Date.now() + days * 86400000) };
+}
+
+export async function myProperties(user: SafeUser) {
+  await lazyExpire();
+  const props = await db.property.findMany({
+    where: { OR: [{ hostId: user.id }, { agentId: user.id }] },
+    include: {
+      city: { include: { province: true } },
+      region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true } },
+      images: { orderBy: { sort: "asc" }, take: 1 },
+      amenities: { select: { amenityId: true } },
+      _count: { select: { visitRequests: true, favorites: true, images: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const ids = props.map((p) => p.id);
+  const contactMap = new Map<string, number>();
+  if (ids.length) {
+    const clicks = await db.propertyView.groupBy({
+      by: ["propertyId"],
+      where: { propertyId: { in: ids }, kind: "CONTACT" },
+      _count: { _all: true },
+    });
+    for (const c of clicks) contactMap.set(c.propertyId, c._count._all);
+  }
+  const verRows = ids.length
+    ? await db.propertyVerification.findMany({
+        where: { propertyId: { in: ids } },
+        select: { propertyId: true, kind: true, status: true, expiresAt: true },
+      })
+    : [];
+  const verByProperty = new Map<string, { kind: string; status: string; expiresAt: Date | null }[]>();
+  for (const v of verRows) {
+    const arr = verByProperty.get(v.propertyId) ?? [];
+    arr.push({ kind: v.kind, status: v.status, expiresAt: v.expiresAt });
+    verByProperty.set(v.propertyId, arr);
+  }
+  const now = Date.now();
+
+  return props.map((p) => ({
+    contactClicks: contactMap.get(p.id) ?? 0,
+    verifiedKinds: (verByProperty.get(p.id) ?? [])
+      .filter((v) => v.status === "VERIFIED" && (!v.expiresAt || v.expiresAt.getTime() > now))
+      .map((v) => VERIFICATION_KINDS[v.kind] ?? v.kind),
+    pendingVerifications: (verByProperty.get(p.id) ?? []).filter((v) => v.status === "PENDING").length,
+    score: computeListingScore({
+      title: p.title,
+      description: p.description,
+      imageCount: p._count.images,
+      hasVideo: !!p.videoUrl,
+      hasTour: !!p.tourUrl,
+      lat: p.lat, lng: p.lng,
+      landArea: p.landArea, buildArea: p.buildArea,
+      bedrooms: p.bedrooms, bathrooms: p.bathrooms,
+      buildYear: p.buildYear,
+      documentStatus: p.documentStatus,
+      transactionType: p.transactionType,
+      salePrice: p.salePrice, rahnAmount: p.rahnAmount, rentAmount: p.rentAmount,
+      amenityCount: p.amenities.length,
+      amenitiesExtra: p.amenitiesExtra,
+      contactName: p.contactName, contactPhone: p.contactPhone,
+      hasLocation: !!(p.cityId || p.regionId),
+    }),
+    id: p.id, code: p.code, title: p.title,
+    type: p.type, typeLabel: PROPERTY_TYPES[p.type] ?? p.type,
+    transactionType: p.transactionType, ttLabel: TRANSACTION_TYPES[p.transactionType] ?? p.transactionType,
+    city: p.city?.name ?? p.region?.name ?? null, province: p.city?.province?.name ?? null,
+    status: p.status, statusLabel: LISTING_STATUS[p.status] ?? p.status,
+    rejectionReason: p.rejectionReason,
+    salePrice: p.salePrice, rahnAmount: p.rahnAmount, rentAmount: p.rentAmount,
+    landArea: p.landArea, buildArea: p.buildArea, bedrooms: p.bedrooms,
+    viewCount: p.viewCount, isFeatured: p.isFeatured,
+    image: p.images[0]?.url ?? null,
+    visitsCount: p._count.visitRequests,
+    favoritesCount: p._count.favorites,
+    publishedAt: p.publishedAt,
+    expiresAt: p.expiresAt,
+    createdAt: p.createdAt,
+  }));
+}
+
+/** CSV export of the logged-in owner/agent listings (same data as myProperties). */
+export async function exportMyPropertiesCsv(user: SafeUser): Promise<{ filename: string; csv: string }> {
+  const items = await myProperties(user);
+  const headers = {
+    code: "کد", title: "عنوان", type: "نوع ملک", transactionType: "نوع معامله",
+    city: "شهر/منطقه", province: "استان", status: "وضعیت",
+    salePrice: "قیمت فروش", rahn: "رهن", rent: "اجاره",
+    landArea: "متراژ زمین", buildArea: "متراژ بنا", bedrooms: "خواب",
+    views: "بازدید", contactClicks: "کلیک تماس", favorites: "علاقه‌مندی",
+    visits: "درخواست بازدید", score: "امتیاز تکمیل", verified: "تأییدهای فعال",
+    publishedAt: "تاریخ انتشار", expiresAt: "تاریخ انقضا",
+  };
+  const escape = (v: unknown): string => {
+    const s = v == null ? "" : String(v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const faDate = (d: Date | string | null): string => (d ? new Date(d).toISOString().slice(0, 10) : "");
+  const lines = [Object.values(headers).join(",")];
+  for (const it of items) {
+    lines.push([
+      it.code, it.title, it.typeLabel, it.ttLabel,
+      it.city ?? "", it.province ?? "", it.statusLabel,
+      it.salePrice ?? "", it.rahnAmount ?? "", it.rentAmount ?? "",
+      it.landArea ?? "", it.buildArea ?? "", it.bedrooms ?? "",
+      it.viewCount, it.contactClicks, it.favoritesCount, it.visitsCount,
+      it.score.score, it.verifiedKinds.join(" | "),
+      faDate(it.publishedAt), faDate(it.expiresAt),
+    ].map(escape).join(","));
+  }
+  return { filename: `my-listings-${todayStr()}.csv`, csv: "\uFEFF" + lines.join("\r\n") };
+}
+
+// ──────────────────────────── Report invalid listing ────────────────────────────
+
+export async function reportListing(user: SafeUser | null, propertyId: string, body: { reason: string; detail?: string }) {
+  const prop = await db.property.findUnique({ where: { id: propertyId } });
+  if (!prop) throw notFound("آگهی یافت نشد");
+  if (!body.reason?.trim()) throw badRequest("دلیل گزارش را انتخاب کنید");
+  const userId = user?.id;
+  if (!userId) throw badRequest("برای گزارش آگهی ابتدا وارد حساب شوید");
+  const complaint = await db.complaint.create({
+    data: {
+      userId, type: "LISTING_REPORT", propertyId,
+      subject: `گزارش آگهی ${prop.code}`,
+      body: [body.reason, body.detail].filter(Boolean).join(" — "),
+      status: "OPEN",
+    },
+  });
+  await audit({ actorId: userId, action: "LISTING_REPORT", entity: "Property", entityId: propertyId, meta: { reason: body.reason } });
+  void notifyEvent({
+    eventKey: "LISTING_REPORTED",
+    payload: { title: prop.title, code: prop.code, reason: body.reason, detail: body.detail ?? "" },
+    dedupeKey: `LISTING_REPORTED:${complaint.id}`,
+  });
+  return complaint;
+}
+
+// ──────────────────────────── View tracking (called by /api/track) ────────────────────────────
+
+export async function trackView(opts: {
+  propertyId: string;
+  userId?: string | null;
+  ip?: string | null;
+  userAgent?: string | null;
+  /** VIEW (default) = page view and bumps viewCount; CONTACT = contact/phone/message click (own counter). */
+  kind?: "VIEW" | "CONTACT";
+}) {
+  const kind = opts.kind === "CONTACT" ? "CONTACT" : "VIEW";
+  const day = todayStr();
+  const exists = await db.propertyView.findFirst({
+    where: {
+      propertyId: opts.propertyId, day, kind,
+      OR: [{ userId: opts.userId ?? "___anon" }, { ip: opts.ip ?? "___noip" }],
+    },
+  });
+  if (exists) return { counted: false };
+  await db.$transaction([
+    db.propertyView.create({
+      data: {
+        propertyId: opts.propertyId, userId: opts.userId ?? null,
+        ip: opts.ip ?? null, userAgent: opts.userAgent ?? null, day, kind,
+      },
+    }),
+    // only genuine page views feed viewCount; contact clicks have their own counter
+    ...(kind === "VIEW"
+      ? [db.property.update({ where: { id: opts.propertyId }, data: { viewCount: { increment: 1 } } })]
+      : []),
+  ]);
+  return { counted: true, kind };
+}
+
+// ──────────────────────────── Expiry sweep (used by admin/cron) ────────────────────────────
+
+export async function sweepExpiries() {
+  const res = await db.property.updateMany({
+    where: { status: "PUBLISHED", expiresAt: { lt: new Date() } },
+    data: { status: "EXPIRED" },
+  });
+  return { expired: res.count };
+}
+
+export { addDays };

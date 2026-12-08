@@ -262,7 +262,7 @@ export async function inspectUrl(
   return data.inspectionResult ?? {};
 }
 
-// ── GA4 Data API ─────────────────────────────────────────────────────────────────────────
+// ── GA4 Data API ────────────────────────────
 
 export type Ga4ReportRow = {
   dimensionValues?: { value?: string }[];

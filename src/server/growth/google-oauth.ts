@@ -160,7 +160,7 @@ export async function saveGoogleClientCredentials(clientId: string, clientSecret
   });
 }
 
-// ── Signed OAuth state (CSRF protection) ───────────────────────────────────────
+// ── Signed OAuth state (CSRF protection) ────────────────────────────
 
 type StatePayload = { uid: string; exp: number; nonce: string };
 
@@ -209,7 +209,7 @@ export function verifyOAuthState(state: string, now = new Date()): string | null
   }
 }
 
-// ── Authorize URL ─────────────────────────────────────────────────────────────────────
+// ── Authorize URL ────────────────────────────
 
 export async function googleAuthorizeUrl(adminUserId: string): Promise<string> {
   const credentials = await resolveClientCredentials();
@@ -228,7 +228,7 @@ export async function googleAuthorizeUrl(adminUserId: string): Promise<string> {
   return url.toString();
 }
 
-// ── Token exchange / refresh ─────────────────────────────────────────────────────────────
+// ── Token exchange / refresh ────────────────────────────
 
 type TokenResponse = {
   access_token?: string;

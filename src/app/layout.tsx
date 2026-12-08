@@ -1,12 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { cache } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
+import { GoogleAnalyticsTracker } from "@/components/analytics/GoogleAnalyticsTracker";
 import { SupportMount } from "@/components/site/support/SupportMount";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
 
+
+const GOOGLE_ANALYTICS_ID = process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID?.trim();
+const HAS_VALID_GOOGLE_ANALYTICS_ID = /^G-[A-Z0-9]+$/.test(GOOGLE_ANALYTICS_ID ?? "");
 
 const FALLBACK = {
   title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
@@ -127,10 +132,25 @@ export default function RootLayout({
     <html lang="fa" dir="rtl" suppressHydrationWarning>
       <head>
         <SiteJsonLd />
+        {HAS_VALID_GOOGLE_ANALYTICS_ID && GOOGLE_ANALYTICS_ID ? (
+          <>
+            <script
+              id="google-analytics-init"
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer = window.dataLayer || []; window.gtag = window.gtag || function(){window.dataLayer.push(arguments);}; window.gtag("js", new Date()); window.gtag("config", "${GOOGLE_ANALYTICS_ID}", { send_page_view: false });`,
+              }}
+            />
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ANALYTICS_ID}`}
+              strategy="afterInteractive"
+            />
+          </>
+        ) : null}
       </head>
       <body className="antialiased bg-background text-foreground font-sans min-h-screen">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <QueryProvider>
+          {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}
           {children}
           <SupportMount />
           <Toaster position="top-center" richColors closeButton dir="rtl" />

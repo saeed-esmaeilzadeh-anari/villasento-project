@@ -590,25 +590,34 @@ async function notifyAgentsOfMessage(
 // ───────────────────────── read receipts ─────────────────────────
 
 export async function markRead(identity: SupportIdentity, conversationId: string) {
+  assertSupportPrismaClient();
   const conv = await getConversationForIdentity(identity, conversationId);
   const viewerIsAgent = identity.kind === "user" && isSupportAgent(identity.user);
   const counterpartType = viewerIsAgent ? "USER" : "AGENT";
   const now = new Date();
-  const updated = await db.supportMessage.updateMany({
-    where: { conversationId, senderType: counterpartType, readAt: null },
-    data: { readAt: now, status: "READ" },
+
+  // Keep the message receipts and denormalized unread counter in one transaction.
+  // This prevents a concurrent incoming message from being lost between the
+  // updateMany(readAt) and resetting unreadForAgent/unreadForUser.
+  const marked = await db.$transaction(async (tx) => {
+    const updated = await tx.supportMessage.updateMany({
+      where: { conversationId, senderType: counterpartType, readAt: null },
+      data: { readAt: now, status: "READ" },
+    });
+    await tx.supportConversation.update({
+      where: { id: conversationId },
+      data: viewerIsAgent ? { unreadForAgent: 0 } : { unreadForUser: 0 },
+    });
+    return updated.count;
   });
-  await db.supportConversation.update({
-    where: { id: conversationId },
-    data: viewerIsAgent ? { unreadForAgent: 0 } : { unreadForUser: 0 },
-  });
-  if (updated.count > 0) {
+
+  if (marked > 0) {
     pushToUserAndAgents(conv.userId, conv.guestToken, {
       name: "read",
       data: { conversationId, kind: "READ", by: viewerIsAgent ? "AGENT" : "USER", at: now.toISOString() },
     });
   }
-  return { ok: true, marked: updated.count };
+  return { ok: true, marked };
 }
 
 /** Mark counterpart messages delivered when a live connection appears. */

@@ -11,6 +11,7 @@ const {
   inspectSupportSchema,
   migrateSupportSchema,
   createSafetyBackup,
+  ensurePropertyImageSchema,
 } = require("./production-bootstrap.cjs");
 
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "villasento-support-migration-"));
@@ -32,6 +33,14 @@ try {
   );
   await client.$executeRawUnsafe(
     'CREATE TABLE "Faq" ("id" TEXT NOT NULL PRIMARY KEY, "question" TEXT NOT NULL, "answer" TEXT NOT NULL, "sort" INTEGER NOT NULL DEFAULT 0, "isActive" BOOLEAN NOT NULL DEFAULT 1)'
+  );
+  // Simulate the legacy listing image table before the alt-text column existed.
+  await client.$executeRawUnsafe(
+    'CREATE TABLE "PropertyImage" ("id" TEXT NOT NULL PRIMARY KEY, "propertyId" TEXT NOT NULL, "url" TEXT NOT NULL, "sort" INTEGER NOT NULL DEFAULT 0)'
+  );
+  await client.$executeRawUnsafe(
+    'INSERT INTO "PropertyImage" ("id", "propertyId", "url") VALUES (?, ?, ?)',
+    "image-1", "property-1", "/uploads/legacy-villa.jpg"
   );
   await client.$executeRawUnsafe(
     'INSERT INTO "User" ("id", "phone") VALUES (?, ?)', "user-1", "09120000000"
@@ -63,6 +72,38 @@ try {
     select: { category: true },
   });
   assert.equal(faq.category, "GENERAL");
+
+  // Add the missing column, preserve legacy rows, and apply the empty default.
+  const imageMigration = await ensurePropertyImageSchema(client, databasePath);
+  assert.equal(imageMigration.migrated, true);
+  const imageColumns = await client.$queryRawUnsafe('PRAGMA table_info("PropertyImage")');
+  assert.ok(imageColumns.some((column) => column.name === "alt"));
+  const legacyImage = await client.$queryRawUnsafe(
+    'SELECT "id", "propertyId", "url", "alt" FROM "PropertyImage" WHERE "id" = ?',
+    "image-1"
+  );
+  assert.equal(legacyImage.length, 1);
+  assert.equal(legacyImage[0].propertyId, "property-1");
+  assert.equal(legacyImage[0].url, "/uploads/legacy-villa.jpg");
+  assert.equal(legacyImage[0].alt, "");
+
+  await client.$executeRawUnsafe(
+    'INSERT INTO "PropertyImage" ("id", "propertyId", "url") VALUES (?, ?, ?)',
+    "image-2", "property-2", "/uploads/new-villa.jpg"
+  );
+  const newImage = await client.$queryRawUnsafe(
+    'SELECT "alt" FROM "PropertyImage" WHERE "id" = ?',
+    "image-2"
+  );
+  assert.equal(newImage[0].alt, "");
+
+  const repeatedImageMigration = await ensurePropertyImageSchema(client, databasePath);
+  assert.equal(repeatedImageMigration.migrated, false);
+  const imageCount = await client.$queryRawUnsafe('SELECT COUNT(*) AS count FROM "PropertyImage"');
+  assert.equal(Number(imageCount[0].count), 2);
+  assert.ok(
+    (await fs.stat(path.join(tempRoot, "backups", "legacy.db.pre-property-image-alt-v1.bak"))).size > 0
+  );
 
   await client.supportAgent.create({ data: { id: "agent-1", userId: "user-1" } });
   const conversation = await client.supportConversation.create({

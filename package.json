@@ -35,6 +35,7 @@
     "test:phase25-http": "node scripts/test-phases-2-5-http.mjs",
     "test:internal-routes": "node --experimental-strip-types --experimental-default-type=module scripts/test-internal-routes.mjs",
     "test:iran-regions": "node scripts/test-iran-regions.mjs",
+    "test:admin-regions": "node --experimental-strip-types --experimental-default-type=module scripts/test-admin-regions.mjs",
     "test:performance-loading": "node scripts/test-performance-loading.mjs",
     "test:seo-autopilot-core": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-core.mjs",
     "test:seo-autopilot-crawler": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-crawler.mjs",

@@ -674,6 +674,22 @@ async function bootstrapProductionServer() {
     console.log("[VILASENTO_DB_BOOTSTRAP] Support tables and Faq.category are ready.");
   }
 
+  // ── Core listing image compatibility (required for Prisma listing reads) ──
+  // Public listing pages select PropertyImage.alt during static generation.
+  // Unlike optional integrations, this migration is mandatory and must fail
+  // fast with a clear error if the core table cannot be safely repaired.
+  client = new PrismaClient({ log: ["error"] });
+  try {
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const imageSchemaResult = await ensurePropertyImageSchema(client, normalized.filePath);
+    if (imageSchemaResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] PropertyImage.alt is ready.");
+    }
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
   // ── Messenger-bot tables (additive, idempotent) ──
   // A failure here must NOT prevent the site from booting; bots degrade.
   try {
@@ -740,6 +756,53 @@ async function bootstrapProductionServer() {
   }
 
   return { migrated: true, databasePath: normalized.filePath };
+}
+
+/**
+ * Additive compatibility migration for the core listing image schema.
+ *
+ * Older production SQLite databases may predate PropertyImage.alt even though
+ * the generated Prisma Client selects it during listing-page prerendering.
+ * Add the TEXT column with an empty-string default while preserving every
+ * existing image row. This is a core schema requirement, so failures abort the
+ * build instead of being swallowed like optional feature migrations.
+ */
+async function ensurePropertyImageSchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  if (!tableNames.has("PropertyImage")) {
+    throw new Error(
+      'Required core table "PropertyImage" is missing. Restore or repair the application database before building; no schema change was attempted.'
+    );
+  }
+
+  if (await columnExists(client, "PropertyImage", "alt")) {
+    return { migrated: false };
+  }
+
+  const backup = await createSafetyBackup(databasePath, "pre-property-image-alt-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] PropertyImage.alt is missing; safety backup " +
+      (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  await client.$transaction(
+    async (tx) => {
+      // Re-check inside the transaction so concurrent bootstraps do not try
+      // to add the same column twice.
+      if (!(await columnExists(tx, "PropertyImage", "alt"))) {
+        await tx.$executeRawUnsafe(
+          "ALTER TABLE \"PropertyImage\" ADD COLUMN \"alt\" TEXT NOT NULL DEFAULT ''"
+        );
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  if (!(await columnExists(client, "PropertyImage", "alt"))) {
+    throw new Error('PropertyImage schema migration is incomplete: missing "PropertyImage"."alt"');
+  }
+
+  return { migrated: true };
 }
 
 /**
@@ -1124,6 +1187,7 @@ module.exports = {
   ensureBotSchema,
   ensureTrustSchema,
   ensureSeoAutopilotSchema,
+  ensurePropertyImageSchema,
   createSafetyBackup,
 };
 

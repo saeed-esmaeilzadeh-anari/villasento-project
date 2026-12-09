@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type RegionNodeT } from "@/lib/api";
@@ -221,15 +221,14 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [parentQuery, setParentQuery] = useState("");
 
-  // re-shape when the target region changes
-  const key = region?.id ?? "new";
-  const [lastKey, setLastKey] = useState("");
-  if (open && key !== lastKey) {
-    setLastKey(key);
+  // Initialize the form when a dialog opens or a different region is selected.
+  // This also clears a cancelled "new region" draft when the dialog is reopened.
+  useEffect(() => {
+    if (!open) return;
     setForm(shape(region));
     setMapPickerOpen(false);
     setParentQuery("");
-  }
+  }, [open, region?.id]);
 
   const parentCandidates = useMemo(() => flat.filter((r) => r.id !== region?.id), [flat, region?.id]);
   const matchingParents = useMemo(
@@ -284,6 +283,9 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
         await api.post("/api/admin/regions", { action: "upsert", data: payload });
         toast.success("منطقه جدید ثبت شد");
       }
+      setMapPickerOpen(false);
+      setParentQuery("");
+      if (!isEdit) setForm(shape(null));
       onSaved();
     } catch (e) {
       toast.error((e as Error).message);
@@ -418,7 +420,7 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>انصراف</Button>
+          <Button variant="outline" onClick={() => { setMapPickerOpen(false); setParentQuery(""); onClose(); }} disabled={busy}>انصراف</Button>
           <Button onClick={save} disabled={busy || !form.name.trim()}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} ذخیره
           </Button>

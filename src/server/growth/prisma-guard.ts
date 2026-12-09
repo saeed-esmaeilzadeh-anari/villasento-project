@@ -17,12 +17,10 @@ export const REQUIRED_GROWTH_PRISMA_METHODS: Record<string, readonly string[]> =
   growthEventDaily: ["upsert", "findMany"],
 };
 
-type PrismaClientLike = Record<string, unknown>;
-
-export function missingGrowthPrismaCapabilities(client: PrismaClientLike): string[] {
+export function missingGrowthPrismaCapabilities(client: object): string[] {
   const missing: string[] = [];
   for (const [delegateName, methods] of Object.entries(REQUIRED_GROWTH_PRISMA_METHODS)) {
-    const delegate = client[delegateName] as Record<string, unknown> | undefined;
+    const delegate = (client as Record<string, unknown>)[delegateName] as Record<string, unknown> | undefined;
     for (const method of methods) {
       if (typeof delegate?.[method] !== "function") {
         missing.push(delegateName + "." + method);

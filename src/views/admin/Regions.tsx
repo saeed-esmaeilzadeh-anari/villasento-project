@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type RegionNodeT } from "@/lib/api";
+import { ADMIN_REGION_PAGE_SIZE, adminRegionPageCount, filterAdminRegions, paginateAdminRegions } from "@/lib/adminRegions";
 import { faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +16,16 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/site/misc";
 import { toast } from "sonner";
-import { MapPin, PlusCircle, Search, Loader2, Pencil, Trash2, AlertTriangle, ShieldCheck, Star } from "lucide-react";
+import { MapPin, PlusCircle, Search, Loader2, Pencil, Trash2, AlertTriangle, ShieldCheck, Star, ChevronLeft, ChevronRight } from "lucide-react";
+
+// Load MapLibre/Neshan only after an administrator opens the location picker.
+const RegionMapPicker = dynamic(
+  () => import("@/components/site/MapView").then((module) => module.MapView),
+  {
+    ssr: false,
+    loading: () => <div className="h-[320px] rounded-xl border bg-muted grid place-items-center text-xs text-muted-foreground">در حال بارگذاری نقشه نشان…</div>,
+  }
+);
 
 const TYPE_LABELS: Record<string, string> = {
   PROVINCE: "استان", COUNTY: "شهرستان", DEHESTAN: "دهستان", CITY: "شهر",
@@ -33,10 +44,17 @@ export function RegionsSection() {
   const [editing, setEditing] = useState<RegionNodeT | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<RegionNodeT | null>(null);
+  const [page, setPage] = useState(0);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-regions", q],
-    queryFn: () => api.get<AdminRegionsResponse>(`/api/admin/regions?q=${encodeURIComponent(q)}`),
+  // Fetch the 6,157-node national hierarchy once. Searching is local, so each
+  // keystroke no longer triggers another full database read and tree build.
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["admin-regions"],
+    queryFn: () => api.get<AdminRegionsResponse>("/api/admin/regions"),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
 
   const flat = useMemo(() => {
@@ -45,6 +63,14 @@ export function RegionsSection() {
     walk(data?.tree ?? []);
     return out;
   }, [data]);
+
+  const filtered = useMemo(() => filterAdminRegions(flat, q), [flat, q]);
+  const pageCount = adminRegionPageCount(filtered.length, ADMIN_REGION_PAGE_SIZE);
+  const safePage = Math.min(page, Math.max(0, pageCount - 1));
+  const visibleRegions = useMemo(
+    () => paginateAdminRegions(filtered, safePage, ADMIN_REGION_PAGE_SIZE),
+    [filtered, safePage]
+  );
 
   const toggleActive = async (r: RegionNodeT) => {
     try {
@@ -76,7 +102,7 @@ export function RegionsSection() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-56 max-w-md">
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pr-9" placeholder="جستجوی نام، شناسه لاتین یا نام جایگزین…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجوی مناطق" />
+          <Input className="pr-9" placeholder="جستجوی نام، شناسه لاتین یا نام جایگزین…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="جستجوی مناطق" />
         </div>
         <Button onClick={() => setCreating(true)}>
           <PlusCircle className="h-4 w-4" /> افزودن منطقه جدید
@@ -88,13 +114,23 @@ export function RegionsSection() {
         و روی نقشه و صفحات سئو به‌عنوان موقعیت قطعی معرفی نمی‌شوند.
       </p>
 
+      {!isLoading && !isError && (
+        <p className="text-[11px] text-muted-foreground">مجموع {faNum(filtered.length)} منطقه{q.trim() ? " منطبق با جستجو" : ""} · نمایش {faNum(visibleRegions.length)} مورد در هر صفحه</p>
+      )}
+
       {isLoading ? (
         <div className="space-y-2">{[1, 2, 3, 4].map((i) => <div key={i} className="h-14 rounded-xl bg-muted animate-pulse" />)}</div>
-      ) : flat.length === 0 ? (
+      ) : isError ? (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+          <p className="font-bold">دریافت فهرست مناطق ناموفق بود.</p>
+          <p className="mt-1 text-xs text-muted-foreground">اتصال یا پاسخ سرور را بررسی کنید و دوباره تلاش کنید.</p>
+          <Button className="mt-3" size="sm" variant="outline" onClick={() => refetch()}>تلاش مجدد</Button>
+        </div>
+      ) : filtered.length === 0 ? (
         <EmptyState icon={<MapPin className="h-12 w-12" />} title="منطقه‌ای یافت نشد" desc="عبارت جستجو را تغییر دهید یا منطقه جدیدی بسازید." />
       ) : (
         <div className="rounded-2xl border bg-card divide-y">
-          {flat.map((r) => (
+          {visibleRegions.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -129,6 +165,20 @@ export function RegionsSection() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {!isLoading && !isError && filtered.length > ADMIN_REGION_PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2">
+          <span className="text-xs text-muted-foreground">صفحه {faNum(safePage + 1)} از {faNum(pageCount)}</span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={safePage <= 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>
+              <ChevronRight className="h-4 w-4" /> قبلی
+            </Button>
+            <Button size="sm" variant="outline" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>
+              بعدی <ChevronLeft className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       )}
 
@@ -168,6 +218,8 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
   const isEdit = !!region;
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(() => shape(region));
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [parentQuery, setParentQuery] = useState("");
 
   // re-shape when the target region changes
   const key = region?.id ?? "new";
@@ -175,13 +227,41 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
   if (open && key !== lastKey) {
     setLastKey(key);
     setForm(shape(region));
+    setMapPickerOpen(false);
+    setParentQuery("");
   }
 
-  const parents = flat.filter((r) => r.id !== region?.id);
+  const parentCandidates = useMemo(() => flat.filter((r) => r.id !== region?.id), [flat, region?.id]);
+  const matchingParents = useMemo(
+    () => filterAdminRegions(parentCandidates, parentQuery).slice(0, 80),
+    [parentCandidates, parentQuery]
+  );
+  const selectedParent = flat.find((r) => r.id === form.parentId && r.id !== region?.id) ?? null;
+  const parents = selectedParent && !matchingParents.some((r) => r.id === selectedParent.id)
+    ? [selectedParent, ...matchingParents]
+    : matchingParents;
+  const pickedPosition = useMemo(() => {
+    if (!form.lat.trim() || !form.lng.trim()) return null;
+    const lat = Number(form.lat);
+    const lng = Number(form.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return { lat, lng };
+  }, [form.lat, form.lng]);
+  const mapCenter = useMemo<[number, number]>(() => {
+    if (pickedPosition) return [pickedPosition.lat, pickedPosition.lng];
+    if (selectedParent?.lat != null && selectedParent.lng != null) return [selectedParent.lat, selectedParent.lng];
+    return [36.5214, 59.3925];
+  }, [pickedPosition, selectedParent]);
 
   const save = async () => {
     setBusy(true);
     try {
+      const hasLat = form.lat.trim() !== "";
+      const hasLng = form.lng.trim() !== "";
+      if (hasLat !== hasLng) throw new Error("طول و عرض جغرافیایی باید با هم ثبت شوند");
+      if (hasLat && (!Number.isFinite(Number(form.lat)) || !Number.isFinite(Number(form.lng)) || Number(form.lat) < -90 || Number(form.lat) > 90 || Number(form.lng) < -180 || Number(form.lng) > 180)) {
+        throw new Error("مختصات واردشده معتبر نیست");
+      }
       const payload: Record<string, unknown> = {
         name: form.name,
         altNames: form.altNames,
@@ -213,8 +293,8 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" dir="rtl">
+    <Dialog open={open} onOpenChange={(v) => { if (!v) { setMapPickerOpen(false); setParentQuery(""); onClose(); } }}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>
           <DialogTitle>{isEdit ? `ویرایش منطقه «${region?.name}»` : "افزودن منطقه جدید"}</DialogTitle>
         </DialogHeader>
@@ -254,6 +334,48 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
               <Input dir="ltr" className="text-left" inputMode="decimal" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} placeholder="36.48341" />
             </div>
           </div>
+          <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label>موقعیت منطقه روی نقشه نشان</Label>
+                <p className="mt-1 text-[11px] text-muted-foreground">برای ثبت نقطه دقیق، نقشه را باز کنید و روی محل موردنظر کلیک کنید.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {pickedPosition && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setForm((current) => ({ ...current, lat: "", lng: "", geoStatus: "UNVERIFIED" }))}>
+                    پاک‌کردن موقعیت
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="outline" onClick={() => setMapPickerOpen((current) => !current)}>
+                  <MapPin className="h-4 w-4" /> {mapPickerOpen ? "بستن نقشه" : "انتخاب روی نقشه نشان"}
+                </Button>
+              </div>
+            </div>
+            {pickedPosition ? (
+              <p className="text-[11px] text-teal-700" dir="ltr">{pickedPosition.lat.toFixed(6)}, {pickedPosition.lng.toFixed(6)}</p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">هنوز نقطه‌ای انتخاب نشده است.</p>
+            )}
+            {mapPickerOpen && (
+              <div className="space-y-2">
+                <RegionMapPicker
+                  picker
+                  picked={pickedPosition}
+                  onPick={(position) => setForm((current) => ({
+                    ...current,
+                    lat: String(position.lat),
+                    lng: String(position.lng),
+                    geoStatus: "VERIFIED",
+                  }))}
+                  center={mapCenter}
+                  zoom={pickedPosition ? 15 : 12}
+                  height={320}
+                  enableRegionSearch={false}
+                />
+                <p className="text-[11px] leading-5 text-muted-foreground">با هر کلیک روی نقشه، نشانگر جابه‌جا و مختصات به‌روزرسانی می‌شود. انتخاب دستی روی نقشه وضعیت موقعیت را «تأییدشده» می‌کند.</p>
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>وضعیت تأیید موقعیت</Label>
@@ -267,13 +389,15 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
             </div>
             <div className="space-y-1.5">
               <Label>منطقه مادر</Label>
-              <Select value={form.parentId || "root"} onValueChange={(v) => setForm({ ...form, parentId: v === "root" ? "" : v })}>
+              <Input value={parentQuery} onChange={(e) => setParentQuery(e.target.value)} placeholder="جستجوی منطقه مادر…" />
+              <Select value={form.parentId || "root"} onValueChange={(v) => { setForm({ ...form, parentId: v === "root" ? "" : v }); setParentQuery(""); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent className="max-h-56">
                   <SelectItem value="root">بدون مادر (ریشه)</SelectItem>
                   {parents.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} — {TYPE_LABELS[p.type] ?? p.type}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <p className="text-[10px] text-muted-foreground">حداکثر ۸۰ نتیجه جستجو نمایش داده می‌شود.</p>
             </div>
           </div>
           <div className="space-y-1.5">

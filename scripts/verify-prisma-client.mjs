@@ -23,6 +23,18 @@ const required = {
   supportMessage: [
     "findMany", "findUnique", "count", "create", "updateMany", "update",
   ],
+  // The Growth dashboard calls these delegates on its first GET. Verifying
+  // them here prevents an old standalone Prisma Client from passing build
+  // verification and failing later as a generic TypeError/HTTP 500.
+  growthGoogleConnection: ["findUnique", "updateMany", "upsert"],
+  growthSyncRun: ["findFirst", "findMany", "create", "update"],
+  growthSearchDaily: ["findMany", "upsert"],
+  growthKeywordOpportunity: ["findMany", "groupBy", "findUnique", "create", "update"],
+  growthAiSuggestion: ["findMany", "findUnique", "update"],
+  growthContentDraft: ["findMany", "findUnique", "create", "update"],
+  growthShareLink: ["findUnique", "create", "findMany", "update"],
+  growthCampaignDaily: ["upsert", "findMany", "groupBy"],
+  growthEventDaily: ["upsert", "findMany"],
 };
 const requiredLinuxEngines = [
   "libquery_engine-debian-openssl-3.0.x.so.node",
@@ -70,11 +82,11 @@ try {
     }
   }
   if (missing.length) {
-    throw new Error("Prisma Client is missing support capabilities: " + missing.join(", "));
+    throw new Error("Prisma Client is missing required delegates or capabilities: " + missing.join(", "));
   }
 
   if (standalone || deployRoot) {
-    for (const file of ["server.js", "server-next.js", "production-bootstrap.cjs"]) {
+    for (const file of ["server.js", "server-next.js", "production-bootstrap.cjs", "growth-bootstrap.cjs"]) {
       if (!fs.existsSync(path.join(runtimeRoot, file))) {
         throw new Error("Standalone startup file is missing: " + path.join(runtimeRoot, file));
       }
@@ -92,7 +104,7 @@ try {
   console.log(
     "[PRISMA_CLIENT_VERIFY] OK — Prisma " + actualVersion +
     "; " + (standalone ? "standalone" : deployRoot ? "deploy-root" : "project") +
-    " includes support delegates and Linux engines."
+    " includes support + Growth delegates and Linux engines."
   );
   console.log("[PRISMA_CLIENT_VERIFY] Resolved client: " + resolvedClient);
 } catch (error) {

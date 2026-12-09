@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { isAdmin } from "@/server/services/properties";
-import { forbidden, badRequest, notFound } from "@/server/http";
+import { ApiError, forbidden, badRequest, notFound } from "@/server/http";
+import { missingGrowthPrismaCapabilities } from "./prisma-guard";
 import { limitOrThrow } from "@/server/rateLimit";
 import type { SafeUser } from "@/server/session";
 import { isGrowthAiAvailable } from "./ai";
@@ -59,6 +60,19 @@ import {
 
 async function requireAdmin(user: Pick<SafeUser, "role">) {
   if (!isAdmin(user)) throw forbidden("این بخش فقط برای مدیران سامانه است");
+
+  // A stale standalone Prisma Client can expose no Growth delegates at all.
+  // Detect that before Promise.all produces an opaque TypeError/HTTP 500.
+  const missing = missingGrowthPrismaCapabilities(db);
+  if (missing.length) {
+    throw new ApiError(
+      503,
+      "نسخه Prisma Client روی هاست شامل مدل‌های موتور رشد نیست (" +
+        missing.join(", ") +
+        "). بسته Standalone را با سورس فعلی دوباره بسازید، همه فایل‌های آن را جایگزین کنید و برنامه را Restart کنید.",
+      "PRISMA_GROWTH_CLIENT_OUTDATED"
+    );
+  }
 }
 
 // ── Reads ────────────────────────────

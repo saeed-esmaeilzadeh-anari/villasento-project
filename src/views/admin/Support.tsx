@@ -425,6 +425,27 @@ function AgentThreadPanel({ conversation, onChanged }: { conversation: ConvT; on
     refetchInterval: 10_000,
   });
 
+  // Mark the conversation read as soon as its thread has actually loaded.
+  // Previously this only happened after an incoming SSE message, so opening an
+  // already-unread conversation left its badge visible indefinitely.
+  const markConversationRead = useMutation({
+    mutationFn: () => api.post("/api/support/read", { conversationId: conversation.id }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["support-admin-convs"] }),
+        qc.invalidateQueries({ queryKey: ["support-admin-stats"] }),
+      ]);
+      onChanged();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  useEffect(() => {
+    if (thread.isSuccess && document.visibilityState === "visible") {
+      markConversationRead.mutate();
+    }
+  }, [conversation.id, thread.isSuccess, markConversationRead.mutate]);
+
   const agents = useQuery({
     queryKey: ["support-admin-agents"],
     queryFn: () => api.get<{ items: { id: string; fullName: string | null; phone: string; role: string; online: boolean }[] }>("/api/support/agent/agents"),
@@ -462,7 +483,7 @@ function AgentThreadPanel({ conversation, onChanged }: { conversation: ConvT; on
         if (msg.conversationId === conversation.id) {
           qc.invalidateQueries({ queryKey: ["support-admin-thread", conversation.id] });
           qc.invalidateQueries({ queryKey: ["support-admin-convs"] });
-          api.post("/api/support/read", { conversationId: conversation.id }).catch(() => {});
+          if (document.visibilityState === "visible") markConversationRead.mutate();
         }
       } else if (ev.name === "typing") {
         const d = ev.data as { conversationId: string; senderType: string; isTyping: boolean };
@@ -478,7 +499,7 @@ function AgentThreadPanel({ conversation, onChanged }: { conversation: ConvT; on
     };
     window.addEventListener("vs-support-event", onEvt);
     return () => window.removeEventListener("vs-support-event", onEvt);
-  }, [conversation.id, onChanged, qc]);
+  }, [conversation.id, onChanged, qc, markConversationRead.mutate]);
 
   const ctx = conversation.context as { title?: string; url?: string; step?: string; note?: string; id?: string } | null;
   const closed = conversation.status === "CLOSED";

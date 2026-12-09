@@ -469,8 +469,32 @@ function assertAdmin(user: SafeUser) {
 
 export async function adminListRegions(user: SafeUser, q?: string) {
   assertAdmin(user);
-  const rows = await fetchRegions({ includeInactive: true });
-  const tree = buildTree(rows);
+  await ensureNationalAdministrativeRegions();
+
+  // Avoid Prisma's per-region relation-count expansion over the 6,157-node
+  // national hierarchy. One grouped aggregate is lighter while preserving the
+  // direct + descendant listing counts shown in the admin UI.
+  const [rows, propertyCounts] = await Promise.all([
+    db.region.findMany({
+      orderBy: [{ sort: "asc" }, { name: "asc" }],
+    }),
+    db.property.groupBy({
+      by: ["regionId"],
+      where: { status: "PUBLISHED", regionId: { not: null } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const countsByRegion = new Map<string, number>();
+  for (const item of propertyCounts) {
+    if (item.regionId) countsByRegion.set(item.regionId, item._count._all);
+  }
+  const rowsWithCounts = rows.map((row) => ({
+    ...row,
+    _count: { properties: countsByRegion.get(row.id) ?? 0 },
+  })) as unknown as RegionRow[];
+
+  const tree = buildTree(rowsWithCounts);
   if (!q?.trim()) return { tree, types: REGION_TYPES };
   const needle = q.trim().toLowerCase();
   const flat: RegionNode[] = [];

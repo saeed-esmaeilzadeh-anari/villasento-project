@@ -228,7 +228,7 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
     setForm(shape(region));
     setMapPickerOpen(false);
     setParentQuery("");
-  }, [open, region?.id]);
+  }, [open, region]);
 
   const parentCandidates = useMemo(() => flat.filter((r) => r.id !== region?.id), [flat, region?.id]);
   const matchingParents = useMemo(

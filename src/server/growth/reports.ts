@@ -132,15 +132,38 @@ export async function buildWeeklyReport(): Promise<{ payload: WeeklyReportPayloa
 export async function storeWeeklyReport(trigger: "SCHEDULED" | "MANUAL", idempotencyKey: string | null): Promise<{ status: string; errorMessage?: string }> {
   let runId: string | null = null;
   try {
-    const claimed = await db.growthSyncRun.create({
+    // Claim through the unique idempotencyKey (DB-level lease). A previous
+    // FAILED run with the same key must not block this week's retry: it is
+    // re-claimed through a compare-and-swap update (one racing process wins).
+    let claimedId: string | null = null;
+    const created = await db.growthSyncRun.create({
       data: { kind: "WEEKLY_REPORT", trigger, status: "RUNNING", idempotencyKey },
     }).catch((err: unknown) => {
       const code = typeof err === "object" && err !== null && "code" in err ? String((err as { code?: unknown }).code) : "";
-      if (code === "P2002") return null;
-      throw err;
+      if (code !== "P2002") throw err;
+      return null;
     });
-    if (!claimed) return { status: "SKIPPED", errorMessage: "گزارش این هفته قبلاً ساخته شده است" };
-    runId = claimed.id;
+    if (created) {
+      claimedId = created.id;
+    } else if (idempotencyKey) {
+      const existing = await db.growthSyncRun.findFirst({ where: { idempotencyKey } });
+      if (existing && existing.status === "FAILED") {
+        const reclaimed = await db.growthSyncRun.updateMany({
+          where: { id: existing.id, kind: "WEEKLY_REPORT", status: "FAILED", idempotencyKey },
+          data: {
+            status: "RUNNING",
+            trigger,
+            startedAt: new Date(),
+            completedAt: null,
+            statsJson: "{}",
+            errorMessage: null,
+          },
+        });
+        if (reclaimed.count === 1) claimedId = existing.id;
+      }
+    }
+    if (!claimedId) return { status: "SKIPPED", errorMessage: "گزارش این هفته قبلاً ساخته شده است" };
+    runId = claimedId;
     const { payload } = await buildWeeklyReport();
     await db.growthSyncRun.update({
       where: { id: runId },

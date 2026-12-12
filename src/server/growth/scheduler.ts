@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { getGrowthSetting, getGrowthSettingBoolean } from "./settings";
 import { runGscSync } from "./sync";
 import { storeWeeklyReport } from "./reports";
-import { tehranDayKey, tehranMinutesOfDay, tehranInstantOnDay } from "@/server/seo-autopilot/schedule";
+import { tehranDayKey, tehranMinutesOfDay } from "@/server/seo-autopilot/schedule";
 
 /**
  * Internal, self-managed scheduler for the AI Growth Engine.
@@ -120,89 +120,128 @@ export function isWeeklyReportDue(now: Date, lastSuccessAt: Date | null, weekday
   return weekStart(lastSuccessAt) !== weekStart(now);
 }
 
+export type GrowthSchedulerTickDeps = {
+  now?: Date;
+  /** Test hook: invoke the sync through this instead of the real pipeline. */
+  runSync?: typeof runGscSync;
+  /** Test hook: invoke the weekly-report writer through this. */
+  storeReport?: typeof storeWeeklyReport;
+};
+
+export type GrowthSchedulerTickResult = {
+  action:
+    | "DISABLED"
+    | "ATTEMPTS_EXHAUSTED"
+    | "BACKOFF"
+    | "SYNC_RUN"
+    | "NOT_DUE"
+    | "REPORT_RUN";
+  reason?: string;
+};
+
+/**
+ * One scheduler decision. Exported for tests (mirrors the SEO Autopilot's
+ * runSchedulerTick); the interval only calls this inside a catch-all guard.
+ */
+export async function runGrowthSchedulerTick(deps: GrowthSchedulerTickDeps = {}): Promise<GrowthSchedulerTickResult> {
+  const disabledEnv = (process.env.GROWTH_SCHEDULER_DISABLED ?? "").trim().toLowerCase() === "true";
+  const disabledSetting = await getGrowthSettingBoolean("growthEngine.schedulerDisabled", false);
+  const engineEnabled = await getGrowthSettingBoolean("growthEngine.enabled", true);
+  if (disabledEnv || disabledSetting || !engineEnabled) {
+    await writeState({ ...DEFAULT_STATE, status: "OFF" });
+    return { action: "DISABLED" };
+  }
+
+  const state = await readState();
+  const now = deps.now ?? new Date();
+
+  // Bounded retries with backoff (per Tehran day).
+  if (state.dayKey === tehranDayKey(now) && state.attempts >= MAX_ATTEMPTS_PER_DAY) {
+    return { action: "ATTEMPTS_EXHAUSTED" };
+  }
+  if (state.status === "FAILED" && state.lastAttemptAt) {
+    const elapsed = now.getTime() - new Date(state.lastAttemptAt).getTime();
+    if (elapsed < RETRY_BACKOFF_MS) return { action: "BACKOFF" };
+  }
+
+  const windowMinutes = parseWindow(await getGrowthSetting("growthEngine.syncWindowTehran"), 4 * 60 + 5);
+  const weeklyDayRaw = (await getGrowthSetting("growthEngine.weeklyReportTehranWeekday")).trim();
+  // getUTCDay() numbering (0=Sunday … 4=Thursday … 6=Saturday); default 4 = پنجشنبه.
+  const weeklyDay = Number(weeklyDayRaw) || 4;
+  const weeklyWindow = parseWindow(await getGrowthSetting("growthEngine.weeklyReportWindowTehran"), 4 * 60 + 35);
+
+  const lastSyncSuccess = state.lastSuccessAt ? new Date(state.lastSuccessAt) : null;
+  const syncDue = isDailySyncDue(now, lastSyncSuccess, windowMinutes);
+
+  if (syncDue) {
+    const attemptDay = tehranDayKey(now);
+    // Count the attempt BEFORE running so MAX_ATTEMPTS_PER_DAY and the
+    // dashboard's «تلاش‌های امروز» reflect reality even when the run fails.
+    await writeState({
+      ...state,
+      status: "RUNNING",
+      dayKey: attemptDay,
+      attempts: state.dayKey === attemptDay ? state.attempts + 1 : 1,
+      lastAttemptAt: now.toISOString(),
+    });
+    const runSync = deps.runSync ?? runGscSync;
+    const result = await runSync("SCHEDULED");
+    // Use the tick's clock (injected in tests, real time in production) so
+    // backoff bookkeeping stays internally consistent.
+    const done = now;
+    if (result.status === "SUCCESS" && !result.stats?.skipped) {
+      await writeState({
+        ...DEFAULT_STATE,
+        status: "WAITING",
+        lastSuccessAt: done.toISOString(),
+        nextRunAt: null,
+      });
+    } else if (result.status === "FAILED") {
+      await writeState({
+        ...(await readState()),
+        status: "FAILED",
+        lastError: result.errorMessage ?? "خطای نامشخص",
+        lastAttemptAt: done.toISOString(),
+      });
+    } else {
+      // skipped (already synced by another process) → treat as success
+      await writeState({
+        ...(await readState()),
+        status: "WAITING",
+        lastSuccessAt: lastSyncSuccess?.toISOString() ?? done.toISOString(),
+      });
+    }
+    return { action: "SYNC_RUN", reason: result.status };
+  }
+
+  // Weekly report — independent of the sync outcome.
+  const lastReport = await db.growthSyncRun.findFirst({
+    where: { kind: "WEEKLY_REPORT", status: "SUCCESS" },
+    orderBy: { startedAt: "desc" },
+  }).catch(() => null);
+  const reportDue = isWeeklyReportDue(
+    now,
+    lastReport ? lastReport.startedAt : null,
+    weeklyDay,
+    weeklyWindow
+  );
+  if (reportDue) {
+    // Per-day claim key: the report is attempted at most once per Tehran day
+    // (isWeeklyReportDue already restricts runs to the configured weekday),
+    // and a FAILED claim is re-claimed inside storeWeeklyReport for retry.
+    const claimKey = `weekly-report:${tehranDayKey(now)}`;
+    const storeReport = deps.storeReport ?? storeWeeklyReport;
+    await storeReport("SCHEDULED", claimKey);
+    return { action: "REPORT_RUN" };
+  }
+  return { action: "NOT_DUE" };
+}
+
 async function tick(): Promise<void> {
   if (runtimeState.stopped || runtimeState.ticking) return;
   runtimeState.ticking = true;
   try {
-    const disabledEnv = (process.env.GROWTH_SCHEDULER_DISABLED ?? "").trim().toLowerCase() === "true";
-    const disabledSetting = await getGrowthSettingBoolean("growthEngine.schedulerDisabled", false);
-    const engineEnabled = await getGrowthSettingBoolean("growthEngine.enabled", true);
-    if (disabledEnv || disabledSetting || !engineEnabled) {
-      await writeState({ ...DEFAULT_STATE, status: "OFF" });
-      return;
-    }
-
-    const state = await readState();
-    const now = new Date();
-
-    // Bounded retries with backoff (per Tehran day).
-    if (state.dayKey === tehranDayKey(now) && state.attempts >= MAX_ATTEMPTS_PER_DAY) {
-      return;
-    }
-    if (state.status === "FAILED" && state.lastAttemptAt) {
-      const elapsed = now.getTime() - new Date(state.lastAttemptAt).getTime();
-      if (elapsed < RETRY_BACKOFF_MS) return;
-    }
-
-    const windowMinutes = parseWindow(await getGrowthSetting("growthEngine.syncWindowTehran"), 4 * 60 + 5);
-    const weeklyDayRaw = (await getGrowthSetting("growthEngine.weeklyReportTehranWeekday")).trim();
-    const weeklyDay = Number(weeklyDayRaw) || 5;
-    const weeklyWindow = parseWindow(await getGrowthSetting("growthEngine.weeklyReportWindowTehran"), 4 * 60 + 35);
-
-    const lastSyncSuccess = state.lastSuccessAt ? new Date(state.lastSuccessAt) : null;
-    const syncDue = isDailySyncDue(now, lastSyncSuccess, windowMinutes);
-
-    if (syncDue) {
-      const nextRunAt = tehranInstantOnDay(now, Math.floor(windowMinutes / 60), windowMinutes % 60);
-      await writeState({
-        ...state,
-        status: "RUNNING",
-        dayKey: tehranDayKey(now),
-        attempts: state.dayKey === tehranDayKey(now) ? state.attempts : 0,
-        lastAttemptAt: now.toISOString(),
-        nextRunAt: nextRunAt.toISOString(),
-      });
-      const result = await runGscSync("SCHEDULED");
-      const done = new Date();
-      if (result.status === "SUCCESS" && !result.stats?.skipped) {
-        await writeState({
-          ...DEFAULT_STATE,
-          status: "WAITING",
-          lastSuccessAt: done.toISOString(),
-          nextRunAt: null,
-        });
-      } else if (result.status === "FAILED") {
-        await writeState({
-          ...(await readState()),
-          status: "FAILED",
-          lastError: result.errorMessage ?? "خطای نامشخص",
-          lastAttemptAt: done.toISOString(),
-        });
-      } else {
-        // skipped (already synced by another process) → treat as success
-        await writeState({
-          ...(await readState()),
-          status: "WAITING",
-          lastSuccessAt: lastSyncSuccess?.toISOString() ?? done.toISOString(),
-        });
-      }
-    }
-
-    // Weekly report — independent of the sync outcome.
-    const lastReport = await db.growthSyncRun.findFirst({
-      where: { kind: "WEEKLY_REPORT", status: "SUCCESS" },
-      orderBy: { startedAt: "desc" },
-    }).catch(() => null);
-    const reportDue = isWeeklyReportDue(
-      now,
-      lastReport ? lastReport.startedAt : null,
-      weeklyDay,
-      weeklyWindow
-    );
-    if (reportDue) {
-      const weekKey = tehranDayKey(now);
-      await storeWeeklyReport("SCHEDULED", `weekly-report:${weekKey}`);
-    }
+    await runGrowthSchedulerTick();
   } catch {
     // Never propagate: the website must not crash because of the scheduler.
   } finally {

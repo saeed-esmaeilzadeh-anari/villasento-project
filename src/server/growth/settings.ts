@@ -20,9 +20,11 @@ export const GROWTH_SETTING_DEFAULTS: Record<string, string> = {
   // Scheduled Search Console sync window (Asia/Tehran, HH:MM). 04:05 keeps a
   // safe distance from the SEO Autopilot's 03:15 window on small cPanel hosts.
   "growthEngine.syncWindowTehran": "04:05",
-  // Weekly report day-of-week (0=Sunday … 5=Friday). Thursday = end of the
-  // Iranian working week (پنجشنبه).
-  "growthEngine.weeklyReportTehranWeekday": "5",
+  // Weekly report day-of-week, JS getUTCDay() numbering (0=Sunday … 4=Thursday
+  // … 6=Saturday). 4 = پنجشنبه, the end of the Iranian working week. The
+  // scheduler compares this value against getUTCDay() of the Tehran calendar
+  // day, so 4 really runs on Thursday.
+  "growthEngine.weeklyReportTehranWeekday": "4",
   "growthEngine.weeklyReportWindowTehran": "04:35",
   // Sync depth (Search Console API allows up to 16 months; bounded here).
   "growthEngine.syncDaysBack": "90",

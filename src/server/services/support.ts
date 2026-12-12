@@ -18,6 +18,8 @@ import {
 import {
   SUPPORT_AGENT_ROLES,
   isSupportAgentRole,
+  isSupportVisitorRole,
+  canAccessSupportConversation,
   resolveSupportAgentPresence,
 } from "@/lib/supportPresence";
 
@@ -81,6 +83,12 @@ export type SupportIdentity =
 
 export function isSupportAgent(user: { role: string }): boolean {
   return isSupportAgentRole(user.role);
+}
+
+function assertVisitorIdentity(identity: SupportIdentity): void {
+  if (identity.kind === "user" && !isSupportVisitorRole(identity.user.role)) {
+    throw forbidden("این حساب فقط از طریق پنل کارشناسی به گفتگوهای مشتریان دسترسی دارد");
+  }
 }
 
 /** Resolve visitor identity: logged-in user wins, otherwise a stable signed
@@ -242,12 +250,8 @@ async function getConversationForIdentity(identity: SupportIdentity, id: string)
   const conv = await db.supportConversation.findUnique({ where: { id }, include: CONVERSATION_INCLUDE });
   if (!conv) throw notFound("گفتگو یافت نشد");
   if (identity.kind === "user") {
-    const isAgent = isSupportAgent(identity.user);
-    const isOwner = conv.userId === identity.user.id;
-    const isAssigned = conv.assignedAgentId === identity.user.id;
-    const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(identity.user.role);
-    if (isAdmin || isOwner || (isAgent && (isAssigned || !conv.assignedAgentId))) return conv;
-    throw forbidden("به این گفتگو دسترسی ندارید");
+    if (canAccessSupportConversation(identity.user.role, identity.user.id, conv)) return conv;
+    throw forbidden("به این گفتگو دسترسی ندارید یا امکان گفتگوی خودارجاعی وجود ندارد");
   }
   if (conv.guestToken === identity.token) return conv;
   throw forbidden("به این گفتگو دسترسی ندارید");
@@ -256,6 +260,7 @@ async function getConversationForIdentity(identity: SupportIdentity, id: string)
 // ───────────────────────── visitor API ─────────────────────────
 
 export async function bootstrap(identity: SupportIdentity) {
+  assertVisitorIdentity(identity);
   assertSupportPrismaClient();
   const [conversations, unread] = await Promise.all([
     db.supportConversation.findMany({
@@ -279,6 +284,7 @@ export async function bootstrap(identity: SupportIdentity) {
 }
 
 export async function listConversations(identity: SupportIdentity) {
+  assertVisitorIdentity(identity);
   assertSupportPrismaClient();
   const rows = await db.supportConversation.findMany({
     where: identityWhere(identity),
@@ -330,6 +336,7 @@ export async function createConversation(
   identity: SupportIdentity,
   input: { subject?: string; category?: string; context?: ConversationContextInput; guestName?: string; guestPhone?: string }
 ) {
+  assertVisitorIdentity(identity);
   assertSupportPrismaClient();
   await limitOrThrow(
     identity.kind === "user" ? `supconv:${identity.user.id}` : `supconv:${identity.token}`,
@@ -625,8 +632,11 @@ export async function markDeliveredFor(identity: SupportIdentity) {
   assertSupportPrismaClient();
   const viewerIsAgent = identity.kind === "user" && isSupportAgent(identity.user);
   const counterpartType = viewerIsAgent ? "USER" : "AGENT";
+  const conversationScope = viewerIsAgent
+    ? agentScope(identity.user).where
+    : identityWhere(identity);
   const convs = await db.supportConversation.findMany({
-    where: { ...identityWhere(identity), status: { not: "CLOSED" } },
+    where: { ...conversationScope, status: { not: "CLOSED" } },
     select: { id: true, userId: true, guestToken: true },
   });
   if (!convs.length) return;
@@ -839,10 +849,20 @@ export async function resolveMessageFile(identity: SupportIdentity, messageId: s
 
 function agentScope(user: SafeUser) {
   const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(user.role);
-  if (isAdmin) return { admin: true, where: {} as Record<string, unknown> };
+  // Exclude legacy self-created operator conversations while preserving guest
+  // records (userId = null). This scope is shared by lists, receipts and stats.
+  const notSelfOwned = { OR: [{ userId: null }, { userId: { not: user.id } }] };
+  if (isAdmin) {
+    return { admin: true, where: { AND: [notSelfOwned] } as Record<string, unknown> };
+  }
   return {
     admin: false,
-    where: { OR: [{ assignedAgentId: user.id }, { assignedAgentId: null }] } as Record<string, unknown>,
+    where: {
+      AND: [
+        notSelfOwned,
+        { OR: [{ assignedAgentId: user.id }, { assignedAgentId: null }] },
+      ],
+    } as Record<string, unknown>,
   };
 }
 
@@ -857,17 +877,23 @@ export async function agentConversations(
   if (filters.status) where.status = filters.status;
   else where.status = { not: "CLOSED" };
   if (filters.category) where.category = filters.category;
-  if (filters.assign === "mine") { if (!admin) { delete where.OR; where.assignedAgentId = user.id; } else where.assignedAgentId = user.id; }
+  if (filters.assign === "mine") where.assignedAgentId = user.id;
   if (filters.assign === "unassigned") where.assignedAgentId = null;
   const q = filters.q?.trim().slice(0, 60);
   if (q) {
-    where.OR = [
-      { subject: { contains: q } },
-      { guestName: { contains: q } },
-      { guestPhone: { contains: q } },
-      { relatedEntityId: { contains: q } },
-      { user: { is: { OR: [{ fullName: { contains: q } }, { phone: { contains: q } }] } } },
-    ];
+    // Keep the authorization scope intact; never replace the agent's OR filter
+    // with the search OR (which previously exposed other agents' private chats).
+    const conditions = Array.isArray(where.AND) ? [...where.AND] : [];
+    conditions.push({
+      OR: [
+        { subject: { contains: q } },
+        { guestName: { contains: q } },
+        { guestPhone: { contains: q } },
+        { relatedEntityId: { contains: q } },
+        { user: { is: { OR: [{ fullName: { contains: q } }, { phone: { contains: q } }] } } },
+      ],
+    });
+    where.AND = conditions;
   }
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = 25;
@@ -887,12 +913,12 @@ export async function agentConversations(
 export async function agentStats(user: SafeUser) {
   assertSupportPrismaClient();
   if (!isSupportAgent(user)) throw forbidden("این بخش فقط برای کارشناسان پشتیبانی است");
-  const { admin } = agentScope(user);
+  const { admin, where: scope } = agentScope(user);
   const [byStatus, unread, responseAgg, agents, visitors] = await Promise.all([
-    db.supportConversation.groupBy({ by: ["status"], _count: { _all: true } }),
-    db.supportConversation.aggregate({ _sum: { unreadForAgent: true } }),
+    db.supportConversation.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
+    db.supportConversation.aggregate({ where: scope, _sum: { unreadForAgent: true } }),
     db.supportConversation.aggregate({
-      where: { firstResponseAt: { not: null } },
+      where: { AND: [scope, { firstResponseAt: { not: null } }] },
       _count: { _all: true },
     }),
     onlineAgents(),
@@ -900,7 +926,7 @@ export async function agentStats(user: SafeUser) {
   ]);
   // average first-response seconds (real data only; null when no answered conv yet)
   const responded = await db.supportConversation.findMany({
-    where: { firstResponseAt: { not: null } },
+    where: { AND: [scope, { firstResponseAt: { not: null } }] },
     select: { createdAt: true, firstResponseAt: true },
     take: 200,
     orderBy: { createdAt: "desc" },
@@ -935,6 +961,7 @@ export async function assignConversation(user: SafeUser, conversationId: string,
   if (!admin && agentUserId !== user.id) throw forbidden("انتقال گفتگو فقط توسط مدیر امکان‌پذیر است");
   const conv = await db.supportConversation.findUnique({ where: { id: conversationId } });
   if (!conv) throw notFound("گفتگو یافت نشد");
+  if (conv.userId === user.id) throw forbidden("کارشناس نمی‌تواند گفتگوی متعلق به حساب خودش را مدیریت کند");
   let target: { fullName: string | null } | null = null;
   if (agentUserId) {
     const found = await db.user.findUnique({ where: { id: agentUserId } });
@@ -968,6 +995,7 @@ export async function setConversationStatus(user: SafeUser, conversationId: stri
   const { admin } = agentScope(user);
   const conv = await db.supportConversation.findUnique({ where: { id: conversationId } });
   if (!conv) throw notFound("گفتگو یافت نشد");
+  if (conv.userId === user.id) throw forbidden("کارشناس نمی‌تواند گفتگوی متعلق به حساب خودش را مدیریت کند");
   if (!admin && conv.assignedAgentId !== user.id && conv.assignedAgentId !== null) throw forbidden("این گفتگو به کارشناس دیگری تخصیص یافته است");
   const updated = await db.supportConversation.update({
     where: { id: conversationId },

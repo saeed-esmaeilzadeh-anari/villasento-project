@@ -50,27 +50,27 @@ const messagesRoute = readFileSync("src/app/api/support/messages/route.ts", "utf
 const widget = readFileSync("src/components/site/support/SupportWidget.tsx", "utf8");
 const agentRoute = readFileSync("src/app/api/support/agent/conversations/route.ts", "utf8");
 
-assert.equal((service.match(/assertVisitorIdentity\\(identity\\);/g) ?? []).length, 3,
+assert.equal(service.split("assertVisitorIdentity(identity);").length - 1, 3,
   "bootstrap, visitor conversation listing and conversation creation must reject operator identities");
-assert.match(service, /canAccessSupportConversation\\(identity\\.user\\.role, identity\\.user\\.id, conv\\)/);
-assert.match(service, /const notSelfOwned = \\{ OR: \\[\\{ userId: null \\}, \\{ userId: \\{ not: user\\.id \\} \\}\\] \\}/);
-assert.match(service, /conditions\\.push\\(\\{/,
+assert.ok(service.includes("canAccessSupportConversation(identity.user.role, identity.user.id, conv)"));
+assert.ok(service.includes("const notSelfOwned = { OR: [{ userId: null }, { userId: { not: user.id } }] };"));
+assert.ok(service.includes("conditions.push({"),
   "search filters must be ANDed with the existing agent authorization scope");
-assert.match(service, /agentScope\\(identity\\.user\\)\\.where/,
+assert.ok(service.includes("agentScope(identity.user).where"),
   "operator delivery receipts must use the operator's assigned/admin scope");
-assert.match(service, /conv\\.userId === user\\.id/,
+assert.ok(service.includes("conv.userId === user.id"),
   "management actions must reject legacy self-owned conversations");
 
-assert.match(bootstrapRoute, /if \\(user && isSupportAgent\\(user\\)\\)/);
-assert.match(conversationsRoute, /createConversation\\(identity, body\\)/);
-assert.match(conversationsRoute, /listConversations\\(identity\\)/);
-assert.match(messagesRoute, /getThread\\(identity, conversationId/);
-assert.match(messagesRoute, /sendMessage\\(identity, body\\)/);
-assert.doesNotMatch(messagesRoute, /senderType|senderId/,
+assert.ok(bootstrapRoute.includes("if (user && isSupportAgent(user))"));
+assert.ok(conversationsRoute.includes("createConversation(identity, body)"));
+assert.ok(conversationsRoute.includes("listConversations(identity)"));
+assert.ok(messagesRoute.includes("getThread(identity, conversationId"));
+assert.ok(messagesRoute.includes("sendMessage(identity, body)"));
+assert.ok(!messagesRoute.includes("senderType") && !messagesRoute.includes("senderId"),
   "the client must not choose the persisted message sender identity");
-assert.match(agentRoute, /agentConversations\\(user/);
-assert.match(widget, /const \\[visitorAllowed, setVisitorAllowed\\]/);
-assert.match(widget, /\\[\"CUSTOMER\", \"OWNER\"\\]\\.includes\\(b\\.identity\\.role\\)/);
-assert.match(widget, /if \\(!mounted \\|\\| !visitorAllowed\\) return null;/);
+assert.ok(agentRoute.includes("agentConversations(user"));
+assert.ok(widget.includes("const [visitorAllowed, setVisitorAllowed]"));
+assert.ok(widget.includes('["CUSTOMER", "OWNER"].includes(b.identity.role)'));
+assert.ok(widget.includes("if (!mounted || !visitorAllowed) return null;"));
 
 console.log("[support-role-separation] PASS — role matrix and server/UI guard regressions.");

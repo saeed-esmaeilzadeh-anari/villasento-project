@@ -50,7 +50,8 @@
     "test:growth-bootstrap": "node scripts/test-growth-bootstrap.mjs",
     "test:growth-prisma-guard": "node scripts/run-ts-test.mjs scripts/test-growth-prisma-guard.mjs",
     "test:growth-audit-fixes": "npx -y esbuild scripts/test-growth-audit-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/growth-audit-fixes.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/growth-audit-fixes.mjs",
-    "test:support-unread-read": "node scripts/test-support-unread-read.mjs"
+    "test:support-unread-read": "node scripts/test-support-unread-read.mjs",
+    "test:support-role-separation": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-role-separation.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

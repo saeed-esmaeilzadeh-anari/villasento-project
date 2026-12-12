@@ -168,6 +168,7 @@ export function SupportWidget() {
   const [mounted, setMounted] = useState(false);
   const [tab, setTab] = useState<"home" | "chats" | "guide">("home");
   const [identity, setIdentity] = useState<IdentityT | null>(null);
+  const [visitorAllowed, setVisitorAllowed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [agents, setAgents] = useState<AgentT[]>([]);
   const [conversations, setConversations] = useState<ConversationT[]>([]);
@@ -186,9 +187,13 @@ export function SupportWidget() {
   const refreshBootstrap = useCallback(async () => {
     try {
       const b = await jget<{ identity: IdentityT; unreadCount: number; openConversationId: string | null; agents: AgentT[] }>("/api/support/bootstrap");
+      const canUseVisitorWidget =
+        b.identity.kind === "guest" ||
+        (b.identity.kind === "user" && ["CUSTOMER", "OWNER"].includes(b.identity.role));
       setIdentity(b.identity);
-      setUnreadCount(b.unreadCount);
-      setHasOpenConversation(!!b.openConversationId);
+      setVisitorAllowed(canUseVisitorWidget);
+      setUnreadCount(canUseVisitorWidget ? b.unreadCount : 0);
+      setHasOpenConversation(canUseVisitorWidget && !!b.openConversationId);
       setAgents(b.agents ?? []);
       setBootstrapError(null);
       setSystemError(null);
@@ -435,7 +440,10 @@ export function SupportWidget() {
     refreshBootstrap();
   }, [refreshBootstrap, refreshConversations]);
 
-  if (!mounted) return null;
+  // Do not display a customer-facing launcher until the server has confirmed
+  // a guest/CUSTOMER/OWNER identity. Support operators keep their SSE heartbeat
+  // and admin event bridge, but never receive the visitor chat UI.
+  if (!mounted || !visitorAllowed) return null;
 
   // bottom nav
   const NAV_ITEMS = [

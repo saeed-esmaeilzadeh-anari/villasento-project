@@ -281,6 +281,9 @@ async function persistTokens(
   if (tokens.refresh_token) {
     data.refreshTokenEnc = encryptToken(tokens.refresh_token);
   }
+  // New token state (fresh consent or refresh) invalidates any cached access
+  // token so the next API call always reflects the current connection.
+  clearAccessTokenCache();
   await db.growthGoogleConnection.updateMany({
     where: { provider: "GOOGLE" },
     data,
@@ -321,8 +324,54 @@ async function resolveRefreshToken(): Promise<string> {
   return decryptToken(row.refreshTokenEnc);
 }
 
+// ── Access-token cache (in-memory, single-flight) ────────────────────
+//
+// Search Console and GA4 calls run in bursts (the dashboard fires several
+// API calls inside one Promise.all). Minting a fresh access token for EVERY
+// call multiplied token-endpoint round trips and could trip Google's OAuth
+// rate limits. A short-lived in-process cache of the ACCESS token — never
+// persisted, always derived from the encrypted refresh token — keeps the
+// security model unchanged (nothing new at rest) while collapsing a burst
+// into a single refresh. Concurrent callers share one in-flight refresh.
+type CachedAccessToken = { token: string; expiresAt: number };
+
+let cachedAccessToken: CachedAccessToken | null = null;
+let inFlightRefresh: Promise<string> | null = null;
+
+/** Pure cache decision (exported for tests): usable until 30s before expiry. */
+export function isAccessTokenUsable(
+  cache: CachedAccessToken | null,
+  nowMs: number,
+  marginMs = 30_000
+): boolean {
+  return Boolean(cache && cache.expiresAt - marginMs > nowMs);
+}
+
+function clearAccessTokenCache(): void {
+  cachedAccessToken = null;
+  inFlightRefresh = null;
+}
+
+/** Test hook — drops the in-memory token state between suites. */
+export function resetAccessTokenCacheForTests(): void {
+  clearAccessTokenCache();
+}
+
 /** A fresh access token, transparently refreshing when expired. */
 export async function googleAccessToken(): Promise<string> {
+  const now = Date.now();
+  const cached = cachedAccessToken;
+  if (cached && isAccessTokenUsable(cached, now)) {
+    return cached.token;
+  }
+  if (inFlightRefresh) return inFlightRefresh;
+  inFlightRefresh = mintAccessTokenFromRefreshToken().finally(() => {
+    inFlightRefresh = null;
+  });
+  return inFlightRefresh;
+}
+
+async function mintAccessTokenFromRefreshToken(): Promise<string> {
   const row = await connectionRow();
   if (!row || row.status === "DISCONNECTED") {
     throw new GrowthOAuthError("اتصال گوگل برقرار نیست");
@@ -330,12 +379,6 @@ export async function googleAccessToken(): Promise<string> {
   const credentials = await resolveClientCredentials();
   if (!credentials) throw new GrowthOAuthError("تنظیمات OAuth گوگل کامل نیست");
 
-  const stillValid =
-    row.tokenExpiresAt && row.tokenExpiresAt.getTime() > Date.now() + 30_000;
-  if (stillValid && row.refreshTokenEnc) {
-    // We only cache the expiry; the access token itself is always freshly
-    // minted from the refresh token so nothing long-lived is stored at rest.
-  }
   const refreshToken = await resolveRefreshToken();
   const tokens = await tokenRequest(
     new URLSearchParams({
@@ -346,6 +389,7 @@ export async function googleAccessToken(): Promise<string> {
     })
   );
   if (!tokens.access_token) {
+    clearAccessTokenCache();
     throw new GrowthOAuthError("تمدید توکن گوگل ناموفق بود؛ اتصال را دوباره برقرار کنید");
   }
   const scopes = (tokens.scope ?? "").split(" ").filter(Boolean);
@@ -358,6 +402,10 @@ export async function googleAccessToken(): Promise<string> {
       data: { tokenExpiresAt: new Date(Date.now() + Math.max(60, expiresIn - 120) * 1000) },
     });
   }
+  cachedAccessToken = {
+    token: tokens.access_token,
+    expiresAt: Date.now() + Math.max(60, Number(tokens.expires_in ?? 3600) - 120) * 1000,
+  };
   return tokens.access_token;
 }
 
@@ -415,6 +463,8 @@ export async function disconnectGoogle(): Promise<void> {
       analyticsPropertyName: null,
     },
   });
+  // A disconnected account must never keep serving a cached access token.
+  clearAccessTokenCache();
 }
 
 /** Record a sync failure honestly on the connection row. */

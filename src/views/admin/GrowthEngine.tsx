@@ -1050,10 +1050,11 @@ function SettingsTab({ d, action }: { d: GrowthDashboard; action: ActionMutation
       },
     });
 
+  // JS getUTCDay() numbering: 0=یکشنبه … 4=پنجشنبه (پیش‌فرض) … 5=جمعه, 6=شنبه.
   const weekdays = [
     { value: "0", label: "یکشنبه" }, { value: "1", label: "دوشنبه" }, { value: "2", label: "سه‌شنبه" },
-    { value: "3", label: "چهارشنبه" }, { value: "4", label: "پنجشنبه" }, { value: "5", label: "پنجشنبه (پیش‌فرض)" },
-    { value: "6", label: "جمعه" },
+    { value: "3", label: "چهارشنبه" }, { value: "4", label: "پنجشنبه (پیش‌فرض)" }, { value: "5", label: "جمعه" },
+    { value: "6", label: "شنبه" },
   ];
 
   return (

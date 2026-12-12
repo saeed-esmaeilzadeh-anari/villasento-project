@@ -77,7 +77,7 @@ async function inventorySnapshot(regionName: string): Promise<InventorySnapshot>
 }
 
 /** Deterministic, useful Persian body built ONLY from real snapshot data. */
-function deterministicBody(kind: ContentKind, area: string, snap: InventorySnapshot): string {
+export function deterministicBody(kind: ContentKind, area: string, snap: InventorySnapshot): string {
   const typeLines = snap.byType
     .slice(0, 4)
     .map((t) => `- ${PROPERTY_TYPE_FA[t.type] ?? t.type}: ${faNum(t.count)} آگهی منتشرشده`)
@@ -89,7 +89,7 @@ function deterministicBody(kind: ContentKind, area: string, snap: InventorySnaps
 
   if (kind === "LOCATION_LANDING") {
     return (
-      `${area} یکی از محدوده‌های واقعی فعال ویلاسنتو در حومهٔ مشهد است. در این صفحه، آخرین وضعیت واقعی آگهی‌های منتشرشدهٔ این محدوده را می‌بینید؛ بدون عدد تخمینی و بدون قیمت میانگین.\n\n` +
+      `${area} یکی از محدوده‌های واقعی فعال ویلاسنتو در حومهٔ مشهد است. در این صفحه، آخرین وضعیت واقعی آگهی‌های منتشرشدهٔ این محدوده را می‌بینید؛ بدون عدد تخمینی و بدون میانگین‌گیری از قیمت‌ها.\n\n` +
       `آگهی‌های منتشرشده (به‌روزرسانی ${faNum(snap.generatedAt)}):\n${typeLines || "- هنوز آگهی منتشرشده‌ای ثبت نشده است"}\n\n` +
       `بر اساس نیت معامله:\n${ttLines || "- هنوز داده‌ای ثبت نشده است"}\n\n` +
       `برای دیدن جزئیات هر ملک (متراژ زمین و بنا، تعداد اتاق، وضعیت سند، امکانات و تصاویر)، فهرست آگهی‌های ${area} را باز کنید و روی هر آگهی کلیک کنید. قیمت دقیق هر ملک فقط و فقط در همان آگهی درج می‌شود؛ ویلاسنتو هیچ قیمت یا آمار بازاری را بدون منبع واقعی اعلام نمی‌کند.\n\n` +
@@ -202,8 +202,11 @@ export async function generateContentDrafts(
     if (!body || body.length < 200 || containsForbiddenClaim(body)) {
       body = deterministicBody(candidate.kind, area, snap);
     }
+    // Fail-safe: the deterministic body must always be claim-free. If a future
+    // wording change ever trips the guard, skip the draft instead of creating
+    // a row that could never be published (publishDraft re-checks this guard).
     if (containsForbiddenClaim(body)) {
-      body = deterministicBody(candidate.kind, area, snap);
+      continue;
     }
 
     const summary = `بر اساس ${faNum(snap.publishedCount)} آگهی منتشرشدهٔ واقعی در ${area}؛ بدون قیمت تخمینی و بدون آمار ساختگی.`;

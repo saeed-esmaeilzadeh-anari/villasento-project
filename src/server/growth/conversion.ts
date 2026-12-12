@@ -19,6 +19,13 @@ import type { SafeUser } from "@/server/session";
  *  - Listing registrations, property inquiries (بازار معکوس), visit requests
  *    and bookings are DERIVED from the real tables at read time — a live
  *    count of actual rows, impossible to inflate by client calls.
+ *
+ * Day-key convention: every bucket of the funnel series is labeled with the
+ * ASIA/TEHRAN calendar day (tehranDayKey) — the same convention the
+ * growthEventDaily aggregates and the GrowthSearchDaily snapshots use. Before
+ * this fix the series labels were UTC dates, so events recorded between
+ * 00:00 and 03:30 Tehran (20:30–24:00 UTC) were silently dropped from the
+ * funnel because their Tehran day key had no matching bucket.
  */
 
 export type FunnelEventKind = "SEARCH_USED" | "FORM_SUCCESS";
@@ -58,12 +65,13 @@ export type FunnelDaySeries = {
   bookings: number;
 };
 
-function daySeries(days: number): FunnelDaySeries[] {
+function daySeries(days: number, now: Date): FunnelDaySeries[] {
   const out: FunnelDaySeries[] = [];
+  // Tehran-calendar day labels — one bucket per day, oldest first.
   for (let i = days - 1; i >= 0; i -= 1) {
-    const d = new Date(Date.now() - i * 24 * 60 * 60_000);
+    const d = new Date(now.getTime() - i * 24 * 60 * 60_000);
     out.push({
-      day: d.toISOString().slice(0, 10),
+      day: tehranDayKey(d),
       detailViews: 0, contactClicks: 0, searchUsed: 0, formSuccess: 0,
       listingRegisters: 0, inquiries: 0, visitRequests: 0, bookings: 0,
     });
@@ -76,8 +84,8 @@ function addTo(series: FunnelDaySeries[], day: string, field: keyof FunnelDaySer
   if (hit) (hit[field] as number) += 1;
 }
 
-function sinceDate(days: number): Date {
-  const d = new Date(Date.now() - days * 24 * 60 * 60_000);
+function sinceDate(days: number, now: Date): Date {
+  const d = new Date(now.getTime() - days * 24 * 60 * 60_000);
   d.setHours(0, 0, 0, 0);
   return d;
 }
@@ -89,9 +97,10 @@ function sinceDate(days: number): Date {
 export async function funnelStats(user: Pick<SafeUser, "role">, days = 30) {
   if (!isAdmin(user)) throw forbidden("این بخش فقط برای مدیران سامانه است");
   const bounded = Math.min(Math.max(days, 7), 90);
-  const series = daySeries(bounded);
-  const since = sinceDate(bounded);
-  const sinceDay = since.toISOString().slice(0, 10);
+  const now = new Date();
+  const series = daySeries(bounded, now);
+  const since = sinceDate(bounded, now);
+  const sinceDay = series[0]?.day ?? tehranDayKey(now);
 
   const [views, contacts, events, listingRows, inquiryRows, visitRows, bookingRows] = await Promise.all([
     db.propertyView.findMany({ where: { day: { gte: sinceDay }, kind: "VIEW" }, select: { day: true } }).catch(() => [] as { day: string }[]),
@@ -111,10 +120,10 @@ export async function funnelStats(user: Pick<SafeUser, "role">, days = 30) {
     if (e.kind === "SEARCH_USED") target.searchUsed += e.count;
     if (e.kind === "FORM_SUCCESS") target.formSuccess += e.count;
   }
-  for (const row of listingRows) addTo(series, row.createdAt.toISOString().slice(0, 10), "listingRegisters");
-  for (const row of inquiryRows) addTo(series, row.createdAt.toISOString().slice(0, 10), "inquiries");
-  for (const row of visitRows) addTo(series, row.createdAt.toISOString().slice(0, 10), "visitRequests");
-  for (const row of bookingRows) addTo(series, row.createdAt.toISOString().slice(0, 10), "bookings");
+  for (const row of listingRows) addTo(series, tehranDayKey(row.createdAt), "listingRegisters");
+  for (const row of inquiryRows) addTo(series, tehranDayKey(row.createdAt), "inquiries");
+  for (const row of visitRows) addTo(series, tehranDayKey(row.createdAt), "visitRequests");
+  for (const row of bookingRows) addTo(series, tehranDayKey(row.createdAt), "bookings");
 
   const totals = series.reduce(
     (acc, day) => ({

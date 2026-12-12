@@ -44,6 +44,7 @@ const MAX_QUERY_ROWS = 800;
 const MAX_PAGE_ROWS = 500;
 const AI_EXPLANATIONS_PER_RUN = 5;
 const MAX_INVENTORY_OPPORTUNITIES = 10;
+const STALE_RUN_AFTER_MS = 45 * 60 * 1000;
 
 export type SyncTrigger = "SCHEDULED" | "MANUAL" | "BOOTSTRAP";
 
@@ -76,6 +77,12 @@ async function growthEnabled(): Promise<boolean> {
 /**
  * Claim the sync lease. Scheduled runs use the per-day unique key (CAS);
  * manual runs are refused while another sync is active (45-minute lease).
+ *
+ * The unique idempotencyKey doubles as the daily lease. A previous FAILED or
+ * stale-RUNNING row for the same key must NOT block a retry: the row is
+ * re-claimed through a compare-and-swap update (only one racing process wins
+ * the CAS), while a genuinely RUNNING lease or an already-successful day is
+ * respected and skipped.
  */
 async function claimRun(
   kind: string,
@@ -89,11 +96,45 @@ async function claimRun(
     return { claimed: true, id: row.id };
   } catch (err) {
     const code = typeof err === "object" && err !== null && "code" in err ? String((err as { code?: unknown }).code) : "";
-    if (code === "P2002") {
-      return { claimed: false, reason: "امروز یک همگام‌سازی زمان‌بندی‌شده قبلاً انجام شده است" };
-    }
-    throw err;
+    if (code !== "P2002") throw err;
   }
+
+  // The per-day key is already taken. Decide honestly whether it may be retried.
+  const existing = idempotencyKey
+    ? await db.growthSyncRun.findFirst({ where: { idempotencyKey } })
+    : null;
+  if (!existing) return { claimed: false, reason: "یک اجرای دیگر در جریان است" };
+
+  if (existing.status === "SUCCESS") {
+    return { claimed: false, reason: "امروز یک همگام‌سازی زمان‌بندی‌شده قبلاً انجام شده است" };
+  }
+  if (existing.status === "RUNNING") {
+    const ageMs = Date.now() - existing.startedAt.getTime();
+    if (ageMs < STALE_RUN_AFTER_MS) {
+      return { claimed: false, reason: "یک همگام‌سازی دیگر در جریان است؛ چند دقیقه بعد دوباره تلاش کنید" };
+    }
+    // Stale RUNNING lease (crashed process) — reclaim it atomically.
+  }
+
+  // FAILED (retryable) or stale RUNNING: compare-and-swap re-claim.
+  const reclaimed = await db.growthSyncRun.updateMany({
+    where: {
+      id: existing.id,
+      kind,
+      status: existing.status,
+      idempotencyKey: idempotencyKey ?? null,
+    },
+    data: {
+      status: "RUNNING",
+      trigger,
+      startedAt: new Date(),
+      completedAt: null,
+      statsJson: "{}",
+      errorMessage: null,
+    },
+  });
+  if (reclaimed.count === 1) return { claimed: true, id: existing.id };
+  return { claimed: false, reason: "یک همگام‌سازی دیگر در جریان است؛ چند دقیقه بعد دوباره تلاش کنید" };
 }
 
 async function activeSyncExists(): Promise<boolean> {
@@ -121,7 +162,6 @@ export async function resolveSiteUrl(): Promise<string | null> {
   const host = origin.replace(/^https?:\/\//, "");
   const candidates = [
     `sc-domain:${host.replace(/^www\./, "")}`,
-    origin + "/",
     origin + "/",
   ];
   for (const candidate of candidates) {
@@ -163,9 +203,10 @@ async function persistRows(rows: {
 }[]): Promise<number> {
   let written = 0;
   // Per-row upserts keep every SQLite write window short (single-connection
-  // cPanel hosts share the DB with the live site).
+  // cPanel hosts share the DB with the live site). Only SUCCESSFUL upserts
+  // are counted so the run's rowsWritten stat stays honest.
   for (const row of rows) {
-    await db.growthSearchDaily.upsert({
+    const ok = await db.growthSearchDaily.upsert({
       where: {
         day_dimension_key: {
           day: row.day,
@@ -181,8 +222,8 @@ async function persistRows(rows: {
         position: row.position,
         fetchedAt: new Date(),
       },
-    }).catch(() => {});
-    written += 1;
+    }).then(() => true).catch(() => false);
+    if (ok) written += 1;
   }
   return written;
 }

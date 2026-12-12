@@ -1,4 +1,5 @@
 export const SUPPORT_AGENT_ROLES = ["ADMIN", "SUPER_ADMIN", "AGENT"] as const;
+export const SUPPORT_VISITOR_ROLES = ["CUSTOMER", "OWNER"] as const;
 export const SUPPORT_AGENT_SEEN_WINDOW_MS = 90_000;
 
 export type SupportAgentAvailability = "AVAILABLE" | "BUSY" | "OFFLINE";
@@ -48,4 +49,34 @@ export function resolveSupportAgentPresence(
   return input.availabilityStatus === "BUSY"
     ? { online: true, status: "BUSY" }
     : { online: true, status: "AVAILABLE" };
+}
+
+
+/** Only customer-facing account roles may use the public support messenger. */
+export function isSupportVisitorRole(role: unknown): role is (typeof SUPPORT_VISITOR_ROLES)[number] {
+  return typeof role === "string" && (SUPPORT_VISITOR_ROLES as readonly string[]).includes(role);
+}
+
+export type SupportConversationAccess = {
+  userId: string | null;
+  assignedAgentId: string | null;
+};
+
+/**
+ * Enforce one conversation access policy for both thread reads and mutations.
+ * Operators can never act as the customer on a conversation owned by their
+ * own account; regular visitors can only access their own conversations.
+ */
+export function canAccessSupportConversation(
+  role: unknown,
+  userId: string,
+  conversation: SupportConversationAccess,
+): boolean {
+  if (isSupportAgentRole(role)) {
+    if (conversation.userId === userId) return false;
+    if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
+    return conversation.assignedAgentId === userId || conversation.assignedAgentId === null;
+  }
+
+  return isSupportVisitorRole(role) && conversation.userId === userId;
 }

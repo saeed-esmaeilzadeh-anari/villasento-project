@@ -3,6 +3,7 @@ import { isAdmin } from "@/server/services/properties";
 import { ApiError, forbidden, badRequest, notFound } from "@/server/http";
 import { missingGrowthPrismaCapabilities } from "./prisma-guard";
 import { limitOrThrow } from "@/server/rateLimit";
+import { tehranDayKey } from "@/server/seo-autopilot/schedule";
 import type { SafeUser } from "@/server/session";
 import { isGrowthAiAvailable } from "./ai";
 import {
@@ -96,10 +97,25 @@ export async function getGrowthDashboard(user: Pick<SafeUser, "role">) {
   ]);
 
   // Search Console overview: real stored snapshots only.
-  const [siteRows, topQueries, landingPagesRows] = await Promise.all([
-    db.growthSearchDaily.findMany({ where: { dimension: "SITE" }, orderBy: { day: "asc" }, take: 400 }).catch(() => []),
-    db.growthSearchDaily.findMany({ where: { dimension: "QUERY" }, orderBy: { impressions: "desc" }, take: 15 }).catch(() => []),
-    db.growthSearchDaily.findMany({ where: { dimension: "PAGE" }, orderBy: { impressions: "desc" }, take: 10 }).catch(() => []),
+  // SITE rows are per-day totals — read only the rows INSIDE the last-30-day
+  // window (date-based), so ancient table rows can never leak into the
+  // «۳۰ روز اخیر» KPIs and the chart stays chronological.
+  const siteRows = await db.growthSearchDaily.findMany({
+    where: {
+      dimension: "SITE",
+      key: "",
+      day: { gte: tehranDayKey(new Date(Date.now() - 30 * 86_400_000)) },
+    },
+    orderBy: { day: "asc" },
+    take: 400,
+  }).catch(() => []);
+
+  // QUERY / PAGE rows are per-sync snapshots keyed by the sync end-day. Read
+  // only the LATEST snapshot day of each dimension so stale queries/pages from
+  // older syncs never resurface in the dashboard.
+  const [topQueries, landingPagesRows] = await Promise.all([
+    latestDimensionSnapshot("QUERY", 15),
+    latestDimensionSnapshot("PAGE", 10),
   ]);
 
   const last30 = siteRows.slice(-30);
@@ -159,7 +175,7 @@ export async function getGrowthDashboard(user: Pick<SafeUser, "role">) {
       enabled: await getGrowthSettingBoolean("growthEngine.enabled", true),
       syncWindowTehran: await getGrowthSetting("growthEngine.syncWindowTehran"),
       weeklyReportWindowTehran: await getGrowthSetting("growthEngine.weeklyReportWindowTehran"),
-      weeklyReportTehranWeekday: Number((await getGrowthSetting("growthEngine.weeklyReportTehranWeekday")).trim()) || 5,
+      weeklyReportTehranWeekday: Number((await getGrowthSetting("growthEngine.weeklyReportTehranWeekday")).trim()) || 4,
       publishTelegramChatIdMasked: maskChatId(await getGrowthSetting("growthEngine.publish.telegramChatId")),
       publishBaleChatIdMasked: maskChatId(await getGrowthSetting("growthEngine.publish.baleChatId")),
     },
@@ -216,6 +232,21 @@ function safeJson(raw: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+/** Top rows of a dimension from its most recent snapshot day only. */
+async function latestDimensionSnapshot(dimension: "QUERY" | "PAGE", take: number) {
+  const latest = await db.growthSearchDaily.findFirst({
+    where: { dimension },
+    orderBy: { day: "desc" },
+    select: { day: true },
+  }).catch(() => null);
+  if (!latest) return [];
+  return db.growthSearchDaily.findMany({
+    where: { dimension, day: latest.day },
+    orderBy: { impressions: "desc" },
+    take,
+  }).catch(() => []);
 }
 
 function maskChatId(value: string): string {
@@ -426,10 +457,14 @@ export async function updateGrowthSettingsAction(user: Pick<SafeUser, "role">, v
     } else if (def.kind === "number") {
       const n = Number(value);
       if (!Number.isInteger(n) || n < 0 || n > 500) throw badRequest(`مقدار ${key} باید عددی معتبر باشد`);
+      // Weekday is a getUTCDay()-style index: 0=Sunday … 6=Saturday.
+      if (key === "growthEngine.weeklyReportTehranWeekday" && n > 6) {
+        throw badRequest("روز گزارش هفتگی باید عددی بین ۰ (یکشنبه) تا ۶ (شنبه) باشد");
+      }
       updates[key] = String(n);
     } else if (def.kind === "string") {
-      if (key.endsWith("WindowTehran") && !/^(\d{1,2}):(\d{2})$/.test(value)) {
-        throw badRequest("قالب پنجرهٔ زمانی باید HH:MM باشد");
+      if (key.endsWith("WindowTehran") && !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(value)) {
+        throw badRequest("قالب پنجرهٔ زمانی باید HH:MM معتبر باشد (مثلاً 04:05)");
       }
       updates[key] = value;
     }

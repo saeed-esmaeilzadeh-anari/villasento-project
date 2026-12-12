@@ -228,7 +228,7 @@ export async function generateSocialPost(
   try {
     const evidence =
       `عنوان: ${real.title}\nکد: ${real.code}\nمنطقه: ${real.regionName ?? real.city ?? "—"}\n` +
-      `نوع: ${real.type}\nقیمت واقعی: ${real.shareUrl ? "" : ""}${deterministic.split("\n")[2] ?? ""}`;
+      `نوع: ${real.type}\nقیمت واقعی: ${deterministic.split("\n")[2] ?? ""}`;
     const text = await aiAssistantChat(
       "تو کپی‌رایتر فارسی ویلاسنتو هستی. فقط بر اساس داده‌های واقعی پست شبکهٔ اجتماعی بنویس؛ هیچ عدد، قیمت یا ادعایی از خودت نساز. حداکثر ۵ خط + لینک.",
       evidence + "\nلینک واقعی آگهی: " + linkUrl + "\nیک پست کوتاه جذاب بنویس و لینک را عیناً آخر پست بیاور."
@@ -280,7 +280,9 @@ export async function campaignStats(user: Pick<SafeUser, "role">, days = 30) {
     take: 20,
     select: { id: true, label: true, channel: true, utmSource: true, utmCampaign: true, clickCount: true, propertyId: true, createdAt: true },
   }).catch(() => []);
-  const since = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  // growthCampaignDaily.day uses the Tehran calendar day — keep the rolling
+  // window on the same convention so evening clicks are never cut off.
+  const since = tehranDayKey(new Date(Date.now() - days * 24 * 60 * 60_000));
   const daily = await db.growthCampaignDaily.findMany({
     where: { day: { gte: since } },
     orderBy: { day: "asc" },

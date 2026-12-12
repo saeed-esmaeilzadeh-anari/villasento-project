@@ -632,7 +632,7 @@ export async function markDeliveredFor(identity: SupportIdentity) {
   assertSupportPrismaClient();
   const viewerIsAgent = identity.kind === "user" && isSupportAgent(identity.user);
   const counterpartType = viewerIsAgent ? "USER" : "AGENT";
-  const conversationScope = viewerIsAgent
+  const conversationScope = identity.kind === "user" && isSupportAgent(identity.user)
     ? agentScope(identity.user).where
     : identityWhere(identity);
   const convs = await db.supportConversation.findMany({

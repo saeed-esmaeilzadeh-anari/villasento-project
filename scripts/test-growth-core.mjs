@@ -10,7 +10,10 @@ import {
 } from "../src/server/growth/keywords.ts";
 import { containsForbiddenClaim as seoForbidden } from "../src/server/growth/seo-assistant.ts";
 import { containsForbiddenClaim as contentForbidden } from "../src/server/growth/content.ts";
-import { buildUtmUrl } from "../src/server/growth/shares.ts";
+import {
+  buildUtmUrl,
+  toGrowthShareLinkUtmFields,
+} from "../src/server/growth/shares.ts";
 import { LANDINGS } from "../src/lib/landings.ts";
 import { buildOAuthState, verifyOAuthState, GOOGLE_OAUTH_SCOPES } from "../src/server/growth/google-oauth.ts";
 
@@ -81,6 +84,23 @@ const utm = buildUtmUrl("https://www.vilasento.ir/property/v-1", { source: "tele
 assert.ok(utm.includes("utm_source=telegram") && utm.includes("utm_campaign=sale"));
 const kept = buildUtmUrl("https://www.vilasento.ir/?ref=x", { source: "bale" });
 assert.ok(kept.includes("ref=x") && kept.includes("utm_source=bale"), "existing params preserved");
+
+const prismaUtm = toGrowthShareLinkUtmFields({
+  source: "share",
+  medium: "social",
+  campaign: "listing-share",
+  content: "story",
+  term: "villa",
+});
+assert.deepEqual(prismaUtm, {
+  utmSource: "share",
+  utmMedium: "social",
+  utmCampaign: "listing-share",
+  utmContent: "story",
+  utmTerm: "villa",
+}, "share creation must map every UTM value to the exact Prisma model field");
+assert.ok(!("source" in prismaUtm) && !("medium" in prismaUtm) && !("campaign" in prismaUtm),
+  "URL-facing UTM keys must never be sent as Prisma create fields");
 
 // ── OAuth state: signed, admin-bound, tamper-proof, expiring ──
 process.env.AUTH_SECRET = "growth-engine-test-secret-0123456789abcdef";

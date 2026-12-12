@@ -59,6 +59,25 @@ export function buildShareLinkUrl(code: string): string {
   return `${origin}/go/${code}`;
 }
 
+type ShareUtmValues = {
+  source: string;
+  medium: string;
+  campaign: string;
+  content: string;
+  term: string;
+};
+
+/** Map URL-facing UTM names to the exact Prisma GrowthShareLink column names. */
+export function toGrowthShareLinkUtmFields(utm: ShareUtmValues) {
+  return {
+    utmSource: utm.source,
+    utmMedium: utm.medium,
+    utmCampaign: utm.campaign,
+    utmContent: utm.content,
+    utmTerm: utm.term,
+  };
+}
+
 /** Create a tracked share link (administrator action). */
 export async function createShareLink(
   user: Pick<SafeUser, "role" | "id">,
@@ -110,7 +129,7 @@ export async function createShareLink(
       propertyId: input.propertyId ?? null,
       targetUrl: normalized,
       channel: (input.channel ?? "LINK").slice(0, 32),
-      ...utm,
+      ...toGrowthShareLinkUtmFields(utm),
       label: (input.label ?? "").slice(0, 120),
       createdBy: user.id,
     },

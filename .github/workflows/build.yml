@@ -56,6 +56,10 @@ jobs:
         run: npm run test:performance-loading
       - name: Run support-agent presence tests
         run: npm run test:support-presence
+      - name: Run support unread receipt regression tests
+        run: npm run test:support-unread-read
+      - name: Run support role-separation and access-policy tests
+        run: npm run test:support-role-separation
       - name: Run support Prisma Client guard tests
         run: npm run test:support-prisma-guard
       - name: Run production SQLite bootstrap regression tests

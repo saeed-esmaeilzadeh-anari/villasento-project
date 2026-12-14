@@ -3,7 +3,7 @@ import { dirname, relative, resolve, sep, isAbsolute } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ApiError, badRequest } from "./http";
 import { getSetting } from "./settings";
-import { UPLOAD_ROOT } from "./uploadStorage";
+import { UPLOAD_ROOT, UPLOAD_OWNER_ROOT } from "./uploadStorage";
 
 const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
 const DEFAULT_IMAGE_MAX_MB = 5;
@@ -211,37 +211,55 @@ export async function saveVideo(file: File, _folder = "videos"): Promise<VideoUp
   return { url: `/api/files/${ym}/${name}`, size: buf.length, kind };
 }
 
-function safeUploadPath(url: string): string | null {
+function uploadPathParts(url: string): { month: string; name: string } | null {
   const match = /^\/api\/files\/(\d{4}-\d{2})\/([a-z0-9]+\.(?:webp|jpg|png|mp4|webm))$/i.exec(url);
-  if (!match) return null;
-  const fullPath = resolve(UPLOAD_ROOT, match[1], match[2]);
+  return match ? { month: match[1], name: match[2] } : null;
+}
+
+function safeUploadPath(url: string): string | null {
+  const parts = uploadPathParts(url);
+  if (!parts) return null;
+  const fullPath = resolve(UPLOAD_ROOT, parts.month, parts.name);
   const pathFromRoot = relative(UPLOAD_ROOT, fullPath);
   const segments = pathFromRoot.split(sep);
   if (
     !pathFromRoot || isAbsolute(pathFromRoot) || pathFromRoot === ".." ||
-    pathFromRoot.startsWith(`..${sep}`) || segments.length !== 2 ||
-    segments[0] !== match[1] || segments[1] !== match[2]
+    pathFromRoot.startsWith(\`..\${sep}\`) || segments.length !== 2 ||
+    segments[0] !== parts.month || segments[1] !== parts.name
   ) return null;
   return fullPath;
 }
 
+function safeUploadOwnerPath(url: string): string | null {
+  const parts = uploadPathParts(url);
+  if (!parts) return null;
+  const ownerPath = resolve(UPLOAD_OWNER_ROOT, parts.month, \`\${parts.name}.owner\`);
+  const pathFromRoot = relative(UPLOAD_OWNER_ROOT, ownerPath);
+  const segments = pathFromRoot.split(sep);
+  if (
+    !pathFromRoot || isAbsolute(pathFromRoot) || pathFromRoot === ".." ||
+    pathFromRoot.startsWith(\`..\${sep}\`) || segments.length !== 2 ||
+    segments[0] !== parts.month || segments[1] !== \`\${parts.name}.owner\`
+  ) return null;
+  return ownerPath;
+}
 /**
  * Store the authenticated uploader beside the media file. The sidecar lives
  * outside the public file route and avoids a schema migration for upload ownership.
  */
 export async function registerUploadOwner(url: string, userId: string): Promise<void> {
   if (!userId.trim()) throw badRequest("مالک آپلود معتبر نیست");
-  const fullPath = safeUploadPath(url);
-  if (!fullPath) throw badRequest("آدرس فایل بارگذاری‌شده معتبر نیست");
-  await persistUpload(`${fullPath}.owner`, Buffer.from(userId, "utf8"));
+  const ownerPath = safeUploadOwnerPath(url);
+  if (!ownerPath) throw badRequest("آدرس فایل بارگذاری‌شده معتبر نیست");
+  await persistUpload(ownerPath, Buffer.from(userId, "utf8"));
 }
 
 /** Legacy assets without sidecar ownership are not treated as owned by arbitrary users. */
 export async function isUploadOwner(url: string, userId: string): Promise<boolean> {
-  const fullPath = safeUploadPath(url);
-  if (!fullPath || !userId.trim()) return false;
+  const ownerPath = safeUploadOwnerPath(url);
+  if (!ownerPath || !userId.trim()) return false;
   try {
-    const owner = (await readFile(`${fullPath}.owner`, "utf8")).trim();
+    const owner = (await readFile(ownerPath, "utf8")).trim();
     return owner === userId;
   } catch (error) {
     if (errorCode(error) !== "ENOENT") console.error("[UPLOAD_OWNER_READ_ERROR]", error);
@@ -255,8 +273,8 @@ export async function removeUpload(url: string): Promise<boolean> {
   if (!fullPath) return false;
   try {
     await unlink(fullPath);
-    await unlink(`${fullPath}.owner`).catch((error) => {
-      if (errorCode(error) !== "ENOENT") console.error("[UPLOAD_OWNER_DELETE_ERROR]", error);
+    const ownerPath = safeUploadOwnerPath(url);
+    if (ownerPath) await unlink(ownerPath).catch((error) => {
     });
     return true;
   } catch (error) {

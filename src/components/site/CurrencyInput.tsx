@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import type { InputHTMLAttributes } from "react";
+import type { ChangeEvent, InputHTMLAttributes } from "react";
 
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -61,12 +61,15 @@ export function CurrencyInput({
     }
   }, [value]);
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const cursor = input.selectionStart ?? input.value.length;
     const digitsBeforeCursor = normalizeCurrencyDigits(input.value.slice(0, cursor)).length;
     const digits = normalizeCurrencyDigits(input.value);
     pendingCaretRef.current = digitsBeforeCursor;
+    input.value = formatCurrencyDigits(digits);
+    const nextCaret = caretAfterDigitCount(input.value, digitsBeforeCursor);
+    input.setSelectionRange(nextCaret, nextCaret);
     onValueChange(digits);
   };
 

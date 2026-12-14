@@ -47,7 +47,7 @@ export function PersianTimePicker({ value, onChange, label, disabled, id }: Pers
 
   const handleManualChange = (raw: string) => {
     const normalized = toAscii(raw).replace(/[^0-9:]/g, "").slice(0, 5);
-    if (inputRef.current && normalized !== raw) inputRef.current.value = normalized;
+    if (inputRef.current) inputRef.current.value = faNum(normalized);
     if (isValidTime(normalized)) onChange(normalized);
   };
 

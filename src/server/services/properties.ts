@@ -558,7 +558,7 @@ function validateCoordinatePair(lat: number | null | undefined, lng: number | nu
 function validateListing(input: ListingInput, forSubmit: boolean) {
   if (forSubmit) {
     if (!input.title?.trim() || input.title.trim().length < 8) throw badRequest("عنوان آگهی باید حداقل ۸ نویسه باشد");
-    if (!input.cityId && !input.regionId) throw badRequest("منطقه یا شهر را انتخاب کنید");
+    if (!input.cityId && !input.cityRegionId && !input.regionId) throw badRequest("منطقه یا شهر را انتخاب کنید");
     if (!input.transactionType || !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله را انتخاب کنید");
     if (!input.type || !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک را انتخاب کنید");
     if (!input.images?.length) throw badRequest("حداقل یک تصویر برای انتشار آگهی لازم است");
@@ -617,7 +617,7 @@ async function resolveLocation(input: ListingInput) {
   }
   if (cityRegion && provinceRegion) {
     const cityPath: { id: string; parentId: string | null; provinceId: string | null }[] = [];
-    let cityCursor: typeof cityRegion | null = cityRegion;
+    let cityCursor: { id: string; parentId: string | null; provinceId: string | null } | null = cityRegion;
     for (let depth = 0; cityCursor && depth < 12; depth++) {
       cityPath.push(cityCursor);
       cityCursor = cityCursor.parentId

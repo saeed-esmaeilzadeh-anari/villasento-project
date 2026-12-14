@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { handler, ok, badRequest, forbidden, ApiError } from "@/server/http";
+import { handler, ok, badRequest, ApiError } from "@/server/http";
 import { requireUser } from "@/server/session";
 import { getUploadLimits, saveImage, saveVideo, removeUpload } from "@/server/upload";
 import { limitOrThrow } from "@/server/rateLimit";
@@ -88,10 +88,9 @@ export async function POST(req: Request) {
 
 /**
  * DELETE /api/upload?url=/api/files/YYYY-MM/name.ext
- * Ownership rules (enforced server-side):
- *  - ADMIN/SUPER_ADMIN can delete any uploaded file
- *  - a normal user can delete a file only while it is NOT referenced by any
- *    listing they do not own (i.e. orphans and files used by their own listings)
+ * A file is removable only after it has been detached from every property and
+ * property image. This protects both the current owner's listings and other
+ * hosts' listings while allowing cleanup of orphaned uploads.
  */
 export const DELETE = handler(async (req: Request) => {
   const user = await requireUser();
@@ -99,24 +98,15 @@ export const DELETE = handler(async (req: Request) => {
   const url = new URL(req.url).searchParams.get("url") ?? "";
   if (!url.startsWith("/api/files/")) throw badRequest("آدرس فایل نامعتبر است");
 
-  const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-  if (!isAdmin) {
-    const [referencingVideo, referencingImage] = await Promise.all([
-      db.property.findFirst({
-        where: {
-          OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }],
-          NOT: { hostId: user.id },
-        },
-        select: { id: true },
-      }),
-      db.propertyImage.findFirst({
-        where: { url, property: { is: { hostId: { not: user.id } } } },
-        select: { id: true },
-      }),
-    ]);
-    if (referencingVideo || referencingImage) {
-      throw forbidden("این فایل در آگهی دیگری در حال استفاده است");
-    }
+  const [referencingVideo, referencingImage] = await Promise.all([
+    db.property.findFirst({
+      where: { OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }] },
+      select: { id: true },
+    }),
+    db.propertyImage.findFirst({ where: { url }, select: { id: true } }),
+  ]);
+  if (referencingVideo || referencingImage) {
+    throw badRequest("این فایل هنوز به یک آگهی متصل است؛ ابتدا آن را از تمام آگهی‌ها جدا کنید");
   }
   const removed = await removeUpload(url);
   if (!removed) throw badRequest("حذف فایل ناموفق بود یا فایل یافت نشد");

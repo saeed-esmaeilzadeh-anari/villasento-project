@@ -6,6 +6,7 @@ import { getSetting } from "../settings";
 import { todayStr, addDays, isValidDateStr } from "../dates";
 import { ACTIVE_STATUSES, BOOKING_STATUS, expireStaleHolds } from "./bookings";
 import { MAX_PROPERTY_VIDEOS, normalizePropertyVideos, parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
+import { isUploadOwner } from "@/server/upload";
 
 export const HOST_STAY_TYPES = ["VILLA", "GARDEN_VILLA", "GARDEN", "HOUSE", "APARTMENT"] as const;
 const CANCEL_POLICIES = ["FLEXIBLE", "MODERATE", "STRICT"] as const;
@@ -129,18 +130,36 @@ async function resolveStayLocation(input: HostStayInput) {
 async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined) {
   const localUrls = [...new Set((videos ?? []).map((video) => video.url).filter((url) => url.startsWith("/api/files/")))];
   if (!localUrls.length) return;
-  const referencedByAnotherHost = await db.property.findFirst({
-    where: {
-      hostId: { not: user.id },
-      OR: localUrls.flatMap((url) => [
-        { videoUrl: { contains: url } },
-        { videoPosterUrl: { contains: url } },
-      ]),
-    },
-    select: { id: true },
-  });
+  const [referencedByAnotherHost, referencedByCurrentHost] = await Promise.all([
+    db.property.findFirst({
+      where: {
+        hostId: { not: user.id },
+        OR: localUrls.flatMap((url) => [
+          { videoUrl: { contains: url } },
+          { videoPosterUrl: { contains: url } },
+        ]),
+      },
+      select: { id: true },
+    }),
+    db.property.findFirst({
+      where: {
+        hostId: user.id,
+        OR: localUrls.flatMap((url) => [
+          { videoUrl: { contains: url } },
+          { videoPosterUrl: { contains: url } },
+        ]),
+      },
+      select: { id: true },
+    }),
+  ]);
   if (referencedByAnotherHost) {
     throw badRequest("یکی از ویدیوها در اقامتگاه میزبان دیگری استفاده می‌شود و قابل انتخاب نیست");
+  }
+  const unownedUrls = await Promise.all(localUrls.map(async (url) =>
+    referencedByCurrentHost || await isUploadOwner(url, user.id) ? null : url,
+  ));
+  if (unownedUrls.some(Boolean)) {
+    throw badRequest("مالکیت یکی از ویدیوهای انتخاب‌شده قابل تأیید نیست؛ ویدیو را از حساب میزبان خود بارگذاری کنید");
   }
 }
 

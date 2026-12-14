@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage, uploadVideo, deleteUpload, type Lookups, type RegionsTree, type RegionNodeT } from "@/lib/api";
 import { useAuth } from "@/lib/store";
@@ -237,6 +237,7 @@ export function HostStaysView() {
   const [stayStep, setStayStep] = useState(0);
   const [stayStepError, setStayStepError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
+  const restoredLocationForStayRef = useRef<string | null>(null);
   const hostDraftKey = me?.id ? hostStayDraftKey(me.id, editingId) : null;
 
   const staysQuery = useQuery({
@@ -311,7 +312,11 @@ export function HostStaysView() {
 
   useEffect(() => {
     if (!formOpen || !editingId || !lookupsQuery.data || !regionsTreeQuery.data ||
-      (form.provinceId && form.provinceRegionId && form.cityRegionId)) return;
+      restoredLocationForStayRef.current === editingId) return;
+    if (form.provinceId && form.provinceRegionId && form.cityRegionId) {
+      restoredLocationForStayRef.current = editingId;
+      return;
+    }
     const stay = stays.find((item) => item.id === editingId);
     if (!stay) return;
     const legacyCityRegion = flatRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId);
@@ -336,6 +341,7 @@ export function HostStaysView() {
       cityRegionId: current.cityRegionId || selectedCityRegion?.id || "",
       cityId: current.cityId || selectedCityRegion?.legacyCityId || stay.cityId || "",
     }));
+    restoredLocationForStayRef.current = editingId;
   }, [formOpen, editingId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
 
   const persistHostStayDraft = useCallback(() => {
@@ -374,6 +380,7 @@ export function HostStaysView() {
   };
 
   const openCreate = () => {
+    restoredLocationForStayRef.current = null;
     const draft = me?.id ? readHostStayDraft(me.id, null) : null;
     setStayStep(draft?.step ?? 0);
     setStayStepError("");
@@ -388,7 +395,9 @@ export function HostStaysView() {
   };
 
   const openEdit = (stay: HostStay) => {
+    restoredLocationForStayRef.current = null;
     const draft = me?.id ? readHostStayDraft(me.id, stay.id) : null;
+    if (draft) restoredLocationForStayRef.current = stay.id;
     setStayStep(draft?.step ?? 0);
     setStayStepError("");
     setEditingId(stay.id);

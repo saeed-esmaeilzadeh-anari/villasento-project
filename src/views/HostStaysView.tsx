@@ -465,7 +465,8 @@ export function HostStaysView() {
       case 0: {
         if (form.title.trim().length < 5) return "عنوان اقامتگاه باید حداقل ۵ نویسه باشد";
         if (form.description.trim().length < 30) return "توضیحات اقامتگاه باید حداقل ۳۰ نویسه باشد";
-        if (!form.cityId && !form.cityRegionId && !form.regionId) return "شهر یا منطقه اقامتگاه را انتخاب کنید";
+        if (!form.provinceRegionId && !form.provinceId) return "ابتدا استان اقامتگاه را انتخاب کنید";
+        if (!form.cityId && !form.cityRegionId) return "ابتدا شهر مربوط به استان را انتخاب کنید";
         if (form.address.trim().length < 5) return "نشانی یا محدوده اقامتگاه را حداقل در ۵ نویسه وارد کنید";
         const lat = form.lat.trim() ? Number(form.lat) : null;
         const lng = form.lng.trim() ? Number(form.lng) : null;

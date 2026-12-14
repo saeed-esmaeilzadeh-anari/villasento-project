@@ -58,6 +58,9 @@ assert.match(hostView, /const closeStayForm = \(\) => \{[\s\S]*?persistHostStayD
 const closeHostForm = hostView.slice(hostView.indexOf("const closeStayForm"), hostView.indexOf("const discardStayDraft"));
 assert.doesNotMatch(closeHostForm, /deleteUpload\s*\(/, "closing the host form must not delete uploaded media");
 assert.match(hostView, /type="CITY"/);
+assert.match(hostView, /ابتدا استان اقامتگاه را انتخاب کنید/);
+assert.match(hostView, /ابتدا شهر مربوط به استان را انتخاب کنید/);
+assert.match(hostService, /hasRealCityInPath/);
 assert.match(hostView, /<CurrencyInput value=\{calendarPrice\}/);
 assert.match(hostView, /provinceId=\{form\.provinceRegionId/);
 assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
@@ -67,6 +70,7 @@ assert.match(hostService, /input\.cityRegionId/);
 assert.match(hostService, /شهر انتخاب‌شده متعلق به استان انتخاب‌شده/);
 assert.match(listingService, /input\.cityRegionId/);
 assert.match(listingService, /زیرمجموعه شهر انتخاب‌شده/);
+assert.match(listingService, /hasRealCityInPath/);
 
 const currencyInput = read("../src/components/site/CurrencyInput.tsx");
 const timePicker = read("../src/components/site/PersianTimePicker.tsx");

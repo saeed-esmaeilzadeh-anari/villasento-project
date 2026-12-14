@@ -655,7 +655,8 @@ async function resolveLocation(input: ListingInput) {
     if (cityId && area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
   }
 
-  if (!cityId && !anchor) throw badRequest("شهر یا منطقه را انتخاب کنید");
+  const hasRealCityInPath = Boolean(cityRegion) || path.some((item) => item.type === "CITY");
+  if (!cityId && !hasRealCityInPath) throw badRequest("انتخاب شهر از ساختار واقعی مناطق الزامی است");
   return { regionId: selectedRegion?.id ?? cityRegion?.id ?? null, cityId };
 }
 

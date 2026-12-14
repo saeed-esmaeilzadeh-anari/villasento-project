@@ -503,7 +503,8 @@ export function ListingForm({ editId }: { editId?: string }) {
         if (tt === "RENT" && !(Number(form.rentAmount) > 0)) return "مبلغ اجاره ماهانه را وارد کنید";
         return null;
       case 3:
-        return form.cityRegionId || form.cityId ? null : "استان و شهر را انتخاب کنید";
+        if (!form.provinceId && !editId) return "ابتدا استان را انتخاب کنید";
+        return form.cityRegionId || form.cityId ? null : "شهر مربوط به استان انتخاب‌شده را انتخاب کنید";
       case 4:
         if (uploadPct != null || videoPct != null) return "تا پایان بارگذاری رسانه‌ها صبر کنید";
         return form.images.length > 0 ? null : "حداقل یک تصویر واقعی برای آگهی اضافه کنید";

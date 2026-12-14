@@ -18,7 +18,7 @@ export const GET = handler(async (req: Request) => {
 
   if (q.trim() || hasFilters) {
     return ok({
-      items: await searchRegions(q, hasFilters ? 250 : 60, {
+      items: await searchRegions(q, hasFilters ? 300 : 60, {
         provinceId,
         cityId,
         parentId,

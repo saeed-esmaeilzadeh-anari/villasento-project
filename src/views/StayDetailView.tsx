@@ -779,7 +779,7 @@ function BookingCard({
 
 // ───────────────────────── گالری ─────────────────────────
 
-function StayGallery({ images, title, onOpenAll }: { images: string[]; title: string; onOpenAll: () => void }) {
+function StayGallery({ images, title, onOpenAll }: { images: string[]; title: string; onOpenAll: (index?: number) => void }) {
   if (!images.length) {
     return (
       <div className="mt-4 rounded-2xl border border-dashed bg-muted/40 p-10 text-center text-sm text-muted-foreground">
@@ -790,22 +790,22 @@ function StayGallery({ images, title, onOpenAll }: { images: string[]; title: st
   const [main, ...rest] = images;
   return (
     <div className="mt-4 relative rounded-2xl overflow-hidden">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 h-[300px] md:h-[420px]">
-        <div className="relative overflow-hidden bg-muted">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 h-[260px] sm:h-[340px] md:h-[420px]">
+        <button type="button" onClick={() => onOpenAll(0)} aria-label="نمایش تصویر اصلی در گالری" className="relative overflow-hidden bg-muted text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
           <SmartImage src={main} alt={`${title} — تصویر اصلی`} className="h-full w-full object-cover hover:scale-105 transition-transform duration-500" eager />
-        </div>
+        </button>
         <div className="hidden md:grid grid-cols-2 grid-rows-2 gap-1.5">
           {rest.slice(0, 4).map((img, i) => (
-            <div key={i} className="relative overflow-hidden bg-muted">
+            <button key={img + i} type="button" onClick={() => onOpenAll(i + 1)} aria-label={"نمایش تصویر " + faNum(i + 2)} className="relative min-h-0 overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
               <SmartImage src={img} alt={`${title} — تصویر ${faNum(i + 2)}`} className="h-full w-full object-cover hover:scale-105 transition-transform duration-500" eager={false} />
-            </div>
+            </button>
           ))}
         </div>
       </div>
       {images.length > 1 && (
         <button
           type="button"
-          onClick={onOpenAll}
+          onClick={() => onOpenAll(0)}
           className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-xl bg-background/90 backdrop-blur border px-3.5 py-2 text-xs font-black hover:border-primary/40 transition-colors"
         >
           <Images className="h-4 w-4" /> مشاهده همه {faNum(images.length)} تصویر

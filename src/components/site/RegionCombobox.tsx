@@ -59,20 +59,23 @@ export function RegionCombobox({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
 
-  const normalizedTypes = useMemo(
-    () => (Array.isArray(type) ? type : type ? [type] : []).map((item) => item.toUpperCase()).sort(),
-    [type],
-  );
-  const hasScope = Boolean(provinceId || cityId || parentId || normalizedTypes.length);
+  // Normalize array props into a stable primitive key. Callers commonly pass
+  // inline type arrays; using the array identity as a memo dependency would
+  // otherwise create a new query key on every render.
+  const normalizedTypeKey = (Array.isArray(type) ? type : type ? [type] : [])
+    .map((item) => item.toUpperCase())
+    .sort()
+    .join(",");
+  const hasScope = Boolean(provinceId || cityId || parentId || normalizedTypeKey);
   const searchParams = useMemo(() => {
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (provinceId) params.set("provinceId", provinceId);
     if (cityId) params.set("cityId", cityId);
     if (parentId) params.set("parentId", parentId);
-    if (normalizedTypes.length) params.set("type", normalizedTypes.join(","));
+    if (normalizedTypeKey) params.set("type", normalizedTypeKey);
     return params.toString();
-  }, [q, provinceId, cityId, parentId, normalizedTypes]);
+  }, [q, provinceId, cityId, parentId, normalizedTypeKey]);
 
   const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["regions-search", searchParams],

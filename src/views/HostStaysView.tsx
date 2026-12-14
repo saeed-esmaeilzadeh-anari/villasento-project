@@ -984,7 +984,7 @@ export function HostStaysView() {
                     {cityRegionOption?.path && <span className="block text-[10px] text-muted-foreground">مسیر انتخاب‌شده: {cityRegionOption.path}</span>}
                     {!cityRegionOption && legacyCity && <span className="block text-[10px] text-muted-foreground">شهر فعلی از اطلاعات قدیمی: {legacyCity.provinceName} ← {legacyCity.name}؛ برای تغییر، شهر متناظر را از فهرست مناطق انتخاب کنید.</span>}
                   </Field>
-                  <Field label="منطقه / محدوده (اختیاری)">
+                  <Field label="منطقه / محدوده (اختیاری)" hint="همه محدوده‌های فعالِ مرتبط با شهر جستجو می‌شوند؛ نام‌های محلی و نام‌های جایگزین نیز قابل جستجو هستند.">
                     <RegionCombobox
                       value={form.regionOption}
                       onChange={(region) => setForm((current) => ({
@@ -996,10 +996,10 @@ export function HostStaysView() {
                       }))}
                       provinceId={form.provinceRegionId || undefined}
                       cityId={form.cityId || undefined}
-                      parentId={form.cityRegionId || undefined}
+                      parentId={form.cityId ? undefined : form.cityRegionId || undefined}
                       type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
                       disabled={!form.provinceRegionId || (!form.cityRegionId && !form.cityId) || regionsTreeQuery.isError}
-                      placeholder="ابتدا استان و شهر را انتخاب کنید"
+                      placeholder="جستجوی محدوده مانند رضویه، ناظریه، چهارفصل یا شاهنامه"
                       emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
                     />
                     {regionsTreeQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت ساختار مناطق…</span>}

@@ -272,6 +272,7 @@ export function HostStaysView() {
     return flat;
   }, [regionsTreeQuery.data]);
   const cityRegionNode = flatRegions.find((region) => region.id === form.cityRegionId && region.type === "CITY") ?? null;
+  const legacyCity = provinceOptions.flatMap((province) => province.cities.map((city) => ({ ...city, provinceName: province.name }))).find((city) => city.id === form.cityId) ?? null;
   const cityRegionOption: RegionOption | null = cityRegionNode ? {
     id: cityRegionNode.id,
     name: cityRegionNode.name,
@@ -962,7 +963,8 @@ export function HostStaysView() {
                     {regionsTreeQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت شهرها…</span>}
                     {form.provinceId && regionsTreeQuery.data && !form.provinceRegionId && <span className="block text-[10px] text-destructive">برای این استان، گره فعال متناظر در ساختار مناطق پیدا نشد؛ انتخاب شهر تا اصلاح داده‌های جغرافیایی غیرفعال است.</span>}
                     {regionsTreeQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت شهرها ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void regionsTreeQuery.refetch()}>تلاش مجدد</Button></div>}
-                    {cityRegionOption?.path && <span className="block text-[10px] text-muted-foreground">{cityRegionOption.path}</span>}
+                    {cityRegionOption?.path && <span className="block text-[10px] text-muted-foreground">مسیر انتخاب‌شده: {cityRegionOption.path}</span>}
+                    {!cityRegionOption && legacyCity && <span className="block text-[10px] text-muted-foreground">شهر فعلی از اطلاعات قدیمی: {legacyCity.provinceName} ← {legacyCity.name}؛ برای تغییر، شهر متناظر را از فهرست مناطق انتخاب کنید.</span>}
                   </Field>
                   <Field label="منطقه / محدوده (اختیاری)">
                     <RegionCombobox

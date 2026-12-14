@@ -149,7 +149,7 @@ export function ListingForm({ editId }: { editId?: string }) {
   });
 
   // real region tree from the database (hierarchical location picker)
-  const { data: regionsData, isError: regionsError } = useQuery({
+  const { data: regionsData, isError: regionsError, isLoading: regionsLoading, refetch: refetchRegions } = useQuery({
     queryKey: ["regions-tree"],
     queryFn: () => api.get<RegionsTree>("/api/regions"),
     staleTime: 10 * 60 * 1000,
@@ -937,17 +937,19 @@ export function ListingForm({ editId }: { editId?: string }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <Field label="استان" required>
                 <Select
-                  value={regionProvince?.id || "all"}
+                  value={regionProvince?.id ?? ""}
                   onValueChange={(v) => setForm((f) => ({ ...f, provinceId: v, countyId: "", cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
                 >
-                  <SelectTrigger><SelectValue placeholder="انتخاب استان" /></SelectTrigger>
+                  <SelectTrigger disabled={regionsLoading || regionsError || regionProvinces.length === 0}><SelectValue placeholder="انتخاب استان" /></SelectTrigger>
                   <SelectContent>
                     {regionProvinces.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
-
             </div>
+            {regionsLoading && <p className="text-[11px] text-muted-foreground" role="status">در حال دریافت فهرست استان‌ها…</p>}
+            {regionsError && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"><span>دریافت ساختار جغرافیایی ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void refetchRegions()}>تلاش مجدد</Button></div>}
+            {!regionsLoading && !regionsError && regionsData && regionProvinces.length === 0 && <p className="text-[11px] text-muted-foreground">استان فعالی در ساختار جغرافیایی ثبت نشده است.</p>}
 
             <Field label="شهر" required>
               <RegionCombobox
@@ -959,6 +961,8 @@ export function ListingForm({ editId }: { editId?: string }) {
                 placeholder="ابتدا استان را انتخاب کنید"
                 emptyHint="در این استان شهری با این نام ثبت نشده است."
               />
+              {cityRegionSel?.path && <p className="text-[11px] text-muted-foreground mt-1.5">مسیر انتخاب‌شده: {cityRegionSel.path}</p>}
+              {!cityRegionSel && city?.name && <p className="text-[11px] text-muted-foreground mt-1.5">شهر فعلی از اطلاعات قدیمی ملک: {province?.name} ← {city.name}؛ برای تغییر، شهر متناظر را از فهرست مناطق انتخاب کنید.</p>}
             </Field>
 
             <Field label="منطقه / محدوده (اختیاری)" hint="پس از انتخاب استان و شهر، فقط محدوده‌های ثبت‌شده همان شهر نمایش داده می‌شوند.">

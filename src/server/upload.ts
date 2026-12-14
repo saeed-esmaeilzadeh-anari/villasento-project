@@ -1,4 +1,4 @@
-import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { mkdir, writeFile, unlink, readFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep, isAbsolute } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ApiError, badRequest } from "./http";
@@ -211,26 +211,53 @@ export async function saveVideo(file: File, _folder = "videos"): Promise<VideoUp
   return { url: `/api/files/${ym}/${name}`, size: buf.length, kind };
 }
 
-/** Delete only files below the configured upload root. */
-export async function removeUpload(url: string): Promise<boolean> {
+function safeUploadPath(url: string): string | null {
   const match = /^\/api\/files\/(\d{4}-\d{2})\/([a-z0-9]+\.(?:webp|jpg|png|mp4|webm))$/i.exec(url);
-  if (!match) return false;
-
+  if (!match) return null;
   const fullPath = resolve(UPLOAD_ROOT, match[1], match[2]);
   const pathFromRoot = relative(UPLOAD_ROOT, fullPath);
   const segments = pathFromRoot.split(sep);
   if (
-    !pathFromRoot ||
-    isAbsolute(pathFromRoot) ||
-    pathFromRoot === ".." ||
-    pathFromRoot.startsWith(`..${sep}`) ||
-    segments.length !== 2 ||
-    segments[0] !== match[1] ||
-    segments[1] !== match[2]
-  ) return false;
+    !pathFromRoot || isAbsolute(pathFromRoot) || pathFromRoot === ".." ||
+    pathFromRoot.startsWith(`..${sep}`) || segments.length !== 2 ||
+    segments[0] !== match[1] || segments[1] !== match[2]
+  ) return null;
+  return fullPath;
+}
 
+/**
+ * Store the authenticated uploader beside the media file. The sidecar lives
+ * outside the public file route and avoids a schema migration for upload ownership.
+ */
+export async function registerUploadOwner(url: string, userId: string): Promise<void> {
+  if (!userId.trim()) throw badRequest("مالک آپلود معتبر نیست");
+  const fullPath = safeUploadPath(url);
+  if (!fullPath) throw badRequest("آدرس فایل بارگذاری‌شده معتبر نیست");
+  await persistUpload(`${fullPath}.owner`, Buffer.from(userId, "utf8"));
+}
+
+/** Legacy assets without sidecar ownership are not treated as owned by arbitrary users. */
+export async function isUploadOwner(url: string, userId: string): Promise<boolean> {
+  const fullPath = safeUploadPath(url);
+  if (!fullPath || !userId.trim()) return false;
+  try {
+    const owner = (await readFile(`${fullPath}.owner`, "utf8")).trim();
+    return owner === userId;
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") console.error("[UPLOAD_OWNER_READ_ERROR]", error);
+    return false;
+  }
+}
+
+/** Delete only files below the configured upload root. */
+export async function removeUpload(url: string): Promise<boolean> {
+  const fullPath = safeUploadPath(url);
+  if (!fullPath) return false;
   try {
     await unlink(fullPath);
+    await unlink(`${fullPath}.owner`).catch((error) => {
+      if (errorCode(error) !== "ENOENT") console.error("[UPLOAD_OWNER_DELETE_ERROR]", error);
+    });
     return true;
   } catch (error) {
     if (errorCode(error) === "ENOENT") return false;

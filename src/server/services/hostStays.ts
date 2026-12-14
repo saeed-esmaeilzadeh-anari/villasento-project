@@ -153,7 +153,7 @@ async function validAmenities(keys: string[]) {
 
 const stayInclude = {
   city: { include: { province: { select: { name: true } } } },
-  region: { select: { id: true, name: true, nameEn: true } },
+  region: { select: { id: true, name: true, nameEn: true, type: true, lat: true, lng: true, geoStatus: true, legacyCityId: true } },
   images: { orderBy: { sort: "asc" as const }, select: { url: true } },
   amenities: { include: { amenity: { select: { key: true, name: true, icon: true } } } },
   _count: { select: { bookings: true } },
@@ -163,7 +163,7 @@ type HostStayRow = {
   id: string; code: string; slug: string | null; title: string; description: string;
   type: string; status: string; cityId: string | null;
   city: { name: string; province: { name: string } | null } | null;
-  regionId: string | null; region: { id: string; name: string; nameEn: string } | null;
+  regionId: string | null; region: { id: string; name: string; nameEn: string; type: string; lat: number | null; lng: number | null; geoStatus: string; legacyCityId: string | null } | null;
   address: string; lat: number | null; lng: number | null; buildArea: number | null; landArea: number | null;
   bedrooms: number; bathrooms: number; floors: number; capacity: number; beds: number;
   basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number; minNights: number;
@@ -189,6 +189,10 @@ function mapHostStay(p: HostStayRow) {
     province: p.city?.province?.name ?? null,
     regionId: p.regionId,
     regionName: p.region?.name ?? null,
+    regionInfo: p.region ? {
+      id: p.region.id, name: p.region.name, nameEn: p.region.nameEn, type: p.region.type,
+      lat: p.region.lat, lng: p.region.lng, geoStatus: p.region.geoStatus, legacyCityId: p.region.legacyCityId,
+    } : null,
     address: p.address,
     lat: p.lat,
     lng: p.lng,

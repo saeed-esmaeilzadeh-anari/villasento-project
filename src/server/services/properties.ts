@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { isRegionWithinSelectedCity } from "@/lib/region-location";
 import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import { requireUser, type SafeUser } from "../session";
@@ -608,8 +609,8 @@ async function resolveLocation(input: ListingInput) {
       : null;
   }
 
-  if (selectedRegion && cityRegion && !path.some((item) => item.id === cityRegion.id)) {
-    throw badRequest("منطقه انتخاب‌شده زیرمجموعه شهر انتخاب‌شده نیست");
+  if (selectedRegion && cityRegion && !isRegionWithinSelectedCity(path, cityRegion)) {
+    throw badRequest("منطقه انتخاب‌شده به شهر انتخاب‌شده متصل نیست");
   }
   if (provinceRegion && anchor) {
     const linkedProvince = path.some((item) => item.id === provinceRegion.id) || anchor.provinceId === provinceRegion.id;

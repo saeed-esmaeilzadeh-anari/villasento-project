@@ -278,6 +278,64 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
       });
       await createRegionChunks(ruralRows);
 
+      // Make the Mashhad locality "Shahnameh" available to both creation forms
+      // without requiring a manual production seed command. The locality is
+      // attached to the real Mashhad City node; no unverified coordinates are
+      // guessed or written.
+      const mashhadProvince = NATIONAL_REGIONS.provinces.find(
+        (province) => normalizeAdministrativeName(province.name) === "خراسان رضوی",
+      );
+      const mashhadProvinceRegionId = mashhadProvince ? provinceIds.get(mashhadProvince.id) : undefined;
+      const mashhadCityRegion = mashhadProvinceRegionId
+        ? await db.region.findFirst({
+            where: { name: "مشهد", type: "CITY", provinceId: mashhadProvinceRegionId, isActive: true },
+            select: { id: true, provinceId: true, legacyCityId: true },
+          })
+        : null;
+      if (mashhadCityRegion?.provinceId) {
+        // Preserve the old City foreign key where the legacy lookup table has
+        // a matching Mashhad record. New Region-only installations still work
+        // through the direct parent link when no legacy City exists.
+        const mashhadLegacyProvince = await db.province.findFirst({
+          where: { name: "خراسان رضوی" },
+          select: { id: true },
+        });
+        const legacyMashhadCity = mashhadLegacyProvince
+          ? await db.city.findFirst({
+              where: { name: "مشهد", provinceId: mashhadLegacyProvince.id },
+              select: { id: true },
+            })
+          : null;
+        const mashhadLegacyCityId = mashhadCityRegion.legacyCityId ?? legacyMashhadCity?.id ?? null;
+        if (mashhadLegacyCityId && mashhadCityRegion.legacyCityId !== mashhadLegacyCityId) {
+          await db.region.update({
+            where: { id: mashhadCityRegion.id },
+            data: { legacyCityId: mashhadLegacyCityId },
+          });
+        }
+
+        const shahnamehData = {
+          name: "شاهنامه",
+          type: "AREA",
+          altNames: "بلوار شاهنامه|شاهنامه مشهد",
+          parentId: mashhadCityRegion.id,
+          provinceId: mashhadCityRegion.provinceId,
+          lat: null,
+          lng: null,
+          geoStatus: "UNVERIFIED",
+          isActive: true,
+          isFeatured: false,
+          sort: 50,
+          description: "محدوده/بلوار شاهنامه در محله فردوسی شهر مشهد. نام و انتساب شهری بر اساس نشانی‌های منتشرشده؛ مختصات دقیق ملک باید جداگانه از روی نقشه تعیین شود.",
+          legacyCityId: mashhadLegacyCityId,
+        };
+        await db.region.upsert({
+          where: { nameEn: "shahnameh" },
+          update: shahnamehData,
+          create: { ...shahnamehData, nameEn: "shahnameh" },
+        });
+      }
+
       console.info("[regions] national administrative hierarchy ready", {
         provinces: NATIONAL_REGIONS.provinces.length,
         counties: NATIONAL_REGIONS.counties.length,
@@ -403,6 +461,8 @@ export type RegionSearchFilters = {
   cityId?: string;
   parentId?: string;
   type?: string[];
+  /** Excludes structural parent levels while allowing future locality types. */
+  excludeType?: string[];
 };
 
 /** Public: search by Persian/Latin/alternative names and real hierarchy filters. */
@@ -431,11 +491,21 @@ export async function searchRegions(q: string, limit = 50, filters: RegionSearch
       if (filters.provinceId && !hasAncestor(r, (ancestor) =>
         ancestor.id === filters.provinceId || r.provinceId === filters.provinceId
       )) return false;
-      if (filters.parentId && !hasAncestor(r, (ancestor) => ancestor.id === filters.parentId)) return false;
-      if (filters.cityId && !hasAncestor(r, (ancestor) =>
-        ancestor.id === filters.cityId || ancestor.legacyCityId === filters.cityId
-      )) return false;
+      // A city scope may be supplied by the modern Region city node, the
+      // legacy City id, or both. Treat those two identifiers as alternative
+      // links: older curated corridors can be siblings of the City node while
+      // still carrying its explicit legacyCityId relation.
+      if (filters.parentId || filters.cityId) {
+        const matchesParent = filters.parentId
+          ? hasAncestor(r, (ancestor) => ancestor.id === filters.parentId)
+          : false;
+        const matchesLegacyCity = filters.cityId
+          ? hasAncestor(r, (ancestor) => ancestor.id === filters.cityId || ancestor.legacyCityId === filters.cityId)
+          : false;
+        if (!matchesParent && !matchesLegacyCity) return false;
+      }
       if (filters.type?.length && !filters.type.includes(r.type)) return false;
+      if (filters.excludeType?.includes(r.type)) return false;
       if (!needle) return true;
       if (norm(r.name).includes(needle)) return true;
       if (r.nameEn.toLowerCase().includes(needle)) return true;

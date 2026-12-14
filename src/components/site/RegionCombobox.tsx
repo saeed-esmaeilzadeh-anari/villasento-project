@@ -41,6 +41,7 @@ export function RegionCombobox({
   cityId,
   parentId,
   type,
+  excludeType,
 }: {
   value: RegionOption | null;
   onChange: (r: RegionOption | null) => void;
@@ -55,6 +56,8 @@ export function RegionCombobox({
   cityId?: string;
   parentId?: string;
   type?: string | string[];
+  /** Exclude structural levels while returning every other local region type. */
+  excludeType?: string | string[];
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -66,7 +69,11 @@ export function RegionCombobox({
     .map((item) => item.toUpperCase())
     .sort()
     .join(",");
-  const hasScope = Boolean(provinceId || cityId || parentId || normalizedTypeKey);
+  const normalizedExcludeTypeKey = (Array.isArray(excludeType) ? excludeType : excludeType ? [excludeType] : [])
+    .map((item) => item.toUpperCase())
+    .sort()
+    .join(",");
+  const hasScope = Boolean(provinceId || cityId || parentId || normalizedTypeKey || normalizedExcludeTypeKey);
   const searchParams = useMemo(() => {
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
@@ -74,8 +81,9 @@ export function RegionCombobox({
     if (cityId) params.set("cityId", cityId);
     if (parentId) params.set("parentId", parentId);
     if (normalizedTypeKey) params.set("type", normalizedTypeKey);
+    if (normalizedExcludeTypeKey) params.set("excludeType", normalizedExcludeTypeKey);
     return params.toString();
-  }, [q, provinceId, cityId, parentId, normalizedTypeKey]);
+  }, [q, provinceId, cityId, parentId, normalizedTypeKey, normalizedExcludeTypeKey]);
 
   const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["regions-search", searchParams],

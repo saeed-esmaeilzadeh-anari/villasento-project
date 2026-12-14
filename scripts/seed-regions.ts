@@ -54,6 +54,18 @@ const TREE: RegionDef = {
           lat: 36.29749, lng: 59.60592,
           isFeatured: false,
           description: "شهر مشهد، مرکز شهرستان؛ ارتباط با مدل شهر (City) قدیمی سامانه حفظ شده است.",
+          children: [
+            {
+              name: "شاهنامه",
+              nameEn: "shahnameh",
+              type: "AREA",
+              altNames: ["بلوار شاهنامه", "شاهنامه مشهد"],
+              geoStatus: "UNVERIFIED",
+              // Address-based locality in the Ferdowsi area; exact property pins
+              // must be selected independently and are intentionally not inferred.
+              description: "محدوده/بلوار شاهنامه در محله فردوسی شهر مشهد. نام و انتساب شهری بر اساس نشانی‌های منتشرشده؛ مختصات دقیق ملک باید جداگانه از روی نقشه تعیین شود.",
+            },
+          ],
         },
         {
           name: "جاده سنتو",
@@ -326,18 +338,14 @@ async function seedNode(node: RegionDef, parentId: string | null, provinceId: st
     description: node.description ?? "",
     parentId,
     provinceId,
+    legacyCityId,
   };
   const region = await db.region.upsert({
     where: { nameEn: node.nameEn },
     update: data,
-    create: { ...data, nameEn: node.nameEn, legacyCityId },
+    create: { ...data, nameEn: node.nameEn },
   });
   upserted++;
-
-  // legacy link: شهر مشهد ↔ مدل City قدیمی (برای سازگاری فیلترهای قبلی)
-  if (node.nameEn === "mashhad" && legacyCityId && region.legacyCityId !== legacyCityId) {
-    await db.region.update({ where: { id: region.id }, data: { legacyCityId } });
-  }
 
   for (const child of node.children ?? []) {
     await seedNode(child, region.id, provinceId ?? region.id, legacyCityId);

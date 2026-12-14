@@ -53,7 +53,7 @@ type FormState = {
   landArea: string; buildArea: string; bedrooms: string; bathrooms: string;
   floors: string; buildYear: string; documentStatus: string; amenities: string[]; amenitiesExtra: string;
   salePrice: string; rahnAmount: string; rentAmount: string; negotiable: boolean; paymentTerms: string;
-  provinceId: string; countyId: string; cityRegionId: string; cityId: string; areaId: string;
+  provinceId: string; cityRegionId: string; cityId: string; areaId: string;
   regionId: string; regionName: string; regionSlug: string; regionLat: number | null; regionLng: number | null;
   address: string; lat: number | null; lng: number | null;
   images: string[]; mainImage: number; videos: PropertyVideo[]; tourUrl: string;
@@ -75,7 +75,7 @@ const initialForm: FormState = {
   landArea: "", buildArea: "", bedrooms: "2", bathrooms: "1", floors: "1",
   buildYear: "", documentStatus: "MALIKI", amenities: [], amenitiesExtra: "",
   salePrice: "", rahnAmount: "", rentAmount: "", negotiable: false, paymentTerms: "",
-  provinceId: "", countyId: "", cityRegionId: "", cityId: "", areaId: "",
+  provinceId: "", cityRegionId: "", cityId: "", areaId: "",
   regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null,
   address: "", lat: null, lng: null,
   images: [], mainImage: 0, videos: [], tourUrl: "",
@@ -157,15 +157,13 @@ export function ListingForm({ editId }: { editId?: string }) {
     retry: 1,
   });
   const regionProvinces = (regionsData?.tree ?? []).filter((r) => r.type === "PROVINCE");
-  const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? null;
-  const regionCounties = regionProvince?.children.filter((region) => region.type === "COUNTY") ?? [];
-  const regionCounty = regionCounties.find((region) => region.id === form.countyId) ?? null;
+  const regionProvince = regionProvinces.find((province) => province.id === form.provinceId) ?? null;
   // New listings start in the site's primary market. Resolve the default
-  // road together with its actual Province, County and City ancestors.
+  // road together with its actual Province and City ancestors.
   useEffect(() => {
     if (!regionsData?.tree?.length || editId) return;
     setForm((current) => {
-      if (current.provinceId || current.countyId || current.cityRegionId || current.regionId) return current;
+      if (current.provinceId || current.cityRegionId || current.regionId) return current;
       const findById = (nodes: RegionNodeT[], id: string): RegionNodeT | null => {
         for (const node of nodes) {
           if (node.id === id) return node;
@@ -191,7 +189,6 @@ export function ListingForm({ editId }: { editId?: string }) {
           currentNode = currentNode.parentId ? findById(regionsData.tree, currentNode.parentId) : null;
         }
         const province = path.find((node) => node.type === "PROVINCE");
-        const county = path.find((node) => node.type === "COUNTY");
         const cityNode = path.find((node) => node.type === "CITY");
         const linkedCityNode = cityNode ?? (corridor.legacyCityId
           ? findByName(regionsData.tree, (node) => node.type === "CITY" && node.legacyCityId === corridor.legacyCityId)
@@ -199,7 +196,6 @@ export function ListingForm({ editId }: { editId?: string }) {
         return {
           ...current,
           provinceId: province?.id ?? "",
-          countyId: county?.id ?? "",
           cityRegionId: linkedCityNode?.id ?? "",
           cityId: linkedCityNode?.legacyCityId ?? corridor.legacyCityId ?? "",
           ...(linkedCityNode ? { regionId: corridor.id } : {}),
@@ -212,10 +208,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       const province = regionsData.tree.find((node) =>
         node.type === "PROVINCE" && normalizeAdministrativeNameForForm(node.name) === "خراسان رضوی"
       );
-      const county = province?.children.find((node) =>
-        node.type === "COUNTY" && normalizeAdministrativeNameForForm(node.name) === "مشهد"
-      );
-      return province ? { ...current, provinceId: province.id, countyId: county?.id ?? "" } : current;
+      return province ? { ...current, provinceId: province.id } : current;
     });
   }, [regionsData, editId]);
 
@@ -239,7 +232,6 @@ export function ListingForm({ editId }: { editId?: string }) {
     : form.regionId
       ? { id: form.regionId, name: form.regionName, nameEn: form.regionSlug, typeLabel: "", path: "", lat: form.regionLat, lng: form.regionLng, geoStatus: "VERIFIED" }
       : null;
-  const regionSubs = regionNode?.children ?? [];
   const cityRegionNode = flatRegions.find((node) => node.id === form.cityRegionId && node.type === "CITY") ?? null;
   const cityRegionSel: RegionOption | null = cityRegionNode ? nodeToOption(cityRegionNode) : null;
 
@@ -268,11 +260,9 @@ export function ListingForm({ editId }: { editId?: string }) {
       parentId = parent.parentId;
     }
     const provinceNode = ancestors.find((item) => item.type === "PROVINCE");
-    const countyNode = ancestors.find((item) => item.type === "COUNTY");
     setForm((current) => ({
       ...current,
       provinceId: provinceNode?.id ?? current.provinceId,
-      countyId: countyNode?.id ?? current.countyId,
       cityRegionId: node.id,
       cityId: node.legacyCityId ?? "",
       regionId: "",
@@ -300,13 +290,11 @@ export function ListingForm({ editId }: { editId?: string }) {
         parentId = parent.parentId;
       }
       const provinceNode = ancestors.find((item) => item.type === "PROVINCE");
-      const countyNode = ancestors.find((item) => item.type === "COUNTY");
-      const cityNode = ancestors.find((item) => item.type === "CITY");
+        const cityNode = ancestors.find((item) => item.type === "CITY");
       setForm((f) => ({
         ...f,
         regionId: r.id, regionName: r.name, regionSlug: r.nameEn, regionLat: r.lat, regionLng: r.lng,
         provinceId: provinceNode?.id ?? f.provinceId,
-        countyId: countyNode?.id ?? f.countyId,
         cityRegionId: cityNode?.id ?? f.cityRegionId,
         // Preserve the historic City link for existing filters and listings.
         cityId: r.legacyCityId ?? cityNode?.legacyCityId ?? f.cityId,
@@ -352,7 +340,6 @@ export function ListingForm({ editId }: { editId?: string }) {
     const storedProvinceNode = storedPath.find((node) => node.type === "PROVINCE")
       ?? flatRegions.find((node) => node.type === "PROVINCE" && province && normalizeAdministrativeNameForForm(node.name) === normalizeAdministrativeNameForForm(province.name))
       ?? null;
-    const storedCountyNode = storedPath.find((node) => node.type === "COUNTY") ?? null;
     setEditStatus(p.status);
     setForm((f) => ({
       ...f,
@@ -363,7 +350,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
       salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
       negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
-      provinceId: storedProvinceNode?.id ?? "", countyId: storedCountyNode?.id ?? "",
+      provinceId: storedProvinceNode?.id ?? "",
       cityRegionId: storedCityNode?.id ?? "", cityId: city?.id ?? storedCityNode?.legacyCityId ?? "",
       regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
       regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
@@ -946,38 +933,15 @@ export function ListingForm({ editId }: { editId?: string }) {
         {/* STEP 3 — location (hierarchical region system, real DB data) */}
         {step === 3 && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4">
               <Field label="استان" required>
                 <Select
                   value={regionProvince?.id ?? ""}
-                  onValueChange={(v) => setForm((f) => ({ ...f, provinceId: v, countyId: "", cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, provinceId: v, cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
                 >
                   <SelectTrigger disabled={regionsLoading || regionsError || regionProvinces.length === 0}><SelectValue placeholder="انتخاب استان" /></SelectTrigger>
                   <SelectContent>
                     {regionProvinces.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="شهرستان" required={regionCounties.length > 0}>
-                <Select
-                  value={regionCounty?.id ?? ""}
-                  disabled={!regionProvince || regionCounties.length === 0}
-                  onValueChange={(value) => setForm((current) => ({
-                    ...current,
-                    countyId: value,
-                    cityRegionId: "",
-                    cityId: "",
-                    regionId: "",
-                    regionName: "",
-                    regionSlug: "",
-                    regionLat: null,
-                    regionLng: null,
-                    areaId: "",
-                  }))}
-                >
-                  <SelectTrigger><SelectValue placeholder={regionProvince ? (regionCounties.length ? "انتخاب شهرستان" : "برای این استان شهرستان جداگانه ثبت نشده") : "ابتدا استان را انتخاب کنید"} /></SelectTrigger>
-                  <SelectContent>
-                    {regionCounties.map((county) => <SelectItem key={county.id} value={county.id}>{county.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
@@ -991,17 +955,16 @@ export function ListingForm({ editId }: { editId?: string }) {
                 value={cityRegionSel}
                 onChange={pickCityRegion}
                 provinceId={form.provinceId || undefined}
-                parentId={form.countyId || undefined}
                 type="CITY"
-                disabled={!form.provinceId || (regionCounties.length > 0 && !form.countyId)}
-                placeholder={regionCounties.length > 0 ? "ابتدا استان و شهرستان را انتخاب کنید" : "ابتدا استان را انتخاب کنید"}
-                emptyHint="در این شهرستان شهر فعالی ثبت نشده است."
+                disabled={!form.provinceId}
+                placeholder="ابتدا استان را انتخاب کنید"
+                emptyHint="در این استان شهری با این نام یافت نشد."
               />
               {cityRegionSel?.path && <p className="text-[11px] text-muted-foreground mt-1.5">مسیر انتخاب‌شده: {cityRegionSel.path}</p>}
               {!cityRegionSel && city?.name && <p className="text-[11px] text-muted-foreground mt-1.5">شهر فعلی از اطلاعات قدیمی ملک: {province?.name} ← {city.name}؛ برای تغییر، شهر متناظر را از فهرست مناطق انتخاب کنید.</p>}
             </Field>
 
-            <Field label="منطقه / محدوده (اختیاری)" hint="پس از انتخاب استان و شهر، فقط محدوده‌های ثبت‌شده همان شهر نمایش داده می‌شوند.">
+            <Field label="منطقه / محدوده (اختیاری)" hint="همه محدوده‌های فعالِ مرتبط با شهر جستجو می‌شوند؛ نام‌های محلی و نام‌های جایگزین نیز قابل جستجو هستند.">
               <RegionCombobox
                 value={regionSel}
                 onChange={pickRegion}
@@ -1009,7 +972,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 cityId={form.cityId || undefined}
                 parentId={form.cityRegionId || undefined}
                 disabled={!form.cityRegionId && !form.cityId}
-                type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
+                excludeType={["COUNTRY", "PROVINCE", "COUNTY", "CITY"]}
                 placeholder="جستجوی منطقه در شهر انتخاب‌شده"
                 emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
               />
@@ -1017,30 +980,6 @@ export function ListingForm({ editId }: { editId?: string }) {
                 <p className="text-[11px] text-muted-foreground mt-1.5">محدوده انتخابی: {regionSel.path || regionSel.name}</p>
               )}
             </Field>
-
-            {regionSubs.length > 0 && (
-              <Field label="روستا / زیرمجموعه" hint={`زیرمجموعه‌های «${regionSel?.name}» — انتخاب یکی به‌عنوان محدوده دقیق‌تر`}>
-                <Select
-                  value={form.regionId || "self"}
-                  onValueChange={(v) => {
-                    if (v === "self") return;
-                    const child = regionSubs.find((r) => r.id === v);
-                    if (child) pickRegion(nodeToOption(child));
-                  }}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent className="max-h-56">
-                    <SelectItem value="self">همه {regionSel?.name}</SelectItem>
-                    {regionSubs.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>
-                        {r.name}
-                        {r.geoStatus === "UNVERIFIED" && <span className="text-[9px] text-amber-700 bg-amber-100 rounded px-1 mr-1">نیازمند بررسی</span>}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
 
             <Field label="آدرس دقیق">
               <Input value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="نشانی کامل ملک" />

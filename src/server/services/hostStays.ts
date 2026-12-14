@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { isRegionWithinSelectedCity } from "@/lib/region-location";
 import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import type { SafeUser } from "../session";
@@ -139,8 +140,8 @@ async function resolveStayLocation(input: HostStayInput) {
       : null;
   }
 
-  if (region && cityRegion && !regionPath.some((item) => item.id === cityRegion.id)) {
-    throw badRequest("منطقه انتخاب‌شده زیرمجموعه شهر انتخاب‌شده نیست");
+  if (region && cityRegion && !isRegionWithinSelectedCity(regionPath, cityRegion)) {
+    throw badRequest("منطقه انتخاب‌شده به شهر انتخاب‌شده متصل نیست");
   }
 
   const provinceRegion = input.provinceRegionId

@@ -14,15 +14,17 @@ export const GET = handler(async (req: Request) => {
   const cityId = sp.get("cityId") ?? undefined;
   const parentId = sp.get("parentId") ?? undefined;
   const type = (sp.get("type") ?? "").split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
-  const hasFilters = Boolean(provinceId || cityId || parentId || type.length);
+  const excludeType = (sp.get("excludeType") ?? "").split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
+  const hasFilters = Boolean(provinceId || cityId || parentId || type.length || excludeType.length);
 
   if (q.trim() || hasFilters) {
     return ok({
-      items: await searchRegions(q, hasFilters ? 250 : 60, {
+      items: await searchRegions(q, hasFilters ? 300 : 60, {
         provinceId,
         cityId,
         parentId,
         type: type.length ? type : undefined,
+        excludeType: excludeType.length ? excludeType : undefined,
       }),
     });
   }

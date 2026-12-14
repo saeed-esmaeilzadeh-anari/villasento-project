@@ -9,6 +9,7 @@ const staySchema = z.object({
   type: z.enum(["VILLA", "GARDEN_VILLA", "GARDEN", "HOUSE", "APARTMENT"]),
   provinceId: z.string().optional(),
   provinceRegionId: z.string().optional(),
+  cityRegionId: z.string().optional(),
   cityId: z.string().optional(),
   regionId: z.string().optional(),
   address: z.string().trim().min(5).max(500),

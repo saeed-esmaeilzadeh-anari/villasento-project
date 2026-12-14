@@ -90,7 +90,7 @@ export function PersianTimePicker({ value, onChange, label, disabled, id }: Pers
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-center text-sm font-bold tracking-wider outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         />
       </label>
-      <p className="text-[10px] text-muted-foreground">مقدار ذخیره‌شده با اعداد انگلیسی و قالب ۲۴ ساعته است: <b dir="ltr">{safeValue}</b></p>
+      <p className="text-[10px] text-muted-foreground">مقدار ذخیره‌شده با اعداد انگلیسی و قالب ۲۴ ساعته است: <b dir="ltr">{toPersianDigits(safeValue)}</b></p>
     </div>
   );
 }

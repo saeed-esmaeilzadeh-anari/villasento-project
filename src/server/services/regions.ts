@@ -434,7 +434,7 @@ export async function searchRegions(q: string, limit = 50, filters: RegionSearch
       return alts.some((a) => a.includes(needle) || needle.includes(a));
     })
     .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fa"))
-    .slice(0, Math.max(1, Math.min(100, limit)));
+    .slice(0, Math.max(1, Math.min(300, limit)));
 }
 
 /** Region by Latin slug (active) with parent chain + real counts */

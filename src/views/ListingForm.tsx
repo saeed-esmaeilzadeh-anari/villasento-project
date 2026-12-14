@@ -968,7 +968,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 provinceId={form.provinceId || undefined}
                 cityId={form.cityId || undefined}
                 parentId={form.cityRegionId || undefined}
-                disabled={!form.cityRegionId}
+                disabled={!form.cityRegionId && !form.cityId}
                 type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
                 placeholder="جستجوی منطقه در شهر انتخاب‌شده"
                 emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."

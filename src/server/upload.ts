@@ -224,7 +224,7 @@ function safeUploadPath(url: string): string | null {
   const segments = pathFromRoot.split(sep);
   if (
     !pathFromRoot || isAbsolute(pathFromRoot) || pathFromRoot === ".." ||
-    pathFromRoot.startsWith(\`..\${sep}\`) || segments.length !== 2 ||
+    pathFromRoot.startsWith(`..${sep}`) || segments.length !== 2 ||
     segments[0] !== parts.month || segments[1] !== parts.name
   ) return null;
   return fullPath;
@@ -233,13 +233,13 @@ function safeUploadPath(url: string): string | null {
 function safeUploadOwnerPath(url: string): string | null {
   const parts = uploadPathParts(url);
   if (!parts) return null;
-  const ownerPath = resolve(UPLOAD_OWNER_ROOT, parts.month, \`\${parts.name}.owner\`);
+  const ownerPath = resolve(UPLOAD_OWNER_ROOT, parts.month, `${parts.name}.owner`);
   const pathFromRoot = relative(UPLOAD_OWNER_ROOT, ownerPath);
   const segments = pathFromRoot.split(sep);
   if (
     !pathFromRoot || isAbsolute(pathFromRoot) || pathFromRoot === ".." ||
-    pathFromRoot.startsWith(\`..\${sep}\`) || segments.length !== 2 ||
-    segments[0] !== parts.month || segments[1] !== \`\${parts.name}.owner\`
+    pathFromRoot.startsWith(`..${sep}`) || segments.length !== 2 ||
+    segments[0] !== parts.month || segments[1] !== `${parts.name}.owner`
   ) return null;
   return ownerPath;
 }
@@ -275,6 +275,7 @@ export async function removeUpload(url: string): Promise<boolean> {
     await unlink(fullPath);
     const ownerPath = safeUploadOwnerPath(url);
     if (ownerPath) await unlink(ownerPath).catch((error) => {
+      if (errorCode(error) !== "ENOENT") console.error("[UPLOAD_OWNER_DELETE_ERROR]", error);
     });
     return true;
   } catch (error) {

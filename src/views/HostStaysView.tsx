@@ -996,7 +996,7 @@ export function HostStaysView() {
                       }))}
                       provinceId={form.provinceRegionId || undefined}
                       cityId={form.cityId || undefined}
-                      parentId={form.cityId ? undefined : form.cityRegionId || undefined}
+                      parentId={form.cityRegionId || undefined}
                       type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
                       disabled={!form.provinceRegionId || (!form.cityRegionId && !form.cityId) || regionsTreeQuery.isError}
                       placeholder="جستجوی محدوده مانند رضویه، ناظریه، چهارفصل یا شاهنامه"

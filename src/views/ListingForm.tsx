@@ -132,6 +132,7 @@ export function ListingForm({ editId }: { editId?: string }) {
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
   const [draftRecovered, setDraftRecovered] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
   // Keep drafts isolated per account and per listing. Uploaded media URLs are
@@ -438,7 +439,9 @@ export function ListingForm({ editId }: { editId?: string }) {
           draftKey,
           JSON.stringify({ version: 1, savedAt: Date.now(), step, form }),
         );
+        setDraftSaved(true);
       } catch {
+        setDraftSaved(false);
         // Keep the listing workflow functional when browser storage is full
         // or unavailable.
       }
@@ -467,6 +470,7 @@ export function ListingForm({ editId }: { editId?: string }) {
     const media = localDraftMediaUrls(form);
     if (media.length) await Promise.allSettled(media.map((url) => deleteUpload(url)));
     setDraftRecovered(false);
+    setDraftSaved(false);
     if (editId) {
       // Re-read the canonical server record after removing unsaved local edits.
       window.location.reload();
@@ -578,6 +582,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         try { window.localStorage.removeItem(draftKey); } catch { /* storage is optional */ }
       }
       setDraftRecovered(false);
+      setDraftSaved(false);
       qc.invalidateQueries({ queryKey: ["my-listings"] });
       navigate(isAdminEditor ? "/admin/listings" : "/account/listings");
     } catch (e) {
@@ -774,7 +779,9 @@ export function ListingForm({ editId }: { editId?: string }) {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] text-muted-foreground">
             اطلاعات فرم به‌صورت خودکار و مخصوص حساب شما روی همین دستگاه ذخیره می‌شود.
-            {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره‌شده قبلی بازیابی شد.</span>}
+            {draftSaved && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره شد.</span>}
+            {!draftSaved && <span> ذخیره خودکار فعال است.</span>}
+            {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس قبلی بازیابی شد.</span>}
           </p>
           <Button type="button" size="sm" variant="outline" onClick={() => void discardLocalDraft()} disabled={busy}>
             <RotateCcw className="ml-1 h-3.5 w-3.5" /> حذف پیش‌نویس

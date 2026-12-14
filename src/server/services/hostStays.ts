@@ -134,7 +134,7 @@ async function resolveStayLocation(input: HostStayInput) {
     cursor = cursor.parentId
       ? await db.region.findFirst({
           where: { id: cursor.parentId, isActive: true },
-          select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+          select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
         })
       : null;
   }

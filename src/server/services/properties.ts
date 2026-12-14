@@ -582,7 +582,7 @@ async function resolveLocation(input: ListingInput) {
   const cityRegion = input.cityRegionId
     ? await db.region.findFirst({
         where: { id: input.cityRegionId, type: "CITY", isActive: true },
-        select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+        select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
       })
     : null;
   if (input.cityRegionId && !cityRegion) throw badRequest("شهر انتخابی در ساختار مناطق معتبر نیست");
@@ -603,7 +603,7 @@ async function resolveLocation(input: ListingInput) {
     cursor = cursor.parentId
       ? await db.region.findFirst({
           where: { id: cursor.parentId, isActive: true },
-          select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+          select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
         })
       : null;
   }

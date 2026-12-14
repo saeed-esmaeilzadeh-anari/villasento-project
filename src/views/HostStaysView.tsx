@@ -273,9 +273,6 @@ export function HostStaysView() {
   }, [regionsTreeQuery.data]);
   const provinceRegionOptions = flatRegions.filter((region) => region.type === "PROVINCE");
   const selectedProvinceRegion = provinceRegionOptions.find((region) => region.id === form.provinceRegionId) ?? null;
-  const legacyProvinceForSelection = selectedProvinceRegion
-    ? provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(selectedProvinceRegion.name)) ?? null
-    : null;
   const cityRegionNode = flatRegions.find((region) => region.id === form.cityRegionId && region.type === "CITY") ?? null;
   const legacyCity = provinceOptions.flatMap((province) => province.cities.map((city) => ({ ...city, provinceName: province.name }))).find((city) => city.id === form.cityId) ?? null;
   const cityRegionOption: RegionOption | null = cityRegionNode ? {

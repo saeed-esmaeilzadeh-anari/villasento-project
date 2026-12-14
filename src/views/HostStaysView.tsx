@@ -817,7 +817,7 @@ export function HostStaysView() {
                     <span className="block text-[10px] text-muted-foreground">{faDate(calendarTo)}</span>
                   </Field>
                   <Field label="قیمت اختصاصی این شب (تومان)" hint="خالی بگذارید تا قیمت پایه یا قیمت آخر هفته اعمال شود.">
-                    <Input inputMode="numeric" value={calendarPrice} onChange={(e) => setCalendarPrice(e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" />
+                    <CurrencyInput value={calendarPrice} onValueChange={setCalendarPrice} placeholder="مثلاً ۲۵۰۰۰۰۰" />
                   </Field>
                   <Field label="یادداشت میزبان">
                     <Input value={calendarNote} onChange={(e) => setCalendarNote(e.target.value)} maxLength={250} placeholder="مثلاً قیمت تعطیلات یا تعمیرات" />

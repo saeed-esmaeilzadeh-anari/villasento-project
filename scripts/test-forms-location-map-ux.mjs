@@ -26,6 +26,7 @@ assert.equal(toPersianDigits("14:30"), "۱۴:۳۰");
 assert.equal(normalizeTimeInput("۱۴:٣٠"), "14:30");
 assert.equal(normalizeTimeInput("23:00"), "23:00");
 assert.equal(isValidTime24Hour("00:00"), true);
+assert.equal(isValidTime24Hour("23:30"), true);
 assert.equal(isValidTime24Hour("23:59"), true);
 assert.equal(isValidTime24Hour("14:30"), true);
 assert.equal(isValidTime24Hour("24:00"), false);
@@ -57,6 +58,7 @@ assert.match(hostView, /const closeStayForm = \(\) => \{[\s\S]*?persistHostStayD
 const closeHostForm = hostView.slice(hostView.indexOf("const closeStayForm"), hostView.indexOf("const discardStayDraft"));
 assert.doesNotMatch(closeHostForm, /deleteUpload/, "closing the host form must not delete uploaded media");
 assert.match(hostView, /type="CITY"/);
+assert.match(hostView, /<CurrencyInput value=\{calendarPrice\}/);
 assert.match(hostView, /provinceId=\\{form\\.provinceRegionId/);
 assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
 assert.match(listingView, /discardLocalDraft/);

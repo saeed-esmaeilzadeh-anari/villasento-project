@@ -59,7 +59,7 @@ type StayBooking = {
 };
 
 const EMPTY: StayForm = {
-  title: "", description: "", type: "VILLA", provinceId: "", provinceRegionId: "", cityId: "", regionId: "", regionName: "", regionOption: null;
+  title: "", description: "", type: "VILLA", provinceId: "", provinceRegionId: "", cityId: "", regionId: "", regionName: "", regionOption: null,
   address: "", lat: "", lng: "", buildArea: "", landArea: "",
   bedrooms: "2", bathrooms: "1", floors: "1", capacity: "4", beds: "3",
   basePrice: "", weekendPrice: "", cleaningFee: "0", deposit: "0", minNights: "1",

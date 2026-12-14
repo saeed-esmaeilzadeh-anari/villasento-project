@@ -879,7 +879,7 @@ export function HostStaysView() {
                     : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
                 <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} disabled={saving || uploading} onClick={closeStayForm}>انصراف</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={closeStayForm}>انصراف</Button>
                   <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
                 </div>
               </div>

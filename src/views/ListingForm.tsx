@@ -480,8 +480,9 @@ export function ListingForm({ editId }: { editId?: string }) {
   };
 
   const tt = form.transactionType;
-  const province = lookups?.provinces.find((p) => p.id === form.provinceId);
-  const city = province?.cities.find((c) => c.id === form.cityId);
+  const legacyProvinceForCity = lookups?.provinces.find((item) => item.cities.some((cityItem) => cityItem.id === form.cityId));
+  const province = regionProvinces.find((item) => item.id === form.provinceId) ?? legacyProvinceForCity;
+  const city = cityRegionNode ?? legacyProvinceForCity?.cities.find((item) => item.id === form.cityId);
 
   const validateStep = (stepIndex: number): string | null => {
     switch (stepIndex) {
@@ -982,7 +983,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 cityId={form.cityId || undefined}
                 parentId={form.cityRegionId || undefined}
                 disabled={!form.cityRegionId}
-                type={["AREA", "ROAD", "VILLAGE", "DEHESTAN"]}
+                type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
                 placeholder="جستجوی منطقه در شهر انتخاب‌شده"
                 emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
               />

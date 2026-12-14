@@ -293,6 +293,27 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
           })
         : null;
       if (mashhadCityRegion?.provinceId) {
+        // Preserve the old City foreign key where the legacy lookup table has
+        // a matching Mashhad record. New Region-only installations still work
+        // through the direct parent link when no legacy City exists.
+        const mashhadLegacyProvince = await db.province.findFirst({
+          where: { name: "خراسان رضوی" },
+          select: { id: true },
+        });
+        const legacyMashhadCity = mashhadLegacyProvince
+          ? await db.city.findFirst({
+              where: { name: "مشهد", provinceId: mashhadLegacyProvince.id },
+              select: { id: true },
+            })
+          : null;
+        const mashhadLegacyCityId = mashhadCityRegion.legacyCityId ?? legacyMashhadCity?.id ?? null;
+        if (mashhadLegacyCityId && mashhadCityRegion.legacyCityId !== mashhadLegacyCityId) {
+          await db.region.update({
+            where: { id: mashhadCityRegion.id },
+            data: { legacyCityId: mashhadLegacyCityId },
+          });
+        }
+
         const shahnamehData = {
           name: "شاهنامه",
           type: "AREA",
@@ -306,7 +327,7 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
           isFeatured: false,
           sort: 50,
           description: "محدوده/بلوار شاهنامه در محله فردوسی شهر مشهد. نام و انتساب شهری بر اساس نشانی‌های منتشرشده؛ مختصات دقیق ملک باید جداگانه از روی نقشه تعیین شود.",
-          legacyCityId: mashhadCityRegion.legacyCityId,
+          legacyCityId: mashhadLegacyCityId,
         };
         await db.region.upsert({
           where: { nameEn: "shahnameh" },

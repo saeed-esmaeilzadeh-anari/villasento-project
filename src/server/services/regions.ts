@@ -308,6 +308,15 @@ async function fetchRegions(opts?: { includeInactive?: boolean }): Promise<Regio
   }) as unknown as Promise<RegionRow[]>;
 }
 
+/** Lightweight rows for autocomplete: counts are only needed by the public full tree. */
+async function fetchRegionsForSearch(): Promise<RegionRow[]> {
+  await ensureNationalAdministrativeRegions();
+  return db.region.findMany({
+    where: { isActive: true },
+    orderBy: [{ sort: "asc" }, { name: "asc" }],
+  }) as unknown as Promise<RegionRow[]>;
+}
+
 function buildPath(byId: Map<string, RegionRow>, node: RegionRow): string {
   const parts: string[] = [node.name];
   let cur = node.parentId;
@@ -399,7 +408,7 @@ export type RegionSearchFilters = {
 /** Public: search by Persian/Latin/alternative names and real hierarchy filters. */
 export async function searchRegions(q: string, limit = 50, filters: RegionSearchFilters = {}) {
   const term = q.trim();
-  const rows = await fetchRegions();
+  const rows = await fetchRegionsForSearch();
   const tree = buildTree(rows);
   const flat: RegionNode[] = [];
   const walk = (nodes: RegionNode[]) => nodes.forEach((n) => { flat.push(n); walk(n.children); });

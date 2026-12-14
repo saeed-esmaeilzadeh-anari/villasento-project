@@ -37,6 +37,10 @@ export function RegionCombobox({
   allowUnverified = true,
   emptyHint,
   triggerSize = "default",
+  provinceId,
+  cityId,
+  parentId,
+  type,
 }: {
   value: RegionOption | null;
   onChange: (r: RegionOption | null) => void;
@@ -47,14 +51,36 @@ export function RegionCombobox({
   allowUnverified?: boolean;
   emptyHint?: string;
   triggerSize?: "sm" | "default";
+  provinceId?: string;
+  cityId?: string;
+  parentId?: string;
+  type?: string | string[];
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
 
+  // Normalize array props into a stable primitive key. Callers commonly pass
+  // inline type arrays; using the array identity as a memo dependency would
+  // otherwise create a new query key on every render.
+  const normalizedTypeKey = (Array.isArray(type) ? type : type ? [type] : [])
+    .map((item) => item.toUpperCase())
+    .sort()
+    .join(",");
+  const hasScope = Boolean(provinceId || cityId || parentId || normalizedTypeKey);
+  const searchParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (provinceId) params.set("provinceId", provinceId);
+    if (cityId) params.set("cityId", cityId);
+    if (parentId) params.set("parentId", parentId);
+    if (normalizedTypeKey) params.set("type", normalizedTypeKey);
+    return params.toString();
+  }, [q, provinceId, cityId, parentId, normalizedTypeKey]);
+
   const { data, isFetching, isError, refetch } = useQuery({
-    queryKey: ["regions-search", q.trim()],
-    queryFn: () => api.get<{ items: RegionOption[] }>(`/api/regions?q=${encodeURIComponent(q.trim())}`),
-    enabled: open && q.trim().length >= 2,
+    queryKey: ["regions-search", searchParams],
+    queryFn: () => api.get<{ items: RegionOption[] }>(`/api/regions?${searchParams}`),
+    enabled: open && (q.trim().length >= 2 || hasScope),
     staleTime: 60 * 1000,
     retry: 1,
   });
@@ -110,10 +136,10 @@ export function RegionCombobox({
                 </Button>
               </div>
             )}
-            {!isFetching && !isError && q.trim().length >= 2 && items.length === 0 && (
+            {!isFetching && !isError && (q.trim().length >= 2 || hasScope) && items.length === 0 && (
               <CommandEmpty>{emptyHint ?? "منطقه‌ای با این نام در اطلاعات واقعی سامانه یافت نشد."}</CommandEmpty>
             )}
-            {!isFetching && !isError && q.trim().length < 2 && (
+            {!isFetching && !isError && q.trim().length < 2 && !hasScope && (
               <div className="px-3 py-2.5 text-[11px] text-muted-foreground leading-5">
                 حداقل ۲ نویسه بنویسید تا مناطق فعال دیتابیس جستجو شوند — مثلاً «رضویه»، «سنتو» یا «چهارفصل».
               </div>

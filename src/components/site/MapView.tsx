@@ -171,6 +171,7 @@ export function MapView({
   const markerEntriesRef = useRef<MarkerEntry[]>([]);
   const pickedMarkerRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
+  const selectedOverlayRef = useRef<any>(null);
 
   const pinsRef = useRef<MapPin[]>(pins ?? []);
   const pickedRef = useRef(picked ?? null);
@@ -228,6 +229,8 @@ export function MapView({
     markerEntriesRef.current = [];
     popupRef.current?.remove();
     popupRef.current = null;
+    selectedOverlayRef.current?.remove();
+    selectedOverlayRef.current = null;
 
     if (picker || !list.length) return;
 
@@ -287,6 +290,18 @@ export function MapView({
       });
       if (selectedRef.current === pin.id) element.classList.add("selected");
       markerEntriesRef.current.push({ marker, element, id: pin.id });
+    }
+
+    // A selected listing can be hidden inside a nearby cluster. Draw a dedicated
+    // selected marker above that cluster without rebuilding the complete map.
+    const activePin = list.find((pin) => pin.id === selectedRef.current);
+    const activeMarkerVisible = activePin && markerEntriesRef.current.some((entry) => entry.id === activePin.id);
+    if (activePin && !activeMarkerVisible) {
+      const activeStyle = TYPE_STYLE[activePin.ptype ?? ""] ?? DEFAULT_STYLE;
+      const element = makeMarkerElement(activePin.price?.trim() || activeStyle.label, activeStyle.color, "vs-map-pin selected");
+      selectedOverlayRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
+        .setLngLat([activePin.lng, activePin.lat])
+        .addTo(map);
     }
   }, [picker]);
 
@@ -369,12 +384,35 @@ export function MapView({
   }, [ready, focusLat, focusLng, focusZoom]);
 
   useEffect(() => {
-    if (!selectedId || !ready || !apiRef.current) return;
+    if (!ready || !apiRef.current) return;
     for (const entry of markerEntriesRef.current) {
       if (entry.id) entry.element.classList.toggle("selected", entry.id === selectedId);
     }
+    if (!selectedId) {
+      selectedOverlayRef.current?.remove();
+      selectedOverlayRef.current = null;
+      popupRef.current?.remove();
+      popupRef.current = null;
+      return;
+    }
     const pin = (pins ?? []).find((item) => item.id === selectedId);
-    if (!pin) return;
+    if (!pin) {
+      selectedOverlayRef.current?.remove();
+      selectedOverlayRef.current = null;
+      popupRef.current?.remove();
+      popupRef.current = null;
+      return;
+    }
+    const markerVisible = markerEntriesRef.current.some((entry) => entry.id === selectedId);
+    selectedOverlayRef.current?.remove();
+    selectedOverlayRef.current = null;
+    if (!markerVisible) {
+      const selectedStyle = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
+      const element = makeMarkerElement(pin.price?.trim() || selectedStyle.label, selectedStyle.color, "vs-map-pin selected");
+      selectedOverlayRef.current = new apiRef.current.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
+        .setLngLat([pin.lng, pin.lat])
+        .addTo(apiRef.current.map);
+    }
     const map = apiRef.current.map;
     const bounds = map.getBounds();
     if (
@@ -383,6 +421,18 @@ export function MapView({
     ) {
       map.easeTo({ center: [pin.lng, pin.lat], duration: 450 });
     }
+
+    const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
+    popupRef.current?.remove();
+    popupRef.current = new apiRef.current.lib.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "270px",
+      offset: 15,
+    })
+      .setLngLat([pin.lng, pin.lat])
+      .setDOMContent(makePopupContent(pin, style.color))
+      .addTo(map);
   }, [selectedId, pins, ready]);
 
   const searchHere = () => {

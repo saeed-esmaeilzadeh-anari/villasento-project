@@ -512,6 +512,8 @@ export type ListingInput = {
   cityId?: string;
   areaId?: string;
   regionId?: string;
+  provinceRegionId?: string;
+  cityRegionId?: string;
   address?: string;
   lat?: number | null;
   lng?: number | null;
@@ -556,7 +558,7 @@ function validateCoordinatePair(lat: number | null | undefined, lng: number | nu
 function validateListing(input: ListingInput, forSubmit: boolean) {
   if (forSubmit) {
     if (!input.title?.trim() || input.title.trim().length < 8) throw badRequest("عنوان آگهی باید حداقل ۸ نویسه باشد");
-    if (!input.cityId && !input.regionId) throw badRequest("منطقه یا شهر را انتخاب کنید");
+    if (!input.cityId && !input.cityRegionId && !input.regionId) throw badRequest("منطقه یا شهر را انتخاب کنید");
     if (!input.transactionType || !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله را انتخاب کنید");
     if (!input.type || !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک را انتخاب کنید");
     if (!input.images?.length) throw badRequest("حداقل یک تصویر برای انتشار آگهی لازم است");
@@ -569,29 +571,110 @@ function validateListing(input: ListingInput, forSubmit: boolean) {
 
 /** Validate region/city/area links server-side (no trusting client ids) */
 async function resolveLocation(input: ListingInput) {
-  let region: { id: string; legacyCityId: string | null } | null = null;
-  if (input.regionId) {
-    region = await db.region.findFirst({
-      where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
-      select: { id: true, legacyCityId: true },
-    });
-    if (!region) throw badRequest("منطقه انتخابی نامعتبر است");
+  const selectedRegion = input.regionId
+    ? await db.region.findFirst({
+        where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
+        select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+      })
+    : null;
+  if (input.regionId && !selectedRegion) throw badRequest("منطقه انتخابی نامعتبر است");
+
+  const cityRegion = input.cityRegionId
+    ? await db.region.findFirst({
+        where: { id: input.cityRegionId, type: "CITY", isActive: true },
+        select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+      })
+    : null;
+  if (input.cityRegionId && !cityRegion) throw badRequest("شهر انتخابی در ساختار مناطق معتبر نیست");
+
+  const provinceRegion = input.provinceRegionId
+    ? await db.region.findFirst({
+        where: { id: input.provinceRegionId, type: "PROVINCE", isActive: true },
+        select: { id: true, name: true },
+      })
+    : null;
+  if (input.provinceRegionId && !provinceRegion) throw badRequest("استان انتخابی در ساختار مناطق معتبر نیست");
+
+  const anchor = selectedRegion ?? cityRegion;
+  const path: { id: string; name: string; legacyCityId: string | null; parentId: string | null; provinceId: string | null; type: string }[] = [];
+  let cursor = anchor;
+  for (let depth = 0; cursor && depth < 12; depth++) {
+    path.push(cursor);
+    cursor = cursor.parentId
+      ? await db.region.findFirst({
+          where: { id: cursor.parentId, isActive: true },
+          select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+        })
+      : null;
   }
-  let cityId: string | null = input.cityId ?? null;
+
+  if (selectedRegion && cityRegion && !path.some((item) => item.id === cityRegion.id)) {
+    throw badRequest("منطقه انتخاب‌شده زیرمجموعه شهر انتخاب‌شده نیست");
+  }
+  if (provinceRegion && anchor) {
+    const linkedProvince = path.some((item) => item.id === provinceRegion.id) || anchor.provinceId === provinceRegion.id;
+    if (!linkedProvince) throw badRequest("شهر یا منطقه انتخاب‌شده متعلق به استان انتخاب‌شده نیست");
+  }
+  if (cityRegion && provinceRegion) {
+    const cityPath: { id: string; parentId: string | null; provinceId: string | null }[] = [];
+    let cityCursor: { id: string; parentId: string | null; provinceId: string | null } | null = cityRegion;
+    for (let depth = 0; cityCursor && depth < 12; depth++) {
+      cityPath.push(cityCursor);
+      cityCursor = cityCursor.parentId
+        ? await db.region.findFirst({
+            where: { id: cityCursor.parentId, isActive: true },
+            select: { id: true, parentId: true, provinceId: true },
+          })
+        : null;
+    }
+    const cityBelongsToProvince = cityPath.some((item) => item.id === provinceRegion.id)
+      || cityRegion.provinceId === provinceRegion.id;
+    if (!cityBelongsToProvince) throw badRequest("شهر انتخاب‌شده متعلق به استان انتخاب‌شده نیست");
+  }
+
+  const linkedLegacyCityIds = [...new Set(path.map((item) => item.legacyCityId).filter((value): value is string => Boolean(value)))];
+  let cityId: string | null = input.cityId || linkedLegacyCityIds[0] || null;
+  if (input.cityId && linkedLegacyCityIds.length && !linkedLegacyCityIds.includes(input.cityId)) {
+    throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
+  }
+
+  const hasRealCityInPath = Boolean(cityRegion) || path.some((item) => item.type === "CITY");
+  const pathProvince = path.find((item) => item.type === "PROVINCE");
+
   if (cityId) {
-    const city = await db.city.findUnique({ where: { id: cityId } });
+    const city = await db.city.findUnique({
+      where: { id: cityId },
+      select: { id: true, province: { select: { name: true } } },
+    });
     if (!city) throw badRequest("شهر نامعتبر است");
-  } else if (region?.legacyCityId) {
-    // backward compatibility: old city filters keep matching listings in legacy cities
-    cityId = region.legacyCityId;
+    if (provinceRegion && normalizeLocationName(city.province.name) !== normalizeLocationName(provinceRegion.name)) {
+      throw badRequest("استان شهر انتخاب‌شده با استان منطقه هم‌خوانی ندارد");
+    }
+    if (pathProvince && normalizeLocationName(city.province.name) !== normalizeLocationName(pathProvince.name)) {
+      throw badRequest("منطقه انتخاب‌شده در استان دیگری قرار دارد");
+    }
+    if (selectedRegion && !hasRealCityInPath && !linkedLegacyCityIds.includes(cityId)) {
+      throw badRequest("منطقه انتخاب‌شده به شهر انتخابی متصل نیست");
+    }
   }
+
   if (input.areaId) {
     const area = await db.area.findUnique({ where: { id: input.areaId } });
     if (!area) throw badRequest("منطقه (Area) نامعتبر است");
-    if (cityId && area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
+    if (!cityId || area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
   }
-  if (!cityId && !region) throw badRequest("شهر یا منطقه را انتخاب کنید");
-  return { regionId: region?.id ?? null, cityId };
+
+  if (!cityId && !hasRealCityInPath) throw badRequest("انتخاب شهر از ساختار واقعی مناطق الزامی است");
+  return { regionId: selectedRegion?.id ?? cityRegion?.id ?? null, cityId };
+}
+
+function normalizeLocationName(value: string) {
+  return value
+    .replace(/^استان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
 }
 
 export async function createProperty(user: SafeUser, input: ListingInput) {
@@ -746,17 +829,38 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
   }
   if (input.negotiable != null) data.negotiable = input.negotiable;
   // location update: server-side validation for region/city (IDOR-safe)
-  if (input.regionId !== undefined || input.cityId !== undefined || input.areaId !== undefined) {
-    const current = await db.property.findUnique({ where: { id }, select: { cityId: true, regionId: true, areaId: true } });
+  const locationHierarchyChanged =
+    input.provinceRegionId !== undefined || input.cityRegionId !== undefined;
+  if (
+    input.regionId !== undefined ||
+    input.cityId !== undefined ||
+    input.areaId !== undefined ||
+    locationHierarchyChanged
+  ) {
+    const current = await db.property.findUnique({
+      where: { id },
+      select: { cityId: true, regionId: true, areaId: true },
+    });
     const merged: ListingInput = {
-      regionId: input.regionId !== undefined ? (input.regionId || undefined) : (current?.regionId ?? undefined),
-      cityId: input.cityId !== undefined ? (input.cityId || undefined) : (current?.cityId ?? undefined),
-      areaId: input.areaId !== undefined ? (input.areaId || undefined) : (current?.areaId ?? undefined),
+      // A hierarchy change invalidates the previous region/area unless the
+      // client explicitly sends a replacement. This prevents a prior region
+      // from another city remaining attached after the user changes the city.
+      regionId: input.regionId !== undefined
+        ? (input.regionId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.regionId ?? undefined),
+      cityId: input.cityId !== undefined
+        ? (input.cityId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.cityId ?? undefined),
+      areaId: input.areaId !== undefined
+        ? (input.areaId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.areaId ?? undefined),
+      provinceRegionId: input.provinceRegionId || undefined,
+      cityRegionId: input.cityRegionId || undefined,
     };
     const location = await resolveLocation(merged);
     data.regionId = location.regionId;
     data.cityId = location.cityId;
-    if (input.areaId !== undefined) data.areaId = input.areaId || null;
+    if (input.areaId !== undefined || locationHierarchyChanged) data.areaId = merged.areaId ?? null;
   }
   if (input.type && !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک نامعتبر است");
   if (input.transactionType && !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله نامعتبر است");

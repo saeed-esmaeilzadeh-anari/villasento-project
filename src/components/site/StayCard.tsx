@@ -75,6 +75,12 @@ export function StayCard({
     <article
       onMouseEnter={() => onHover?.(p.id)}
       onMouseLeave={() => onHover?.(null)}
+      onFocusCapture={() => onHover?.(p.id)}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !event.currentTarget.contains(next)) onHover?.(null);
+      }}
+      onTouchStart={() => onHover?.(p.id)}
       className={cn(
         "group relative rounded-2xl border bg-card overflow-hidden card-hover flex",
         selected && "border-primary ring-2 ring-primary/25",

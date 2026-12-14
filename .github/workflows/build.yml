@@ -52,6 +52,8 @@ jobs:
         run: npm run test:internal-routes
       - name: Validate national administrative region data
         run: npm run test:iran-regions
+      - name: Test form location, drafts, inputs, map and stay detail
+        run: npm run test:forms-location-map
       - name: Guard route-level performance loading boundaries
         run: npm run test:performance-loading
       - name: Run support-agent presence tests

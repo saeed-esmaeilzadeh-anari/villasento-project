@@ -123,6 +123,14 @@ export function JalaliRangeCalendar({
           <span className="block text-xs font-black">{value.checkOut ? faDate(value.checkOut) : "انتخاب کنید"}</span>
         </button>
       </div>
+      {(value.checkIn || value.checkOut) && (
+        <div className="mb-2 flex justify-end">
+          <button type="button" onClick={() => { onChange({ checkIn: "", checkOut: "" }); setForceStep(null); }}
+            className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            پاک کردن بازه انتخابی
+          </button>
+        </div>
+      )}
 
       {/* ناوبری ماه‌ها */}
       <div className="flex items-center justify-between mb-2 px-1">

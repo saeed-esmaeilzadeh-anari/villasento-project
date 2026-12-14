@@ -60,10 +60,10 @@ let nationalRegionsBootstrap: Promise<void> | null = null;
 
 function normalizeAdministrativeName(value: string): string {
   return value
-    .replace(/^استان\\s*/, "")
-    .replace(/^شهرستان\\s*/, "")
-    .replace(/\\u200c/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/^استان\s*/, "")
+    .replace(/^شهرستان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("fa");
 }
@@ -308,6 +308,15 @@ async function fetchRegions(opts?: { includeInactive?: boolean }): Promise<Regio
   }) as unknown as Promise<RegionRow[]>;
 }
 
+/** Lightweight rows for autocomplete: counts are only needed by the public full tree. */
+async function fetchRegionsForSearch(): Promise<RegionRow[]> {
+  await ensureNationalAdministrativeRegions();
+  return db.region.findMany({
+    where: { isActive: true },
+    orderBy: [{ sort: "asc" }, { name: "asc" }],
+  }) as unknown as Promise<RegionRow[]>;
+}
+
 function buildPath(byId: Map<string, RegionRow>, node: RegionRow): string {
   const parts: string[] = [node.name];
   let cur = node.parentId;
@@ -388,25 +397,56 @@ export async function featuredRegions(limit = 12) {
     .slice(0, limit);
 }
 
-/** Public: search by Persian name, Latin slug or alternative names */
-export async function searchRegions(q: string, limit = 15) {
+export type RegionSearchFilters = {
+  provinceId?: string;
+  /** Region id or legacy City id. Descendants inherit the matching city scope. */
+  cityId?: string;
+  parentId?: string;
+  type?: string[];
+};
+
+/** Public: search by Persian/Latin/alternative names and real hierarchy filters. */
+export async function searchRegions(q: string, limit = 50, filters: RegionSearchFilters = {}) {
   const term = q.trim();
-  if (!term) return [];
-  const rows = await fetchRegions();
+  const rows = await fetchRegionsForSearch();
   const tree = buildTree(rows);
   const flat: RegionNode[] = [];
   const walk = (nodes: RegionNode[]) => nodes.forEach((n) => { flat.push(n); walk(n.children); });
   walk(tree);
+  const byId = new Map(flat.map((node) => [node.id, node]));
   const norm = (s: string) => s.replace(/\u200c/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
   const needle = norm(term);
+
+  const hasAncestor = (node: RegionNode, predicate: (ancestor: RegionNode) => boolean) => {
+    let current: RegionNode | undefined = node;
+    for (let depth = 0; current && depth < 12; depth++) {
+      if (predicate(current)) return true;
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    return false;
+  };
+
   return flat
     .filter((r) => {
+      if (filters.provinceId && !hasAncestor(r, (ancestor) =>
+        ancestor.id === filters.provinceId || r.provinceId === filters.provinceId
+      )) return false;
+      if (filters.parentId && !hasAncestor(r, (ancestor) => ancestor.id === filters.parentId)) return false;
+      if (filters.cityId && !hasAncestor(r, (ancestor) =>
+        ancestor.id === filters.cityId || ancestor.legacyCityId === filters.cityId
+      )) return false;
+      if (filters.type?.length && !filters.type.includes(r.type)) return false;
+      if (!needle) return true;
       if (norm(r.name).includes(needle)) return true;
       if (r.nameEn.toLowerCase().includes(needle)) return true;
       const alts = r.altNames.split("|").map((a) => norm(a)).filter(Boolean);
       return alts.some((a) => a.includes(needle) || needle.includes(a));
     })
-    .slice(0, limit);
+    .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fa"))
+    .slice(0, Math.max(1, Math.min(300, limit)))
+    // Search consumers need the node metadata, not a nested copy of its entire subtree.
+    // Keep parent paths and legacy links while avoiding large, repetitive API payloads.
+    .map((region) => ({ ...region, children: [] }));
 }
 
 /** Region by Latin slug (active) with parent chain + real counts */

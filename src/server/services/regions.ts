@@ -434,7 +434,10 @@ export async function searchRegions(q: string, limit = 50, filters: RegionSearch
       return alts.some((a) => a.includes(needle) || needle.includes(a));
     })
     .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fa"))
-    .slice(0, Math.max(1, Math.min(300, limit)));
+    .slice(0, Math.max(1, Math.min(300, limit)))
+    // Search consumers need the node metadata, not a nested copy of its entire subtree.
+    // Keep parent paths and legacy links while avoiding large, repetitive API payloads.
+    .map((region) => ({ ...region, children: [] }));
 }
 
 /** Region by Latin slug (active) with parent chain + real counts */

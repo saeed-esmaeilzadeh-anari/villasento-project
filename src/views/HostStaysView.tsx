@@ -336,7 +336,7 @@ export function HostStaysView() {
       cityRegionId: current.cityRegionId || selectedCityRegion?.id || "",
       cityId: current.cityId || selectedCityRegion?.legacyCityId || stay.cityId || "",
     }));
-  }, [formOpen, editingId, form.provinceId, form.provinceRegionId, form.cityRegionId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
+  }, [formOpen, editingId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
 
   const persistHostStayDraft = useCallback(() => {
     if (!me?.id) return;

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { PropertyCardT } from "@/lib/api";
 import { SearchBox } from "@/components/site/SearchBox";
 import { PropertyCard } from "@/components/site/PropertyCard";
+import VilasentoFreeAdBanner from "@/components/site/VilasentoFreeAdBanner";
 import { useSeo, organizationJsonLd, faqJsonLd } from "@/lib/seo";
 import { faNum, BRAND, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS } from "@/lib/fa";
 import { cityNameToSlug } from "@/lib/placeSlug";
@@ -19,6 +20,7 @@ import {
 import {
   TreePine, Building, Home as HomeIcon, ShieldCheck, FileCheck, Users, Search,
   Phone, ArrowLeft, Star, MapPin, Landmark, Newspaper, BadgeCheck, ChevronLeft,
+  PlusCircle, Sparkles,
 } from "lucide-react";
 import { Link } from "@/lib/router";
 
@@ -78,40 +80,74 @@ export function HomeView() {
 
   return (
     <div className="min-h-0">
-      {/* ── Hero + search ── */}
-      <section className="relative bg-gradient-to-b from-primary/10 via-primary/5 to-background">
-        <div className="mx-auto max-w-7xl px-4 pt-10 pb-8 md:pt-16">
-          <div className="text-center max-w-2xl mx-auto">
-            <Badge variant="outline" className="mb-3 border-primary/30 text-primary bg-background">
-              <Star className="h-3 w-3" /> سامانه تخصصی املاک تفریحی و مسکونی
-            </Badge>
-            <h1 className="text-2xl md:text-4xl font-black leading-relaxed">
-              خرید، فروش، رهن و اجاره <span className="text-primary">باغ، ویلا و باغ‌ویلا</span>
-            </h1>
-            <p className="text-muted-foreground mt-3 text-sm md:text-base">
-              {data?.site.tagline ?? "آگهی‌های تأییدشده با مشخصات کامل سند؛ درخواست بازدید آنلاین و مشاوران معتمد."}
-            </p>
+      {/* ═══════════ Hero — cinematic garden villa ═══════════ */}
+      <section className="relative overflow-hidden">
+        {/* background photo (decorative, fixed asset in /public) */}
+        <div className="absolute inset-0" aria-hidden>
+          <img
+            src="/images/home/hero-villa.jpg"
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 vs-veil" />
+          <div className="absolute inset-x-0 top-0 h-24 vs-veil-top" />
+        </div>
+
+        <div className="relative mx-auto max-w-7xl px-4 pt-14 pb-12 md:pt-20 md:pb-16 text-center">
+          <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs md:text-sm font-bold text-white">
+            <Sparkles className="h-4 w-4 text-gold-bright" />
+            سامانه تخصصی املاک تفریحی و مسکونی
+          </span>
+
+          <h1 className="mt-5 text-[26px] leading-[1.5] md:text-5xl md:leading-[1.4] font-black text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)]">
+            ویلای رویایی شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
+          </h1>
+          <p className="mt-4 text-sm md:text-lg text-white/90 max-w-2xl mx-auto leading-8 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)]">
+            خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا در ویلاسنتو؛ انتخابی مطمئن برای تصمیمی ارزشمند.
+          </p>
+
+          {/* two primary actions */}
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              to="/new-listing"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-gold px-7 py-3.5 text-sm md:text-base font-black text-white shadow-lg hover:brightness-95 hover:-translate-y-0.5 transition-all"
+            >
+              <PlusCircle className="h-5 w-5" />
+              ثبت آگهی رایگان
+            </Link>
+            <Link
+              to="/search"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl vs-glass px-7 py-3.5 text-sm md:text-base font-black text-white hover:bg-white/25 transition-colors"
+            >
+              <Search className="h-5 w-5" />
+              جستجوی املاک
+            </Link>
           </div>
-          <div className="mt-6 max-w-4xl mx-auto">
+
+          {/* smart search panel */}
+          <div id="home-search" className="mt-8 max-w-4xl mx-auto">
             <SearchBox />
           </div>
 
-          {/* quick categories */}
+          {/* quick categories — glass tiles over the photo */}
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 max-w-4xl mx-auto">
-            {(data?.byType ?? Object.keys(TYPE_META).map((t) => ({ type: t, count: 0 }))).slice(0, 6).map(({ type }) => {
+            {(data?.byType?.length ? data.byType : Object.keys(TYPE_META).map((t) => ({ type: t, count: 0 }))).slice(0, 6).map(({ type }) => {
               const meta = TYPE_META[type] ?? TYPE_META.VILLA;
               const Icon = meta.icon;
               return (
                 <Link
                   key={type}
                   to={`/search?types=${type}`}
-                  className="group flex flex-col items-center gap-1.5 rounded-2xl border bg-card p-3 hover:border-primary/40 hover:shadow-sm transition-all"
+                  className="group flex flex-col items-center gap-1.5 rounded-2xl vs-glass p-3 text-white hover:bg-white/25 transition-all"
+                  title={meta.desc}
                 >
-                  <span className="rounded-xl bg-primary/10 text-primary p-2.5 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                  <span className="rounded-xl bg-white/15 text-gold-bright p-2.5 group-hover:bg-white group-hover:text-[var(--forest)] transition-colors">
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className="text-xs font-bold">{PROPERTY_TYPE_LABELS[type] ?? type}</span>
-                  {data && <span className="text-[10px] text-muted-foreground">{faNum(typeCount(type))} آگهی</span>}
+                  {data && <span className="text-[10px] text-white/75">{faNum(typeCount(type))} آگهی</span>}
                 </Link>
               );
             })}
@@ -119,7 +155,7 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* ── top banner ── */}
+      {/* ── top banner (CMS-managed — unchanged) ── */}
       {topBanner && (
         <section className="mx-auto max-w-7xl px-4 mt-4">
           <a href={topBanner.link ?? "#"} className="block rounded-2xl overflow-hidden border group relative h-28 md:h-40">
@@ -129,14 +165,14 @@ export function HomeView() {
         </section>
       )}
 
-      <div className="mx-auto max-w-7xl px-4 py-8 space-y-12">
+      <div className="mx-auto max-w-7xl px-4 py-10 space-y-14">
         {/* ── main regions (جاده سنتو / رضویه / ناظریه / چهارفصل) — real DB data ── */}
         {!!data?.mainRegions?.length && (
           <section>
             <SectionTitle
               title="محدوده‌های اصلی ویلاسنتو"
               desc="تخصص ما در املاک جاده سنتو (جاده قدیم قوچان)، رضویه، ناظریه، چهارفصل و روستاهای اطراف مشهد است"
-              icon={<MapPin className="h-5 w-5 text-primary" />}
+              icon={<MapPin className="h-5 w-5 text-gold" />}
               link="/search"
             />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-5">
@@ -144,9 +180,9 @@ export function HomeView() {
                 <a
                   key={r.id}
                   href={`/region/${r.slug}`}
-                  className="group relative overflow-hidden rounded-2xl border bg-card p-4 hover:border-primary/40 hover:shadow-md transition-all"
+                  className="group relative overflow-hidden rounded-2xl border bg-card p-4 hover:border-gold/60 hover:shadow-md transition-all"
                 >
-                  <span className="absolute -left-6 -top-6 h-16 w-16 rounded-full bg-primary/10 group-hover:scale-150 transition-transform duration-500" aria-hidden />
+                  <span className="absolute -left-6 -top-6 h-16 w-16 rounded-full bg-gold/10 group-hover:scale-150 transition-transform duration-500" aria-hidden />
                   <div className="relative">
                     <div className="flex items-center justify-between">
                       <h3 className="font-black text-sm">املاک {r.name}</h3>
@@ -155,7 +191,7 @@ export function HomeView() {
                     <p className="text-[11px] text-muted-foreground mt-1.5">
                       {r.count > 0 ? `${faNum(r.count)} آگهی فعال در این محدوده` : "آگهی‌های این محدوده به‌زودی"}
                     </p>
-                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-bold text-primary">
+                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-bold text-gold">
                       مشاهده آگهی‌ها <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
                     </span>
                   </div>
@@ -166,12 +202,12 @@ export function HomeView() {
         )}
 
         {/* ── اقامتگاه‌ها (رزرو آنلاین، نقشه نشان، تقویم شمسی) ── */}
-        <section className="rounded-3xl border bg-gradient-to-l from-emerald-50 via-card to-card p-5 md:p-7">
+        <section className="rounded-3xl border border-gold/40 bg-gold-soft p-5 md:p-7">
           <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="rounded-full bg-primary text-primary-foreground text-[10px] font-black px-2.5 py-1">جدید</span>
-                <span className="rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-black px-2.5 py-1">رزرو آنلاین با تقویم شمسی</span>
+                <span className="rounded-full bg-gold text-white text-[10px] font-black px-2.5 py-1">رزرو آنلاین با تقویم شمسی</span>
               </div>
               <h2 className="text-lg md:text-xl font-black mt-2.5 leading-relaxed">اقامتگاه‌های قابل رزرو ویلاسنتو</h2>
               <p className="text-xs md:text-sm text-muted-foreground leading-7 mt-1.5 max-w-2xl">
@@ -183,7 +219,7 @@ export function HomeView() {
               <a href="/stay" className="rounded-xl bg-primary text-primary-foreground text-sm font-black px-5 py-3 text-center hover:opacity-90 transition-opacity">
                 مشاهده همه اقامتگاه‌ها
               </a>
-              <a href="/stay/mashhad" className="rounded-xl border bg-card text-sm font-black px-5 py-3 text-center hover:border-primary/40 transition-colors">
+              <a href="/stay/mashhad" className="rounded-xl border bg-card text-sm font-black px-5 py-3 text-center hover:border-gold/60 transition-colors">
                 اقامتگاه‌های مشهد
               </a>
             </div>
@@ -193,7 +229,7 @@ export function HomeView() {
         {/* ── Featured ── */}
         <ListingRow
           title="املاک ویژه و پیشنهادی"
-          icon={<Star className="h-5 w-5 text-amber-500" />}
+          icon={<Star className="h-5 w-5 text-gold" />}
           link="/search?featured=1"
           items={data?.featured}
           isLoading={isLoading}
@@ -208,7 +244,7 @@ export function HomeView() {
           isLoading={isLoading}
         />
 
-        {/* ── mid banner ── */}
+        {/* ── mid banner (CMS-managed — unchanged) ── */}
         {banners("HOME_MID").map((b) => (
           <a key={b.id} href={b.link ?? "#"} className="block rounded-2xl overflow-hidden border group h-24 md:h-36">
             <img src={b.imageUrl} alt={b.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform duration-500" />
@@ -218,7 +254,7 @@ export function HomeView() {
         {/* ── Most viewed ── */}
         <ListingRow
           title="املاک پربازدید"
-          icon={<BadgeCheck className="h-5 w-5 text-teal-600" />}
+          icon={<BadgeCheck className="h-5 w-5 text-primary" />}
           link="/search?sort=MOST_VIEWED"
           items={data?.mostViewed}
           isLoading={isLoading}
@@ -238,9 +274,9 @@ export function HomeView() {
               { label: "خرید زمین و کلنگی", href: "/l/buy-land" },
               { label: "ویلا شمال", href: "/l/villas-north" },
             ].map((x) => (
-              <a key={x.href} href={x.href} className="group flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-sm font-bold hover:border-primary/40 hover:text-primary transition-colors">
+              <a key={x.href} href={x.href} className="group flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-sm font-bold hover:border-gold/60 hover:text-gold transition-colors">
                 {x.label}
-                <ArrowLeft className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                <ArrowLeft className="h-4 w-4 text-muted-foreground group-hover:text-gold transition-colors" />
               </a>
             ))}
           </div>
@@ -252,7 +288,7 @@ export function HomeView() {
             <SectionTitle title="املاک در شهرها" desc="فهرست آگهی‌های هر شهر را ببینید" />
             <div className="flex flex-wrap gap-2 mt-5">
               {data.cities.map((c) => (
-                <a key={c.name} href={`/city/${cityNameToSlug(c.name)}`} className="rounded-full border bg-card px-4 py-2 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+                <a key={c.name} href={`/city/${cityNameToSlug(c.name)}`} className="rounded-full border bg-card px-4 py-2 text-xs font-bold text-muted-foreground hover:text-gold hover:border-gold/50 transition-colors">
                   املاک {c.name} <span className="opacity-60">({faNum(c.count)})</span>
                 </a>
               ))}
@@ -265,9 +301,9 @@ export function HomeView() {
           <SectionTitle title="خدمات ویلاسنتو" desc="چرا معامله در ویلاسنتو مطمئن‌تر است؟" />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-5">
             {SERVICES.map((s) => (
-              <Card key={s.title} className="border hover:border-primary/30 transition-colors">
+              <Card key={s.title} className="border hover:border-gold/50 transition-colors">
                 <CardContent className="p-5">
-                  <span className="rounded-xl bg-primary/10 text-primary p-2.5 inline-grid place-items-center mb-3"><s.icon className="h-5 w-5" /></span>
+                  <span className="rounded-xl bg-gold-soft text-gold p-2.5 inline-grid place-items-center mb-3 border border-gold/25"><s.icon className="h-5 w-5" /></span>
                   <h3 className="font-bold text-sm">{s.title}</h3>
                   <p className="text-xs text-muted-foreground leading-6 mt-1.5">{s.desc}</p>
                 </CardContent>
@@ -275,6 +311,9 @@ export function HomeView() {
             ))}
           </div>
         </section>
+
+        {/* ── Free listing CTA — premium banner ── */}
+        <VilasentoFreeAdBanner />
 
         {/* ── Agents ── */}
         <AgentsSection />
@@ -286,12 +325,12 @@ export function HomeView() {
             {isLoading
               ? [1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)
               : (data?.articles ?? []).map((a) => (
-                  <Link key={a.id} to={`/article/${a.slug}`} className="group rounded-2xl border bg-card overflow-hidden hover:border-primary/30 hover:shadow-md transition-all">
+                  <Link key={a.id} to={`/article/${a.slug}`} className="group rounded-2xl border bg-card overflow-hidden hover:border-gold/50 hover:shadow-md transition-all">
                     <div className="aspect-[16/9] bg-muted overflow-hidden">
                       {a.coverUrl && <img src={a.coverUrl} alt={a.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" />}
                     </div>
                     <div className="p-4">
-                      <h3 className="font-bold text-sm leading-6 line-clamp-2 group-hover:text-primary transition-colors">{a.title}</h3>
+                      <h3 className="font-bold text-sm leading-6 line-clamp-2 group-hover:text-gold transition-colors">{a.title}</h3>
                       <p className="text-xs text-muted-foreground line-clamp-2 mt-1.5 leading-5">{a.excerpt}</p>
                     </div>
                   </Link>
@@ -299,8 +338,8 @@ export function HomeView() {
           </div>
         </section>
 
-        {/* ── Stats ── */}
-        <section className="rounded-3xl bg-primary text-primary-foreground p-8 md:p-10">
+        {/* ── Stats — deep forest panel with gold numerals ── */}
+        <section className="vs-stats rounded-3xl text-white p-8 md:p-10 shadow-lg">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
             {[
               { label: "آگهی فعال", value: data?.stats.listings },
@@ -309,8 +348,8 @@ export function HomeView() {
               { label: "معامله موفق", value: data?.stats.deals },
             ].map((s) => (
               <div key={s.label}>
-                <div className="text-2xl md:text-3xl font-black">{s.value != null ? `${faNum(Number(s.value) > 1000 ? Number(s.value).toLocaleString("en-US") : s.value).replace(/,/g, "٬")}+` : "—"}</div>
-                <div className="text-xs opacity-80 mt-1">{s.label}</div>
+                <div className="text-2xl md:text-3xl font-black text-gold-bright">{s.value != null ? `${faNum(Number(s.value) > 1000 ? Number(s.value).toLocaleString("en-US") : s.value).replace(/,/g, "٬")}+` : "—"}</div>
+                <div className="text-xs opacity-85 mt-1">{s.label}</div>
               </div>
             ))}
           </div>
@@ -364,7 +403,7 @@ export function HomeView() {
           </div>
         </section>
 
-        {/* ── bottom banner ── */}
+        {/* ── bottom banner (CMS-managed — unchanged) ── */}
         {banners("HOME_BOTTOM").map((b) => (
           <a key={b.id} href={b.link ?? "#"} className="block rounded-2xl overflow-hidden border group h-24 md:h-36">
             <img src={b.imageUrl} alt={b.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform duration-500" />
@@ -379,8 +418,12 @@ function SectionTitle({ title, desc, icon, link }: { title: string; desc?: strin
   return (
     <div className="flex items-end justify-between gap-3">
       <div>
-        <h2 className="text-lg md:text-xl font-black flex items-center gap-2">{icon} {title}</h2>
-        {desc && <p className="text-xs text-muted-foreground mt-1">{desc}</p>}
+        <h2 className="text-lg md:text-xl font-black flex items-center gap-2.5">
+          <span className="w-1 h-6 rounded-full bg-gold shrink-0" aria-hidden />
+          {icon}
+          {title}
+        </h2>
+        {desc && <p className="text-xs text-muted-foreground mt-1.5">{desc}</p>}
       </div>
       {link && (
         <Link to={link} className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0">
@@ -427,7 +470,7 @@ function AgentsSection() {
       <SectionTitle title="مشاوران املاک ویلاسنتو" desc="با کارشناسان دارای پروانه فعال" icon={<Users className="h-5 w-5 text-primary" />} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-5">
         {data.items.slice(0, 3).map((a) => (
-          <Card key={a.id} className="hover:border-primary/30 transition-colors">
+          <Card key={a.id} className="hover:border-gold/50 transition-colors">
             <CardContent className="p-5 flex items-start gap-3">
               <span className="w-12 h-12 rounded-full bg-primary/10 text-primary grid place-items-center font-black shrink-0 overflow-hidden">
                 {a.photoUrl ? <img src={a.photoUrl} alt={a.name} className="h-full w-full object-cover" /> : a.name.slice(0, 1)}
@@ -435,7 +478,7 @@ function AgentsSection() {
               <div className="min-w-0">
                 <div className="font-bold text-sm flex items-center gap-1.5">
                   {a.name}
-                  {a.verified && <BadgeCheck className="h-4 w-4 text-teal-600" />}
+                  {a.verified && <BadgeCheck className="h-4 w-4 text-gold" />}
                 </div>
                 {a.agencyName && <div className="text-xs text-muted-foreground mt-0.5">{a.agencyName}</div>}
                 {a.bio && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2 leading-5">{a.bio}</p>}

@@ -70,9 +70,14 @@ const EMPTY: StayForm = {
 const HOST_STAY_DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function normalizeGeoName(value: string) {
-  return value.replace(/^استان\\s*/, "").replace(/^شهرستان\\s*/, "").replace(/\\u200c/g, " ").replace(/\\s+/g, " ").trim().toLocaleLowerCase("fa");
+  return value
+    .replace(/^استان\s*/, "")
+    .replace(/^شهرستان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
 }
-
 type HostStayDraftSnapshot = {
   version: 1;
   savedAt: number;
@@ -293,20 +298,31 @@ export function HostStaysView() {
   }, [activeStayId, stays]);
 
   useEffect(() => {
-    if (!formOpen || !editingId || !lookupsQuery.data || !regionsTreeQuery.data || (form.provinceId && form.provinceRegionId)) return;
+    if (!formOpen || !editingId || !lookupsQuery.data || !regionsTreeQuery.data ||
+      (form.provinceId && form.provinceRegionId && form.cityRegionId)) return;
     const stay = stays.find((item) => item.id === editingId);
-    if (!stay?.province) return;
+    if (!stay) return;
     const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(stay.province ?? ""));
     const regionProvince = flatRegions.find((region) =>
       region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(stay.province ?? "")
     );
-    if (!legacyProvince && !regionProvince) return;
+    const legacyCityRegion = flatRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId);
+    const stayRegion = flatRegions.find((region) => region.id === stay.regionInfo?.id);
+    const regionPath: RegionNodeT[] = [];
+    let cursor: RegionNodeT | undefined = stayRegion;
+    while (cursor && regionPath.length < 12) {
+      regionPath.push(cursor);
+      cursor = cursor.parentId ? flatRegions.find((region) => region.id === cursor!.parentId) : undefined;
+    }
+    const selectedCityRegion = regionPath.find((region) => region.type === "CITY") ?? legacyCityRegion;
     setForm((current) => ({
       ...current,
       provinceId: current.provinceId || legacyProvince?.id || "",
       provinceRegionId: current.provinceRegionId || regionProvince?.id || "",
+      cityRegionId: current.cityRegionId || selectedCityRegion?.id || "",
+      cityId: current.cityId || selectedCityRegion?.legacyCityId || stay.cityId || "",
     }));
-  }, [formOpen, editingId, form.provinceId, form.provinceRegionId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
+  }, [formOpen, editingId, form.provinceId, form.provinceRegionId, form.cityRegionId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
 
   const persistHostStayDraft = useCallback(() => {
     if (!me?.id) return;
@@ -889,6 +905,7 @@ export function HostStaysView() {
                           ...current,
                           provinceId: nextProvinceId,
                           provinceRegionId: nextRegionProvince?.id ?? "",
+                          cityRegionId: "",
                           cityId: "",
                           regionId: "",
                           regionName: "",
@@ -940,7 +957,8 @@ export function HostStaysView() {
                       provinceId={form.provinceRegionId || undefined}
                       cityId={form.cityId || undefined}
                       parentId={form.cityRegionId || undefined}
-                      disabled={!form.provinceRegionId || !form.cityRegionId || regionsTreeQuery.isError}
+                      type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
+                      disabled={!form.provinceRegionId || (!form.cityRegionId && !form.cityId) || regionsTreeQuery.isError}
                       placeholder="ابتدا استان و شهر را انتخاب کنید"
                       emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
                     />

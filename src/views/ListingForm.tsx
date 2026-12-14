@@ -180,13 +180,16 @@ export function ListingForm({ editId }: { editId?: string }) {
         const province = path.find((node) => node.type === "PROVINCE");
         const county = path.find((node) => node.type === "COUNTY");
         const cityNode = path.find((node) => node.type === "CITY");
+        const linkedCityNode = cityNode ?? (corridor.legacyCityId
+          ? findByName(regionsData.tree, (node) => node.type === "CITY" && node.legacyCityId === corridor.legacyCityId)
+          : null);
         return {
           ...current,
           provinceId: province?.id ?? "",
           countyId: county?.id ?? "",
-          cityRegionId: cityNode?.id ?? "",
-          cityId: cityNode?.legacyCityId ?? corridor.legacyCityId ?? "",
-          regionId: corridor.id,
+          cityRegionId: linkedCityNode?.id ?? "",
+          cityId: linkedCityNode?.legacyCityId ?? corridor.legacyCityId ?? "",
+          ...(linkedCityNode ? { regionId: corridor.id } : {}),
           regionName: corridor.name,
           regionSlug: corridor.nameEn,
           regionLat: corridor.lat,
@@ -460,7 +463,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         if (tt === "RENT" && !(Number(form.rentAmount) > 0)) return "مبلغ اجاره ماهانه را وارد کنید";
         return null;
       case 3:
-        return form.regionId || form.cityId ? null : "استان، شهر یا منطقه آگهی را انتخاب کنید";
+        return form.cityRegionId || form.cityId ? null : "استان و شهر را انتخاب کنید";
       case 4:
         if (uploadPct != null || videoPct != null) return "تا پایان بارگذاری رسانه‌ها صبر کنید";
         return form.images.length > 0 ? null : "حداقل یک تصویر واقعی برای آگهی اضافه کنید";

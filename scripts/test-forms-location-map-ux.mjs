@@ -110,8 +110,12 @@ assert.match(listingService, /منطقه انتخاب‌شده به شهر ان�
 const curatedSeed = read("../scripts/seed-regions.ts");
 assert.match(curatedSeed, /name: "شاهنامه"[\s\S]*?nameEn: "shahnameh"[\s\S]*?type: "AREA"/);
 assert.match(curatedSeed, /legacyCityId,[\s\S]*?update: data/);
+const shahnamehSeed = curatedSeed.match(/name: "شاهنامه"[\s\S]*?description: [^\n]+/)?.[0] ?? "";
+assert.ok(shahnamehSeed, "Shahnameh must be an explicit curated locality");
+assert.doesNotMatch(shahnamehSeed, /\b(?:lat|lng):/, "unverified Shahnameh must not receive invented coordinates");
 assert.match(regions, /where: \{ nameEn: "mashhad", type: "CITY", isActive: true \}/);
 assert.match(regions, /nameEn: "shahnameh"/);
+assert.match(regions, /lat: null,[\s\S]*?lng: null/);
 assert.match(regions, /geoStatus: "UNVERIFIED"/);
 
 const currencyInput = read("../src/components/site/CurrencyInput.tsx");

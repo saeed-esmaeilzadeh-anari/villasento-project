@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, uploadVideo, deleteUpload, type Lookups } from "@/lib/api";
+import { api, uploadImage, uploadVideo, deleteUpload, type Lookups, type RegionsTree, type RegionNodeT } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
@@ -38,7 +38,7 @@ type HostStay = {
 };
 
 type StayForm = {
-  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string; regionOption: RegionOption | null;
+  title: string; description: string; type: string; provinceId: string; provinceRegionId: string; cityId: string; regionId: string; regionName: string; regionOption: RegionOption | null;
   address: string; lat: string; lng: string; buildArea: string; landArea: string;
   bedrooms: string; bathrooms: string; floors: string; capacity: string; beds: string;
   basePrice: string; weekendPrice: string; cleaningFee: string; deposit: string; minNights: string;
@@ -59,7 +59,7 @@ type StayBooking = {
 };
 
 const EMPTY: StayForm = {
-  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "", regionOption: null,
+  title: "", description: "", type: "VILLA", provinceId: "", provinceRegionId: "", cityId: "", regionId: "", regionName: "", regionOption: null;
   address: "", lat: "", lng: "", buildArea: "", landArea: "",
   bedrooms: "2", bathrooms: "1", floors: "1", capacity: "4", beds: "3",
   basePrice: "", weekendPrice: "", cleaningFee: "0", deposit: "0", minNights: "1",
@@ -68,6 +68,10 @@ const EMPTY: StayForm = {
 };
 
 const HOST_STAY_DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function normalizeGeoName(value: string) {
+  return value.replace(/^استان\\s*/, "").replace(/^شهرستان\\s*/, "").replace(/\\u200c/g, " ").replace(/\\s+/g, " ").trim().toLocaleLowerCase("fa");
+}
 
 type HostStayDraftSnapshot = {
   version: 1;
@@ -231,6 +235,13 @@ export function HostStaysView() {
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
   });
+
+  const regionsTreeQuery = useQuery({
+    queryKey: ["regions-tree"],
+    queryFn: () => api.get<RegionsTree>("/api/regions"),
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
   const bookingsQuery = useQuery({
     queryKey: ["host-stay-bookings", me?.id, bookingStatus],
     queryFn: () => api.get<{ items: StayBooking[]; total: number }>(`/api/host/stays/bookings?status=${bookingStatus}`),
@@ -238,12 +249,21 @@ export function HostStaysView() {
     retry: 1,
   });
 
+  const provinceOptions = lookupsQuery.data?.provinces ?? [];
+  const selectedProvince = provinceOptions.find((province) => province.id === form.provinceId) ?? null;
   const cityOptions = useMemo(
-    () => (lookupsQuery.data?.provinces ?? []).flatMap((province) =>
-      province.cities.map((city) => ({ id: city.id, name: city.name, province: province.name })),
-    ),
-    [lookupsQuery.data],
+    () => (selectedProvince?.cities ?? []).map((city) => ({ id: city.id, name: city.name, province: selectedProvince?.name ?? "" })),
+    [selectedProvince],
   );
+  const flatRegions = useMemo(() => {
+    const flat: RegionNodeT[] = [];
+    const walk = (nodes: RegionNodeT[]) => nodes.forEach((node) => { flat.push(node); walk(node.children); });
+    walk(regionsTreeQuery.data?.tree ?? []);
+    return flat;
+  }, [regionsTreeQuery.data]);
+  const selectedProvinceRegion = flatRegions.find((region) =>
+    region.type === "PROVINCE" && selectedProvince && normalizeGeoName(region.name) === normalizeGeoName(selectedProvince.name)
+  ) ?? null;
   const stays = staysQuery.data?.items ?? [];
   const activeStay = stays.find((stay) => stay.id === activeStayId) ?? stays[0] ?? null;
   const selectedLat = optionalNumber(form.lat);
@@ -266,6 +286,22 @@ export function HostStaysView() {
   useEffect(() => {
     if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);
   }, [activeStayId, stays]);
+
+  useEffect(() => {
+    if (!formOpen || !editingId || !lookupsQuery.data || !regionsTreeQuery.data || (form.provinceId && form.provinceRegionId)) return;
+    const stay = stays.find((item) => item.id === editingId);
+    if (!stay?.province) return;
+    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(stay.province ?? ""));
+    const regionProvince = flatRegions.find((region) =>
+      region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(stay.province ?? "")
+    );
+    if (!legacyProvince && !regionProvince) return;
+    setForm((current) => ({
+      ...current,
+      provinceId: current.provinceId || legacyProvince?.id || "",
+      provinceRegionId: current.provinceRegionId || regionProvince?.id || "",
+    }));
+  }, [formOpen, editingId, form.provinceId, form.provinceRegionId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
 
   const persistHostStayDraft = useCallback(() => {
     if (!me?.id) return;
@@ -323,7 +359,9 @@ export function HostStaysView() {
     setEditingId(stay.id);
     setNewlyUploadedImageUrls(draft?.newlyUploadedImageUrls ?? []);
     setNewlyUploadedVideoUrls(draft?.newlyUploadedVideoUrls ?? []);
-    setForm(draft?.form ?? fromStay(stay));
+    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(stay.province ?? ""));
+    const regionProvince = flatRegions.find((region) => region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(stay.province ?? ""));
+    setForm(draft?.form ?? { ...fromStay(stay), provinceId: legacyProvince?.id ?? "", provinceRegionId: regionProvince?.id ?? "" });
     setDraftSaved(Boolean(draft));
     setFormOpen(true);
     setTab("stays");
@@ -429,6 +467,8 @@ export function HostStaysView() {
       title: form.title.trim(),
       description: form.description.trim(),
       type: form.type,
+      ...(form.provinceId ? { provinceId: form.provinceId } : {}),
+      ...(form.provinceRegionId ? { provinceRegionId: form.provinceRegionId } : {}),
       ...(form.cityId ? { cityId: form.cityId } : {}),
       ...(form.regionId ? { regionId: form.regionId } : {}),
       address: form.address.trim(),
@@ -821,19 +861,66 @@ export function HostStaysView() {
                     </Select>
                   </Field>
                   <div className="md:col-span-2"><Field label="توضیحات کامل *"><Textarea rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={5000} placeholder="درباره امکانات، دسترسی، وضعیت بنا و شرایط اقامت توضیح دهید…" /></Field></div>
-                  <Field label="شهر *">
-                    <select value={form.cityId} disabled={lookupsQuery.isLoading || lookupsQuery.isError || cityOptions.length === 0} onChange={(e) => setForm((current) => ({ ...current, cityId: e.target.value, regionId: "", regionName: "", regionOption: null }))} className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
-                      <option value="">انتخاب شهر</option>{cityOptions.map((city) => <option key={city.id} value={city.id}>{city.province} — {city.name}</option>)}
+                  <Field label="استان *">
+                    <select
+                      value={form.provinceId}
+                      disabled={lookupsQuery.isLoading || lookupsQuery.isError || provinceOptions.length === 0}
+                      onChange={(event) => {
+                        const nextProvinceId = event.target.value;
+                        const nextProvince = provinceOptions.find((province) => province.id === nextProvinceId);
+                        const nextRegionProvince = flatRegions.find((region) =>
+                          region.type === "PROVINCE" && nextProvince && normalizeGeoName(region.name) === normalizeGeoName(nextProvince.name)
+                        );
+                        setForm((current) => ({
+                          ...current,
+                          provinceId: nextProvinceId,
+                          provinceRegionId: nextRegionProvince?.id ?? "",
+                          cityId: "",
+                          regionId: "",
+                          regionName: "",
+                          regionOption: null,
+                        }));
+                      }}
+                      className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <option value="">انتخاب استان</option>
+                      {provinceOptions.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}
                     </select>
-                    {lookupsQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت فهرست استان‌ها و شهرها…</span>}
-                    {lookupsQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت اطلاعات جغرافیایی ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void lookupsQuery.refetch()}>تلاش مجدد</Button></div>}
+                    {lookupsQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت استان‌ها…</span>}
+                    {lookupsQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت استان‌ها ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void lookupsQuery.refetch()}>تلاش مجدد</Button></div>}
+                  </Field>
+                  <Field label="شهر *">
+                    <select
+                      value={form.cityId}
+                      disabled={!form.provinceId || lookupsQuery.isLoading || lookupsQuery.isError || cityOptions.length === 0}
+                      onChange={(event) => setForm((current) => ({ ...current, cityId: event.target.value, regionId: "", regionName: "", regionOption: null }))}
+                      className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <option value="">{form.provinceId ? "انتخاب شهر" : "ابتدا استان را انتخاب کنید"}</option>
+                      {cityOptions.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
+                    </select>
+                    {!lookupsQuery.isLoading && !lookupsQuery.isError && form.provinceId && cityOptions.length === 0 && <span className="block text-[10px] text-muted-foreground">شهری در فهرست این استان ثبت نشده است.</span>}
+                    {lookupsQuery.isError && <span className="block text-[10px] text-destructive">فهرست شهرها در دسترس نیست.</span>}
                   </Field>
                   <Field label="منطقه / محدوده (اختیاری)">
                     <RegionCombobox
                       value={form.regionOption}
-                      onChange={(region) => setForm((current) => ({ ...current, regionOption: region, regionId: region?.id ?? "", regionName: region?.name ?? "", ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}) }))}
-                      placeholder="جستجوی منطقه واقعی از پایگاه داده"
+                      onChange={(region) => setForm((current) => ({
+                        ...current,
+                        regionOption: region,
+                        regionId: region?.id ?? "",
+                        regionName: region?.name ?? "",
+                        ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}),
+                      }))}
+                      provinceId={form.provinceRegionId || undefined}
+                      cityId={form.cityId || undefined}
+                      disabled={!form.provinceRegionId || !form.cityId || regionsTreeQuery.isError}
+                      placeholder="ابتدا استان و شهر را انتخاب کنید"
+                      emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
                     />
+                    {regionsTreeQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت ساختار مناطق…</span>}
+                    {regionsTreeQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>ساختار مناطق دریافت نشد.</span><Button type="button" size="sm" variant="outline" onClick={() => void regionsTreeQuery.refetch()}>تلاش مجدد</Button></div>}
+                    {form.regionOption?.path && <span className="block text-[10px] text-muted-foreground">{form.regionOption.path}</span>}
                   </Field>
                   <div className="md:col-span-2"><Field label="نشانی یا محدوده *"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={500} placeholder="نشانی یا توضیح قابل‌فهم برای مهمان" /></Field></div>
                   <Field label="عرض جغرافیایی (اختیاری)"><Input inputMode="decimal" dir="ltr" value={form.lat} onChange={(e) => set("lat", e.target.value)} placeholder="36.3" /></Field>

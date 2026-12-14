@@ -60,10 +60,10 @@ let nationalRegionsBootstrap: Promise<void> | null = null;
 
 function normalizeAdministrativeName(value: string): string {
   return value
-    .replace(/^استان\\s*/, "")
-    .replace(/^شهرستان\\s*/, "")
-    .replace(/\\u200c/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/^استان\s*/, "")
+    .replace(/^شهرستان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("fa");
 }
@@ -405,7 +405,7 @@ export async function searchRegions(q: string, limit = 50, filters: RegionSearch
   const walk = (nodes: RegionNode[]) => nodes.forEach((n) => { flat.push(n); walk(n.children); });
   walk(tree);
   const byId = new Map(flat.map((node) => [node.id, node]));
-  const norm = (s: string) => s.replace(/\\u200c/g, " ").replace(/\\s+/g, " ").trim().toLowerCase();
+  const norm = (s: string) => s.replace(/\u200c/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
   const needle = norm(term);
 
   const hasAncestor = (node: RegionNode, predicate: (ancestor: RegionNode) => boolean) => {

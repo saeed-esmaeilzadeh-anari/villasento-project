@@ -633,7 +633,7 @@ async function resolveLocation(input: ListingInput) {
   }
 
   const linkedLegacyCityIds = [...new Set(path.map((item) => item.legacyCityId).filter((value): value is string => Boolean(value)))];
-  let cityId: string | null = input.cityId ?? linkedLegacyCityIds[0] ?? null;
+  let cityId: string | null = input.cityId || linkedLegacyCityIds[0] || null;
   if (input.cityId && linkedLegacyCityIds.length && !linkedLegacyCityIds.includes(input.cityId)) {
     throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
   }
@@ -829,17 +829,38 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
   }
   if (input.negotiable != null) data.negotiable = input.negotiable;
   // location update: server-side validation for region/city (IDOR-safe)
-  if (input.regionId !== undefined || input.cityId !== undefined || input.areaId !== undefined) {
-    const current = await db.property.findUnique({ where: { id }, select: { cityId: true, regionId: true, areaId: true } });
+  const locationHierarchyChanged =
+    input.provinceRegionId !== undefined || input.cityRegionId !== undefined;
+  if (
+    input.regionId !== undefined ||
+    input.cityId !== undefined ||
+    input.areaId !== undefined ||
+    locationHierarchyChanged
+  ) {
+    const current = await db.property.findUnique({
+      where: { id },
+      select: { cityId: true, regionId: true, areaId: true },
+    });
     const merged: ListingInput = {
-      regionId: input.regionId !== undefined ? (input.regionId || undefined) : (current?.regionId ?? undefined),
-      cityId: input.cityId !== undefined ? (input.cityId || undefined) : (current?.cityId ?? undefined),
-      areaId: input.areaId !== undefined ? (input.areaId || undefined) : (current?.areaId ?? undefined),
+      // A hierarchy change invalidates the previous region/area unless the
+      // client explicitly sends a replacement. This prevents a prior region
+      // from another city remaining attached after the user changes the city.
+      regionId: input.regionId !== undefined
+        ? (input.regionId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.regionId ?? undefined),
+      cityId: input.cityId !== undefined
+        ? (input.cityId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.cityId ?? undefined),
+      areaId: input.areaId !== undefined
+        ? (input.areaId || undefined)
+        : locationHierarchyChanged ? undefined : (current?.areaId ?? undefined),
+      provinceRegionId: input.provinceRegionId || undefined,
+      cityRegionId: input.cityRegionId || undefined,
     };
     const location = await resolveLocation(merged);
     data.regionId = location.regionId;
     data.cityId = location.cityId;
-    if (input.areaId !== undefined) data.areaId = input.areaId || null;
+    if (input.areaId !== undefined || locationHierarchyChanged) data.areaId = merged.areaId ?? null;
   }
   if (input.type && !(input.type in PROPERTY_TYPES)) throw badRequest("نوع ملک نامعتبر است");
   if (input.transactionType && !(input.transactionType in TRANSACTION_TYPES)) throw badRequest("نوع معامله نامعتبر است");

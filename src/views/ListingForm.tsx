@@ -538,11 +538,13 @@ export function ListingForm({ editId }: { editId?: string }) {
         type: form.type,
         transactionType: form.transactionType,
         description: form.description.trim(),
-        regionId: form.regionId || undefined,
-        provinceRegionId: form.provinceId || undefined,
-        cityRegionId: form.cityRegionId || undefined,
-        cityId: form.cityId || undefined,
-        areaId: form.areaId || undefined,
+        // Send explicit empty strings as well: PATCH must be able to clear
+        // a previous region/city when the user changes the location hierarchy.
+        regionId: form.regionId,
+        provinceRegionId: form.provinceId,
+        cityRegionId: form.cityRegionId,
+        cityId: form.cityId,
+        areaId: form.areaId,
         address: form.address,
         lat: form.lat,
         lng: form.lng,

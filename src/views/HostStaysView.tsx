@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, uploadVideo, type Lookups } from "@/lib/api";
+import { api, uploadImage, uploadVideo, deleteUpload, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
 import { RegionCombobox } from "@/components/site/RegionCombobox";
@@ -141,6 +141,7 @@ export function HostStaysView() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [newlyUploadedVideoUrls, setNewlyUploadedVideoUrls] = useState<string[]>([]);
   const [activeStayId, setActiveStayId] = useState("");
   const [calendarDate, setCalendarDate] = useState(todayStr());
   const [calendarTo, setCalendarTo] = useState(todayStr());
@@ -208,7 +209,8 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(null);
-    setForm({ ...EMPTY, images: [], amenityKeys: [] });
+    setNewlyUploadedVideoUrls([]);
+    setForm({ ...EMPTY, images: [], videos: [], amenityKeys: [] });
     setFormOpen(true);
     setTab("stays");
   };
@@ -217,9 +219,19 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(stay.id);
+    setNewlyUploadedVideoUrls([]);
     setForm(fromStay(stay));
     setFormOpen(true);
     setTab("stays");
+  };
+
+  const closeStayForm = () => {
+    const orphanedUrls = [...new Set(newlyUploadedVideoUrls)];
+    setNewlyUploadedVideoUrls([]);
+    setFormOpen(false);
+    if (orphanedUrls.length) {
+      void Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+    }
   };
 
   const isIntegerInRange = (value: string, min: number, max: number) => {
@@ -330,6 +342,14 @@ export function HostStaysView() {
       await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
+      const previousVideos = editingId ? (stays.find((stay) => stay.id === editingId)?.videos ?? []) : [];
+      const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
+      const orphanedUrls = [...new Set([
+        ...newlyUploadedVideoUrls,
+        ...previousVideos.map((video) => video.url),
+      ])].filter((url) => !retainedVideoUrls.has(url));
+      if (orphanedUrls.length) await Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+      setNewlyUploadedVideoUrls([]);
       setActiveStayId(result.id);
       setEditingId(result.id);
       setFormOpen(false);
@@ -402,6 +422,7 @@ export function HostStaysView() {
           continue;
         }
         const result = await uploadVideo(file, setUploadProgress, "stays");
+        setNewlyUploadedVideoUrls((current) => [...current, result.url]);
         setForm((current) => ({
           ...current,
           videos: current.videos.length < MAX_PROPERTY_VIDEOS
@@ -650,7 +671,7 @@ export function HostStaysView() {
           <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
             <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
               <div><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p></div>
-              <button type="button" onClick={() => setFormOpen(false)} className="rounded-lg p-2 hover:bg-muted" aria-label="بستن"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
             </div>
             <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
               <div className="rounded-2xl border bg-muted/30 p-3 sm:hidden">
@@ -844,13 +865,13 @@ export function HostStaysView() {
               <div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
                 <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
                 <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
                   {stayStep < 5
                     ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
                     : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
                 <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => setFormOpen(false)}>انصراف</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={closeStayForm}>انصراف</Button>
                   <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
                 </div>
               </div>

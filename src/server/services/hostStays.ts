@@ -80,7 +80,7 @@ function validateInput(input: HostStayInput) {
   if (!Array.isArray(input.images) || input.images.length < 1 || input.images.length > MAX_IMAGES) {
     throw badRequest(`برای اقامتگاه حداقل یک و حداکثر ${MAX_IMAGES} تصویر لازم است`);
   }
-  if (input.images.some((url) => typeof url !== "string" || !/^\/api\/files\/\d{4}-\d{2}\/[a-z0-9]+\.webp$/i.test(url))) {
+  if (input.images.some((url) => typeof url !== "string" || !/^\/api\/files\/\d{4}-\d{2}\/[a-z0-9]+\.(?:webp|jpe?g|png)$/i.test(url))) {
     throw badRequest("آدرس تصاویر بارگذاری‌شده معتبر نیست");
   }
   const videos = input.videos ?? [];
@@ -125,6 +125,33 @@ async function resolveStayLocation(input: HostStayInput) {
   }
   if (!cityId && !regionId) throw badRequest("برای ثبت اقامتگاه، شهر یا منطقه لازم است");
   return { cityId, regionId };
+}
+
+async function validateImageOwnership(user: SafeUser, images: string[]) {
+  const localUrls = [...new Set(images)];
+  const checks = await Promise.all(localUrls.map(async (url) => {
+    const [referencedByAnotherHost, referencedByCurrentHost, ownedUpload] = await Promise.all([
+      db.propertyImage.findFirst({
+        where: { url, property: { is: { hostId: { not: user.id } } } },
+        select: { id: true },
+      }),
+      db.propertyImage.findFirst({
+        where: { url, property: { is: { hostId: user.id } } },
+        select: { id: true },
+      }),
+      isUploadOwner(url, user.id),
+    ]);
+    return {
+      referencedByAnotherHost: !!referencedByAnotherHost,
+      ownedOrAlreadyAttached: !!referencedByCurrentHost || ownedUpload,
+    };
+  }));
+  if (checks.some((item) => item.referencedByAnotherHost)) {
+    throw badRequest("یکی از تصاویر در اقامتگاه میزبان دیگری استفاده می‌شود");
+  }
+  if (checks.some((item) => !item.ownedOrAlreadyAttached)) {
+    throw badRequest("مالکیت یکی از تصاویر انتخاب‌شده قابل تأیید نیست؛ تصویر را از حساب میزبان خود بارگذاری کنید");
+  }
 }
 
 async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined) {
@@ -262,6 +289,7 @@ export async function getHostStay(user: SafeUser, id: string) {
 
 export async function createHostStay(user: SafeUser, input: HostStayInput) {
   validateInput(input);
+  await validateImageOwnership(user, input.images);
   await validateVideoOwnership(user, input.videos);
   const location = await resolveStayLocation(input);
   const amenityRows = await validAmenities(input.amenityKeys);
@@ -336,6 +364,7 @@ export async function updateHostStay(user: SafeUser, id: string, input: HostStay
   });
   if (!current) throw notFound("اقامتگاه در حساب شما یافت نشد");
   validateInput(input);
+  await validateImageOwnership(user, input.images);
   await validateVideoOwnership(user, input.videos);
   const location = await resolveStayLocation(input);
   const amenityRows = await validAmenities(input.amenityKeys);

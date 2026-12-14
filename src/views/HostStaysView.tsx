@@ -997,7 +997,7 @@ export function HostStaysView() {
                       provinceId={form.provinceRegionId || undefined}
                       cityId={form.cityId || undefined}
                       parentId={form.cityRegionId || undefined}
-                      type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
+                      excludeType={["COUNTRY", "PROVINCE", "COUNTY", "CITY"]}
                       disabled={!form.provinceRegionId || (!form.cityRegionId && !form.cityId) || regionsTreeQuery.isError}
                       placeholder="جستجوی محدوده مانند رضویه، ناظریه، چهارفصل یا شاهنامه"
                       emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."

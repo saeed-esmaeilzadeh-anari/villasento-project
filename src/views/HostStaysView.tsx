@@ -435,9 +435,7 @@ export function HostStaysView() {
   const discardStayDraft = async () => {
     if (!window.confirm("پیش‌نویس و تغییرات ذخیره‌نشده حذف شوند؟ رسانه‌های متصل به اقامتگاه‌های ثبت‌شده حذف نخواهند شد.")) return;
     if (me?.id) {
-      if (me?.id) {
-        try { window.localStorage.removeItem(hostStayDraftKey(userId, editingId)); } catch { /* storage is optional */ }
-      }
+      try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
     }
     const localFormMedia = [
       ...form.images,

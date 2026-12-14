@@ -244,8 +244,8 @@ function safeUploadOwnerPath(url: string): string | null {
   return ownerPath;
 }
 /**
- * Store the authenticated uploader beside the media file. The sidecar lives
- * outside the public file route and avoids a schema migration for upload ownership.
+ * Store the authenticated uploader in a separate private directory outside the
+ * public file route. This avoids a schema migration for upload ownership.
  */
 export async function registerUploadOwner(url: string, userId: string): Promise<void> {
   if (!userId.trim()) throw badRequest("مالک آپلود معتبر نیست");

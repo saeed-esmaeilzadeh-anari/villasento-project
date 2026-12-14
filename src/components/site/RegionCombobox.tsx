@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, MapPin, Loader2, AlertTriangle } from "lucide-react";
+import { ChevronDown, MapPin, Loader2, AlertTriangle, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type RegionOption = {
@@ -51,11 +51,12 @@ export function RegionCombobox({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
 
-  const { data, isFetching } = useQuery({
-    queryKey: ["regions-search", q],
-    queryFn: () => api.get<{ items: RegionOption[] }>(`/api/regions?q=${encodeURIComponent(q)}`),
-    enabled: open,
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ["regions-search", q.trim()],
+    queryFn: () => api.get<{ items: RegionOption[] }>(`/api/regions?q=${encodeURIComponent(q.trim())}`),
+    enabled: open && q.trim().length >= 2,
     staleTime: 60 * 1000,
+    retry: 1,
   });
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -87,7 +88,7 @@ export function RegionCombobox({
           <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[min(92vw,320px)] max-w-[92vw] p-0" align="start" sideOffset={4}>
+      <PopoverContent className="z-[110] w-[min(92vw,320px)] max-w-[92vw] p-0" align="start" sideOffset={4}>
         <Command shouldFilter={false}>
           <CommandInput
             placeholder="نام منطقه را بنویسید… (نام‌های جایگزین هم جستجو می‌شود)"
@@ -101,12 +102,20 @@ export function RegionCombobox({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> در حال جستجو…
               </div>
             )}
-            {!isFetching && q.trim().length >= 2 && items.length === 0 && (
-              <CommandEmpty>{emptyHint ?? "منطقه‌ای یافت نشد"}</CommandEmpty>
+            {isError && (
+              <div role="alert" className="flex flex-col gap-2 px-3 py-3 text-xs text-destructive">
+                <span>دریافت مناطق از سرور ناموفق بود. اتصال را بررسی کنید.</span>
+                <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => void refetch()} disabled={isFetching}>
+                  {isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} تلاش مجدد
+                </Button>
+              </div>
             )}
-            {!isFetching && q.trim().length < 2 && (
+            {!isFetching && !isError && q.trim().length >= 2 && items.length === 0 && (
+              <CommandEmpty>{emptyHint ?? "منطقه‌ای با این نام در اطلاعات واقعی سامانه یافت نشد."}</CommandEmpty>
+            )}
+            {!isFetching && !isError && q.trim().length < 2 && (
               <div className="px-3 py-2.5 text-[11px] text-muted-foreground leading-5">
-                حداقل ۲ نویسه بنویسید تا از دیتابیس مناطق جستجو شود — مثلاً «رضویه»، «سنتو» یا «چهارفصل»
+                حداقل ۲ نویسه بنویسید تا مناطق فعال دیتابیس جستجو شوند — مثلاً «رضویه»، «سنتو» یا «چهارفصل».
               </div>
             )}
             {items.length > 0 && (

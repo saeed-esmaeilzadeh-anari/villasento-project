@@ -128,6 +128,24 @@ async function resolveStayLocation(input: HostStayInput) {
   return { cityId, regionId };
 }
 
+async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined) {
+  const localUrls = [...new Set((videos ?? []).map((video) => video.url).filter((url) => url.startsWith("/api/files/")))];
+  if (!localUrls.length) return;
+  const referencedByAnotherHost = await db.property.findFirst({
+    where: {
+      hostId: { not: user.id },
+      OR: localUrls.flatMap((url) => [
+        { videoUrl: { contains: url } },
+        { videoPosterUrl: { contains: url } },
+      ]),
+    },
+    select: { id: true },
+  });
+  if (referencedByAnotherHost) {
+    throw badRequest("یکی از ویدیوها در اقامتگاه میزبان دیگری استفاده می‌شود و قابل انتخاب نیست");
+  }
+}
+
 async function validAmenities(keys: string[]) {
   const unique = [...new Set(keys)];
   const rows = unique.length ? await db.amenity.findMany({ where: { key: { in: unique } }, select: { id: true, key: true } }) : [];
@@ -222,6 +240,7 @@ export async function getHostStay(user: SafeUser, id: string) {
 
 export async function createHostStay(user: SafeUser, input: HostStayInput) {
   validateInput(input);
+  await validateVideoOwnership(user, input.videos);
   const location = await resolveStayLocation(input);
   const amenityRows = await validAmenities(input.amenityKeys);
   const requireApproval = (await getSetting("listing.requireApproval")) !== "false";
@@ -295,6 +314,7 @@ export async function updateHostStay(user: SafeUser, id: string, input: HostStay
   });
   if (!current) throw notFound("اقامتگاه در حساب شما یافت نشد");
   validateInput(input);
+  await validateVideoOwnership(user, input.videos);
   const location = await resolveStayLocation(input);
   const amenityRows = await validAmenities(input.amenityKeys);
 

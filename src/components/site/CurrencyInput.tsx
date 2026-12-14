@@ -3,37 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ChangeEvent, InputHTMLAttributes } from "react";
 
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-
-export function normalizeCurrencyDigits(value: string): string {
-  let output = "";
-  for (const char of value) {
-    const persian = PERSIAN_DIGITS.indexOf(char);
-    const arabic = ARABIC_DIGITS.indexOf(char);
-    if (persian >= 0) output += String(persian);
-    else if (arabic >= 0) output += String(arabic);
-    else if (char >= "0" && char <= "9") output += char;
-  }
-  return output;
-}
-
-export function formatCurrencyDigits(value: string): string {
-  const digits = normalizeCurrencyDigits(value);
-  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return grouped.replace(/[0-9]/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
-}
-
-function caretAfterDigitCount(formatted: string, count: number): number {
-  if (count <= 0) return 0;
-  let seen = 0;
-  for (let index = 0; index < formatted.length; index += 1) {
-    if (/[۰-۹]/.test(formatted[index])) seen += 1;
-    if (seen >= count) return index + 1;
-  }
-  return formatted.length;
-}
-
+import { caretAfterDigitCount, formatCurrencyDigits, normalizeNumericDigits } from "@/lib/form-input-formatting";
 type CurrencyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & {
   value: string;
   onValueChange: (digits: string) => void;
@@ -64,8 +34,8 @@ export function CurrencyInput({
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const cursor = input.selectionStart ?? input.value.length;
-    const digitsBeforeCursor = normalizeCurrencyDigits(input.value.slice(0, cursor)).length;
-    const digits = normalizeCurrencyDigits(input.value);
+    const digitsBeforeCursor = normalizeNumericDigits(input.value.slice(0, cursor)).length;
+    const digits = normalizeNumericDigits(input.value);
     pendingCaretRef.current = digitsBeforeCursor;
     input.value = formatCurrencyDigits(digits);
     const nextCaret = caretAfterDigitCount(input.value, digitsBeforeCursor);

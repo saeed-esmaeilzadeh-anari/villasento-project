@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { handler, ok, badRequest, ApiError } from "@/server/http";
+import { handler, ok, badRequest, forbidden, ApiError } from "@/server/http";
 import { requireUser } from "@/server/session";
-import { getUploadLimits, saveImage, saveVideo, removeUpload } from "@/server/upload";
+import { getUploadLimits, saveImage, saveVideo, removeUpload, registerUploadOwner, isUploadOwner } from "@/server/upload";
 import { limitOrThrow } from "@/server/rateLimit";
 import { db } from "@/lib/db";
 
@@ -48,10 +48,16 @@ async function handlePost(req: Request) {
 
   const declaredMime = (file.type || "").toLowerCase();
   const videoByExtension = /\.(mp4|webm)$/i.test(file.name || "");
-  if (declaredMime.startsWith("video/") || videoByExtension) {
-    return ok(await saveVideo(file, folder === "misc" ? "videos" : folder));
+  const saved = declaredMime.startsWith("video/") || videoByExtension
+    ? await saveVideo(file, folder === "misc" ? "videos" : folder)
+    : await saveImage(file, folder);
+  try {
+    await registerUploadOwner(saved.url, user.id);
+  } catch (error) {
+    await removeUpload(saved.url);
+    throw error;
   }
-  return ok(await saveImage(file, folder));
+  return ok(saved);
 }
 
 /**
@@ -98,6 +104,10 @@ export const DELETE = handler(async (req: Request) => {
   const url = new URL(req.url).searchParams.get("url") ?? "";
   if (!url.startsWith("/api/files/")) throw badRequest("آدرس فایل نامعتبر است");
 
+  const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  if (!isAdmin && !(await isUploadOwner(url, user.id))) {
+    throw forbidden("فقط مالک فایل یا مدیر سامانه اجازه حذف این رسانه را دارد");
+  }
   const [referencingVideo, referencingImage] = await Promise.all([
     db.property.findFirst({
       where: { OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }] },
@@ -106,7 +116,7 @@ export const DELETE = handler(async (req: Request) => {
     db.propertyImage.findFirst({ where: { url }, select: { id: true } }),
   ]);
   if (referencingVideo || referencingImage) {
-    throw badRequest("این فایل هنوز به یک آگهی متصل است؛ ابتدا آن را از تمام آگهی‌ها جدا کنید");
+    throw badRequest("این فایل هنوز به یک آگهی متصل است؛ ابتدا آن را از آگهی جدا کنید");
   }
   const removed = await removeUpload(url);
   if (!removed) throw badRequest("حذف فایل ناموفق بود یا فایل یافت نشد");

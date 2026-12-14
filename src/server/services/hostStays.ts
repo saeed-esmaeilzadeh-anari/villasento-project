@@ -5,6 +5,7 @@ import type { SafeUser } from "../session";
 import { getSetting } from "../settings";
 import { todayStr, addDays, isValidDateStr } from "../dates";
 import { ACTIVE_STATUSES, BOOKING_STATUS, expireStaleHolds } from "./bookings";
+import { MAX_PROPERTY_VIDEOS, normalizePropertyVideos, parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 
 export const HOST_STAY_TYPES = ["VILLA", "GARDEN_VILLA", "GARDEN", "HOUSE", "APARTMENT"] as const;
 const CANCEL_POLICIES = ["FLEXIBLE", "MODERATE", "STRICT"] as const;
@@ -38,6 +39,7 @@ export type HostStayInput = {
   cancelPolicy: string;
   instantBooking: boolean;
   images: string[];
+  videos?: PropertyVideo[];
   amenityKeys: string[];
 };
 
@@ -79,6 +81,19 @@ function validateInput(input: HostStayInput) {
   }
   if (input.images.some((url) => typeof url !== "string" || !/^\/api\/files\/\d{4}-\d{2}\/[a-z0-9]+\.webp$/i.test(url))) {
     throw badRequest("آدرس تصاویر بارگذاری‌شده معتبر نیست");
+  }
+  const videos = input.videos ?? [];
+  if (!Array.isArray(videos) || videos.length > MAX_PROPERTY_VIDEOS) {
+    throw badRequest(`حداکثر ${MAX_PROPERTY_VIDEOS} ویدیو برای هر اقامتگاه مجاز است`);
+  }
+  const normalizedVideos = normalizePropertyVideos(videos);
+  if (normalizedVideos.length !== videos.length) throw badRequest("فهرست ویدیوها نامعتبر یا شامل آدرس تکراری است");
+  const validVideoUrl = (url: string) =>
+    /^\\/api\\/files\\/\\d{4}-\\d{2}\\/[a-f0-9]{24}\\.(mp4|webm)$/i.test(url) || /^https:\\/\\//i.test(url);
+  const validPosterUrl = (url: string) =>
+    /^\\/api\\/files\\/\\d{4}-\\d{2}\\/[a-z0-9]+\\.webp$/i.test(url) || /^https:\\/\\//i.test(url);
+  if (normalizedVideos.some((video) => !validVideoUrl(video.url) || (video.posterUrl && !validPosterUrl(video.posterUrl)))) {
+    throw badRequest("آدرس یکی از ویدیوهای انتخاب‌شده معتبر نیست");
   }
   if (!Array.isArray(input.amenityKeys) || input.amenityKeys.length > 50) throw badRequest("فهرست امکانات معتبر نیست");
   if (input.lat != null && (!Number.isFinite(input.lat) || input.lat < -90 || input.lat > 90)) throw badRequest("عرض جغرافیایی معتبر نیست");
@@ -137,6 +152,7 @@ type HostStayRow = {
   bedrooms: number; bathrooms: number; floors: number; capacity: number; beds: number;
   basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number; minNights: number;
   checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string; instantBooking: boolean;
+  videoUrl: string | null; videoPosterUrl: string | null;
   images: { url: string }[];
   amenities: { amenity: { key: string; name: string; icon: string } }[];
   _count: { bookings: number };
@@ -177,6 +193,7 @@ function mapHostStay(p: HostStayRow) {
     rules: p.rules,
     cancelPolicy: p.cancelPolicy,
     instantBooking: p.instantBooking,
+    videos: parseStoredPropertyVideos(p.videoUrl, p.videoPosterUrl),
     images: p.images.map((i: { url: string }) => i.url),
     amenities: p.amenities.map((a: { amenity: { key: string; name: string; icon: string } }) => a.amenity),
     bookingCount: p._count.bookings,
@@ -242,6 +259,7 @@ export async function createHostStay(user: SafeUser, input: HostStayInput) {
       rules: input.rules.trim(),
       cancelPolicy: input.cancelPolicy,
       instantBooking: input.instantBooking,
+      ...serializePropertyVideos(input.videos ?? []),
       status,
       ...(status === "PUBLISHED" ? { publishedAt: now, expiresAt: new Date(now.getTime() + validityDays * 86400000) } : {}),
       images: { create: input.images.map((url, sort) => ({ url, sort })) },
@@ -309,6 +327,7 @@ export async function updateHostStay(user: SafeUser, id: string, input: HostStay
         rules: input.rules.trim(),
         cancelPolicy: input.cancelPolicy,
         instantBooking: input.instantBooking,
+        ...(input.videos !== undefined ? serializePropertyVideos(input.videos) : {}),
         ...(current.status === "PUBLISHED" ? { status: "PENDING", publishedAt: null, expiresAt: null } : {}),
       },
     });

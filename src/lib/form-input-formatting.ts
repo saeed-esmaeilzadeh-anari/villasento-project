@@ -14,7 +14,11 @@ export function normalizeNumericDigits(value: string): string {
 }
 
 export function toPersianDigits(value: string): string {
-  return normalizeNumericDigits(value).replace(/[0-9]/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
+  return value.replace(/[0-9٠-٩]/g, (digit) => {
+    const arabic = ARABIC_DIGITS.indexOf(digit);
+    if (arabic >= 0) return PERSIAN_DIGITS[arabic];
+    return PERSIAN_DIGITS[Number(digit)];
+  });
 }
 
 export function formatCurrencyDigits(value: string): string {

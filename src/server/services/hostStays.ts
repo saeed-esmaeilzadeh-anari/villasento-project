@@ -88,9 +88,9 @@ function validateInput(input: HostStayInput) {
   }
   const normalizedVideos = normalizePropertyVideos(videos);
   if (normalizedVideos.length !== videos.length) throw badRequest("فهرست ویدیوها نامعتبر یا شامل آدرس تکراری است");
-  const validVideoUrl = (url: string) => /^\/api\/files\/\d{4}-\d{2}\/[a-f0-9]{24}\.(mp4|webm)$/i.test(url) || /^https:\/\//i.test(url);
+  const validVideoUrl = (url: string) => /^\/api\/files\/\d{4}-\d{2}\/[a-z0-9][a-z0-9._-]{0,160}\.(mp4|webm)$/i.test(url) || /^https:\/\//i.test(url);
     /^\\/api\\/files\\/\\d{4}-\\d{2}\\/[a-f0-9]{24}\\.(mp4|webm)$/i.test(url) || /^https:\\/\\//i.test(url);
-  const validPosterUrl = (url: string) => /^\/api\/files\/\d{4}-\d{2}\/[a-z0-9]+\.webp$/i.test(url) || /^https:\/\//i.test(url);
+  const validPosterUrl = (url: string) => /^\/api\/files\/\d{4}-\d{2}\/[a-z0-9][a-z0-9._-]{0,160}\.webp$/i.test(url) || /^https:\/\//i.test(url);
     /^\\/api\\/files\\/\\d{4}-\\d{2}\\/[a-z0-9]+\\.webp$/i.test(url) || /^https:\\/\\//i.test(url);
   if (normalizedVideos.some((video) => !validVideoUrl(video.url) || (video.posterUrl && !validPosterUrl(video.posterUrl)))) {
     throw badRequest("آدرس یکی از ویدیوهای انتخاب‌شده معتبر نیست");

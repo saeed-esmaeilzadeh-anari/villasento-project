@@ -61,6 +61,8 @@ assert.match(hostView, /type="CITY"/);
 assert.match(hostView, /ابتدا استان اقامتگاه را انتخاب کنید/);
 assert.match(hostView, /ابتدا شهر مربوط به استان را انتخاب کنید/);
 assert.match(hostService, /hasRealCityInPath/);
+assert.match(hostService, /منطقه انتخاب‌شده در استان دیگری قرار دارد/);
+assert.match(hostService, /منطقه انتخاب‌شده به شهر انتخابی متصل نیست/);
 assert.match(hostView, /<CurrencyInput value=\{calendarPrice\}/);
 assert.match(hostView, /provinceId=\{form\.provinceRegionId/);
 assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
@@ -71,6 +73,8 @@ assert.match(hostService, /شهر انتخاب‌شده متعلق به استا
 assert.match(listingService, /input\.cityRegionId/);
 assert.match(listingService, /زیرمجموعه شهر انتخاب‌شده/);
 assert.match(listingService, /hasRealCityInPath/);
+assert.match(listingService, /منطقه انتخاب‌شده در استان دیگری قرار دارد/);
+assert.match(listingService, /منطقه انتخاب‌شده به شهر انتخابی متصل نیست/);
 
 const currencyInput = read("../src/components/site/CurrencyInput.tsx");
 const timePicker = read("../src/components/site/PersianTimePicker.tsx");

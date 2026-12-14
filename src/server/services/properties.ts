@@ -574,7 +574,7 @@ async function resolveLocation(input: ListingInput) {
   const selectedRegion = input.regionId
     ? await db.region.findFirst({
         where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
-        select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+        select: { id: true, name: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
       })
     : null;
   if (input.regionId && !selectedRegion) throw badRequest("منطقه انتخابی نامعتبر است");
@@ -596,7 +596,7 @@ async function resolveLocation(input: ListingInput) {
   if (input.provinceRegionId && !provinceRegion) throw badRequest("استان انتخابی در ساختار مناطق معتبر نیست");
 
   const anchor = selectedRegion ?? cityRegion;
-  const path: { id: string; legacyCityId: string | null; parentId: string | null; provinceId: string | null; type: string }[] = [];
+  const path: { id: string; name: string; legacyCityId: string | null; parentId: string | null; provinceId: string | null; type: string }[] = [];
   let cursor = anchor;
   for (let depth = 0; cursor && depth < 12; depth++) {
     path.push(cursor);
@@ -638,6 +638,9 @@ async function resolveLocation(input: ListingInput) {
     throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
   }
 
+  const hasRealCityInPath = Boolean(cityRegion) || path.some((item) => item.type === "CITY");
+  const pathProvince = path.find((item) => item.type === "PROVINCE");
+
   if (cityId) {
     const city = await db.city.findUnique({
       where: { id: cityId },
@@ -647,15 +650,20 @@ async function resolveLocation(input: ListingInput) {
     if (provinceRegion && normalizeLocationName(city.province.name) !== normalizeLocationName(provinceRegion.name)) {
       throw badRequest("استان شهر انتخاب‌شده با استان منطقه هم‌خوانی ندارد");
     }
+    if (pathProvince && normalizeLocationName(city.province.name) !== normalizeLocationName(pathProvince.name)) {
+      throw badRequest("منطقه انتخاب‌شده در استان دیگری قرار دارد");
+    }
+    if (selectedRegion && !hasRealCityInPath && !linkedLegacyCityIds.includes(cityId)) {
+      throw badRequest("منطقه انتخاب‌شده به شهر انتخابی متصل نیست");
+    }
   }
 
   if (input.areaId) {
     const area = await db.area.findUnique({ where: { id: input.areaId } });
     if (!area) throw badRequest("منطقه (Area) نامعتبر است");
-    if (cityId && area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
+    if (!cityId || area.cityId !== cityId) throw badRequest("منطقه انتخابی با شهر همخوانی ندارد");
   }
 
-  const hasRealCityInPath = Boolean(cityRegion) || path.some((item) => item.type === "CITY");
   if (!cityId && !hasRealCityInPath) throw badRequest("انتخاب شهر از ساختار واقعی مناطق الزامی است");
   return { regionId: selectedRegion?.id ?? cityRegion?.id ?? null, cityId };
 }

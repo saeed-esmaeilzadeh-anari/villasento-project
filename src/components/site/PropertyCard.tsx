@@ -97,7 +97,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
             {TRANSACTION_TYPE_LABELS[p.transactionType] ?? p.ttLabel}
           </Badge>
           {p.isFeatured && (
-            <Badge className="bg-amber-500 text-white border-amber-500 shadow-sm font-bold gap-1">
+            <Badge className="bg-gold text-white border-gold shadow-sm font-bold gap-1">
               <Star className="h-3 w-3 fill-current" /> ویژه
             </Badge>
           )}

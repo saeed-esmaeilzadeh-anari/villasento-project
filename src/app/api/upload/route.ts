@@ -94,8 +94,8 @@ export async function POST(req: Request) {
 
 /**
  * DELETE /api/upload?url=/api/files/YYYY-MM/name.ext
- * A file is removable only after it has been detached from every property and
- * property image. This protects both the current owner's listings and other
+ * A file is removable only after it has been detached from every property
+ * image, video, poster and virtual-tour URL. This protects both the current owner's listings and other
  * hosts' listings while allowing cleanup of orphaned uploads.
  */
 export const DELETE = handler(async (req: Request) => {
@@ -108,14 +108,15 @@ export const DELETE = handler(async (req: Request) => {
   if (!isAdmin && !(await isUploadOwner(url, user.id))) {
     throw forbidden("فقط مالک فایل یا مدیر سامانه اجازه حذف این رسانه را دارد");
   }
-  const [referencingVideo, referencingImage] = await Promise.all([
+  const [referencingVideo, referencingImage, referencingTour] = await Promise.all([
     db.property.findFirst({
       where: { OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }] },
       select: { id: true },
     }),
     db.propertyImage.findFirst({ where: { url }, select: { id: true } }),
+    db.property.findFirst({ where: { tourUrl: { contains: url } }, select: { id: true } }),
   ]);
-  if (referencingVideo || referencingImage) {
+  if (referencingVideo || referencingImage || referencingTour) {
     throw badRequest("این فایل هنوز به یک آگهی متصل است؛ ابتدا آن را از آگهی جدا کنید");
   }
   const removed = await removeUpload(url);

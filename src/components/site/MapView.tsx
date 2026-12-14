@@ -404,10 +404,9 @@ export function MapView({
       return;
     }
     const markerVisible = markerEntriesRef.current.some((entry) => entry.id === selectedId);
-    if (markerVisible) {
-      selectedOverlayRef.current?.remove();
-      selectedOverlayRef.current = null;
-    } else if (!selectedOverlayRef.current) {
+    selectedOverlayRef.current?.remove();
+    selectedOverlayRef.current = null;
+    if (!markerVisible) {
       const selectedStyle = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
       const element = makeMarkerElement(pin.price?.trim() || selectedStyle.label, selectedStyle.color, "vs-map-pin selected");
       selectedOverlayRef.current = new apiRef.current.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })

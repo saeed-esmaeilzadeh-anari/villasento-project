@@ -64,7 +64,7 @@ assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
 assert.match(listingView, /discardLocalDraft/);
 assert.match(listingView, /cityRegionId: form\.cityRegionId/);
 assert.match(hostService, /input\.cityRegionId/);
-assert.match(hostService, /استان انتخاب‌شده متعلق به/);
+assert.match(hostService, /شهر انتخاب‌شده متعلق به استان انتخاب‌شده/);
 assert.match(listingService, /input\.cityRegionId/);
 assert.match(listingService, /زیرمجموعه شهر انتخاب‌شده/);
 

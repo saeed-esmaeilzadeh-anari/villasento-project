@@ -34,7 +34,7 @@ import {
 import {
   Star, MapPin, Share2, Heart, Zap, Users, BedDouble, Bath, Ruler, ShieldCheck, Video,
   CalendarDays, Clock, BadgeCheck, ChevronDown, ChevronUp, Images, CheckCircle2,
-  XCircle, Loader2, PartyPopper, ArrowLeft,
+  XCircle, Loader2, PartyPopper, ArrowLeft, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import {
   Waves, Droplets, CarFront, TreePine, Flame, Warehouse, ArrowUpDown, Baby,

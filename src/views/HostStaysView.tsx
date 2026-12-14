@@ -115,7 +115,7 @@ function readHostStayDraft(userId: string, stayId: string | null): HostStayDraft
         ]) : []),
         ...(Array.isArray(saved.newlyUploadedImageUrls) ? saved.newlyUploadedImageUrls : []),
         ...(Array.isArray(saved.newlyUploadedVideoUrls) ? saved.newlyUploadedVideoUrls : []),
-      ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"))];
+      ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"))) ];
       if (urls.length) void Promise.allSettled(urls.map((url) => deleteUpload(url)));
       return null;
     }

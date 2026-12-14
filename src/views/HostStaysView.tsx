@@ -436,7 +436,7 @@ export function HostStaysView() {
     if (!window.confirm("پیش‌نویس و تغییرات ذخیره‌نشده حذف شوند؟ رسانه‌های متصل به اقامتگاه‌های ثبت‌شده حذف نخواهند شد.")) return;
     if (me?.id) {
       if (me?.id) {
-        try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
+        try { window.localStorage.removeItem(hostStayDraftKey(userId, editingId)); } catch { /* storage is optional */ }
       }
     }
     const localFormMedia = [
@@ -515,6 +515,11 @@ export function HostStaysView() {
 
   const saveStay = async () => {
     if (saving || uploading) return;
+    const userId = me?.id;
+    if (!userId) {
+      toast.error("برای ذخیره اقامتگاه ابتدا وارد حساب کاربری شوید");
+      return;
+    }
     for (const stepIndex of [0, 1, 2, 3, 4]) {
       const error = validateStayStep(stepIndex);
       if (error) {
@@ -564,7 +569,7 @@ export function HostStaysView() {
       const result = editingId
         ? await api.patch<HostStay>(`/api/host/stays/${editingId}`, payload)
         : await api.post<HostStay>("/api/host/stays", payload);
-      await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
+      await qc.invalidateQueries({ queryKey: ["host-stays", userId] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
       try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }

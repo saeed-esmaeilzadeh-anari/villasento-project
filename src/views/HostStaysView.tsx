@@ -311,10 +311,6 @@ export function HostStaysView() {
       (form.provinceId && form.provinceRegionId && form.cityRegionId)) return;
     const stay = stays.find((item) => item.id === editingId);
     if (!stay) return;
-    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(stay.province ?? ""));
-    const regionProvince = flatRegions.find((region) =>
-      region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(stay.province ?? "")
-    );
     const legacyCityRegion = flatRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId);
     const stayRegion = flatRegions.find((region) => region.id === stay.regionInfo?.id);
     const regionPath: RegionNodeT[] = [];
@@ -324,6 +320,12 @@ export function HostStaysView() {
       cursor = cursor.parentId ? flatRegions.find((region) => region.id === cursor!.parentId) : undefined;
     }
     const selectedCityRegion = regionPath.find((region) => region.type === "CITY") ?? legacyCityRegion;
+    const pathProvince = regionPath.find((region) => region.type === "PROVINCE");
+    const provinceName = stay.province || pathProvince?.name || "";
+    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(provinceName));
+    const regionProvince = flatRegions.find((region) =>
+      region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(provinceName)
+    ) ?? pathProvince;
     setForm((current) => ({
       ...current,
       provinceId: current.provinceId || legacyProvince?.id || "",
@@ -389,8 +391,6 @@ export function HostStaysView() {
     setEditingId(stay.id);
     setNewlyUploadedImageUrls(draft?.newlyUploadedImageUrls ?? []);
     setNewlyUploadedVideoUrls(draft?.newlyUploadedVideoUrls ?? []);
-    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(stay.province ?? ""));
-    const regionProvince = flatRegions.find((region) => region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(stay.province ?? ""));
     const selectedRegionNode = flatRegions.find((region) => region.id === stay.regionInfo?.id) ?? null;
     const selectedRegionPath: RegionNodeT[] = [];
     let selectedPathNode: RegionNodeT | null = selectedRegionNode;
@@ -398,7 +398,13 @@ export function HostStaysView() {
       selectedRegionPath.push(selectedPathNode);
       selectedPathNode = selectedPathNode.parentId ? flatRegions.find((region) => region.id === selectedPathNode!.parentId) ?? null : null;
     }
-    const selectedCityRegion = selectedRegionPath.find((region) => region.type === "CITY") ?? null;
+    const selectedCityRegion = selectedRegionPath.find((region) => region.type === "CITY")
+      ?? flatRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId)
+      ?? null;
+    const pathProvince = selectedRegionPath.find((region) => region.type === "PROVINCE");
+    const provinceName = stay.province || pathProvince?.name || "";
+    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(provinceName));
+    const regionProvince = flatRegions.find((region) => region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(provinceName)) ?? pathProvince;
     setForm(draft?.form ?? { ...fromStay(stay), provinceId: legacyProvince?.id ?? "", provinceRegionId: regionProvince?.id ?? "", cityRegionId: selectedCityRegion?.id ?? "", cityId: selectedCityRegion?.legacyCityId ?? stay.cityId ?? "" });
     setDraftSaved(Boolean(draft));
     setFormOpen(true);
@@ -419,7 +425,11 @@ export function HostStaysView() {
     if (me?.id) {
       try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
     }
-    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
+    const localFormMedia = [
+      ...form.images,
+      ...form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]),
+    ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"));
+    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls, ...localFormMedia])];
     setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setFormOpen(false);

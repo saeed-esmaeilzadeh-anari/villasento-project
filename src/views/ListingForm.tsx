@@ -157,7 +157,6 @@ export function ListingForm({ editId }: { editId?: string }) {
     retry: 1,
   });
   const regionProvinces = (regionsData?.tree ?? []).filter((r) => r.type === "PROVINCE");
-  const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? null;
   // New listings start in the site's primary market. Resolve the default
   // road together with its actual Province and City ancestors.
   useEffect(() => {

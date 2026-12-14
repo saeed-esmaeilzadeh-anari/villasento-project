@@ -77,7 +77,7 @@ assert.match(timePicker, /HH:mm/);
 assert.doesNotMatch(timePicker, /AM|PM/);
 
 const uploadRoute = read("../src/app/api/upload/route.ts");
-assert.match(uploadRoute, /tourUrl: \\{ contains: url \\}/);
+assert.match(uploadRoute, /tourUrl: \{ contains: url \}/);
 assert.match(uploadRoute, /referencingVideo \\|\\| referencingImage \\|\\| referencingTour/);
 
 const mapView = read("../src/components/site/MapView.tsx");

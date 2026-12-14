@@ -158,6 +158,8 @@ export function ListingForm({ editId }: { editId?: string }) {
   });
   const regionProvinces = (regionsData?.tree ?? []).filter((r) => r.type === "PROVINCE");
   const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? null;
+  const regionCounties = regionProvince?.children.filter((region) => region.type === "COUNTY") ?? [];
+  const regionCounty = regionCounties.find((region) => region.id === form.countyId) ?? null;
   // New listings start in the site's primary market. Resolve the default
   // road together with its actual Province, County and City ancestors.
   useEffect(() => {
@@ -953,6 +955,29 @@ export function ListingForm({ editId }: { editId?: string }) {
                   </SelectContent>
                 </Select>
               </Field>
+              <Field label="شهرستان" required={regionCounties.length > 0}>
+                <Select
+                  value={regionCounty?.id ?? ""}
+                  disabled={!regionProvince || regionCounties.length === 0}
+                  onValueChange={(value) => setForm((current) => ({
+                    ...current,
+                    countyId: value,
+                    cityRegionId: "",
+                    cityId: "",
+                    regionId: "",
+                    regionName: "",
+                    regionSlug: "",
+                    regionLat: null,
+                    regionLng: null,
+                    areaId: "",
+                  }))}
+                >
+                  <SelectTrigger><SelectValue placeholder={regionProvince ? (regionCounties.length ? "انتخاب شهرستان" : "برای این استان شهرستان جداگانه ثبت نشده") : "ابتدا استان را انتخاب کنید"} /></SelectTrigger>
+                  <SelectContent>
+                    {regionCounties.map((county) => <SelectItem key={county.id} value={county.id}>{county.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
             </div>
             {regionsLoading && <p className="text-[11px] text-muted-foreground" role="status">در حال دریافت فهرست استان‌ها…</p>}
             {regionsError && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"><span>دریافت ساختار جغرافیایی ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void refetchRegions()}>تلاش مجدد</Button></div>}
@@ -963,10 +988,11 @@ export function ListingForm({ editId }: { editId?: string }) {
                 value={cityRegionSel}
                 onChange={pickCityRegion}
                 provinceId={form.provinceId || undefined}
+                parentId={form.countyId || undefined}
                 type="CITY"
-                disabled={!form.provinceId}
-                placeholder="ابتدا استان را انتخاب کنید"
-                emptyHint="در این استان شهری با این نام ثبت نشده است."
+                disabled={!form.provinceId || (regionCounties.length > 0 && !form.countyId)}
+                placeholder={regionCounties.length > 0 ? "ابتدا استان و شهرستان را انتخاب کنید" : "ابتدا استان را انتخاب کنید"}
+                emptyHint="در این شهرستان شهر فعالی ثبت نشده است."
               />
               {cityRegionSel?.path && <p className="text-[11px] text-muted-foreground mt-1.5">مسیر انتخاب‌شده: {cityRegionSel.path}</p>}
               {!cityRegionSel && city?.name && <p className="text-[11px] text-muted-foreground mt-1.5">شهر فعلی از اطلاعات قدیمی ملک: {province?.name} ← {city.name}؛ برای تغییر، شهر متناظر را از فهرست مناطق انتخاب کنید.</p>}

@@ -709,7 +709,6 @@ export function HostStaysView() {
                       value={form.regionOption}
                       onChange={(region) => setForm((current) => ({ ...current, regionOption: region, regionId: region?.id ?? "", regionName: region?.name ?? "", ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}) }))}
                       placeholder="جستجوی منطقه واقعی از پایگاه داده"
-                      disabled={lookupsQuery.isError}
                     />
                   </Field>
                   <div className="md:col-span-2"><Field label="نشانی یا محدوده *"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={500} placeholder="نشانی یا توضیح قابل‌فهم برای مهمان" /></Field></div>

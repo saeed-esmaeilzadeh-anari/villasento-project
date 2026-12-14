@@ -8,6 +8,7 @@ import {
   normalizeTimeInput,
   toPersianDigits,
 } from "../src/lib/form-input-formatting.ts";
+import { isRegionWithinSelectedCity } from "../src/lib/region-location.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -33,6 +34,14 @@ assert.equal(isValidTime24Hour("24:00"), false);
 assert.equal(isValidTime24Hour("12:60"), false);
 assert.equal(isValidTime24Hour("9:00"), false);
 
+// A local Region can be a real descendant of its City, or an explicitly
+// legacy-linked sibling in the curated hierarchy (e.g. Santoo Road / Mashhad).
+const mashhadCity = { id: "region-city-mashhad", legacyCityId: "legacy-city-mashhad" };
+assert.equal(isRegionWithinSelectedCity([{ id: "santoo-road", legacyCityId: "legacy-city-mashhad" }], mashhadCity), true);
+assert.equal(isRegionWithinSelectedCity([{ id: "wrong-city-area", legacyCityId: "legacy-city-other" }], mashhadCity), false);
+assert.equal(isRegionWithinSelectedCity([{ id: "city-without-legacy", legacyCityId: null }], { id: "city-without-legacy", legacyCityId: null }), true);
+assert.equal(isRegionWithinSelectedCity([{ id: "unrelated-area", legacyCityId: null }], { id: "city-without-legacy", legacyCityId: null }), false);
+
 // Source-level integration guards cover the cross-cutting contracts that require
 // the application, Prisma and browser runtime to be present in CI.
 const regions = read("../src/server/services/regions.ts");
@@ -47,6 +56,11 @@ assert.match(regionsRoute, /sp\.get\("cityId"\)/);
 assert.match(regionsRoute, /sp\.get\("parentId"\)/);
 assert.match(regionsRoute, /sp\.get\("type"\)/);
 assert.match(regionCombobox, /queryKey: \["regions-search", searchParams\]/);
+assert.match(regions, /matchesParent && !matchesLegacyCity/);
+assert.match(regions, /matchesLegacyCity = filters\.cityId/);
+assert.match(regionsRoute, /hasFilters \? 300 : 60/);
+const regionLocation = read("../src/lib/region-location.ts");
+assert.match(regionLocation, /city\.legacyCityId !== null/);
 
 const hostView = read("../src/views/HostStaysView.tsx");
 const listingView = read("../src/views/ListingForm.tsx");
@@ -62,9 +76,20 @@ assert.match(hostView, /ابتدا استان اقامتگاه را انتخاب
 assert.match(hostView, /ابتدا شهر مربوط به استان را انتخاب کنید/);
 assert.match(hostService, /hasRealCityInPath/);
 assert.match(hostService, /منطقه انتخاب‌شده در استان دیگری قرار دارد/);
+assert.match(hostService, /isRegionWithinSelectedCity\(regionPath, cityRegion\)/);
+assert.match(hostService, /منطقه انتخاب‌شده به شهر انتخاب‌شده متصل نیست/);
 assert.match(hostService, /منطقه انتخاب‌شده به شهر انتخابی متصل نیست/);
 assert.match(hostView, /<CurrencyInput value=\{calendarPrice\}/);
 assert.match(hostView, /provinceId=\{form\.provinceRegionId/);
+assert.match(hostView, /cityId=\{form\.cityId \|\| undefined\}/);
+assert.match(hostView, /parentId=\{form\.cityRegionId \|\| undefined\}/);
+assert.match(hostView, /شاهنامه/);
+assert.doesNotMatch(hostView, /<Field label="شهرستان"/);
+assert.doesNotMatch(listingView, /countyId|regionCounties|regionCounty|label="شهرستان"/);
+assert.match(listingView, /provinceId=\{form\.provinceId \|\| undefined\}/);
+assert.match(listingView, /cityId=\{form\.cityId \|\| undefined\}/);
+assert.match(listingView, /parentId=\{form\.cityRegionId \|\| undefined\}/);
+assert.match(listingView, /همه محدوده‌های فعال/);
 assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
 assert.match(listingView, /discardLocalDraft/);
 assert.match(listingView, /cityRegionId: form\.cityRegionId/);
@@ -76,10 +101,18 @@ assert.match(listingService, /input\.provinceRegionId !== undefined \|\| input\.
 assert.match(listingService, /locationHierarchyChanged \? undefined/);
 assert.match(listingView, /regionId: form\.regionId,/);
 assert.match(listingView, /cityRegionId: form\.cityRegionId,/);
-assert.match(listingService, /زیرمجموعه شهر انتخاب‌شده/);
+assert.match(listingService, /isRegionWithinSelectedCity\(path, cityRegion\)/);
+assert.match(listingService, /منطقه انتخاب‌شده به شهر انتخاب‌شده متصل نیست/);
 assert.match(listingService, /hasRealCityInPath/);
 assert.match(listingService, /منطقه انتخاب‌شده در استان دیگری قرار دارد/);
 assert.match(listingService, /منطقه انتخاب‌شده به شهر انتخابی متصل نیست/);
+
+const curatedSeed = read("../scripts/seed-regions.ts");
+assert.match(curatedSeed, /name: "شاهنامه"[\s\S]*?nameEn: "shahnameh"[\s\S]*?type: "AREA"/);
+assert.match(curatedSeed, /legacyCityId,[\s\S]*?update: data/);
+assert.match(regions, /where: \{ nameEn: "mashhad", type: "CITY", isActive: true \}/);
+assert.match(regions, /nameEn: "shahnameh"/);
+assert.match(regions, /geoStatus: "UNVERIFIED"/);
 
 const currencyInput = read("../src/components/site/CurrencyInput.tsx");
 const timePicker = read("../src/components/site/PersianTimePicker.tsx");

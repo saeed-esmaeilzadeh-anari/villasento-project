@@ -157,8 +157,6 @@ export function ListingForm({ editId }: { editId?: string }) {
   });
   const regionProvinces = (regionsData?.tree ?? []).filter((r) => r.type === "PROVINCE");
   const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? null;
-  const regionCounties = (regionProvince?.children ?? []).filter((r) => r.type === "COUNTY");
-  const regionCounty = regionCounties.find((c) => c.id === form.countyId) ?? null;
   // New listings start in the site's primary market. Resolve the default
   // road together with its actual Province, County and City ancestors.
   useEffect(() => {
@@ -948,18 +946,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="شهرستان" required>
-                <Select
-                  value={regionCounty?.id || "all"}
-                  onValueChange={(v) => setForm((f) => ({ ...f, countyId: v, cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
-                  disabled={!regionProvince}
-                >
-                  <SelectTrigger><SelectValue placeholder={regionProvince ? "انتخاب شهرستان" : "ابتدا استان"} /></SelectTrigger>
-                  <SelectContent>
-                    {regionCounties.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
+
             </div>
 
             <Field label="شهر" required>
@@ -967,11 +954,10 @@ export function ListingForm({ editId }: { editId?: string }) {
                 value={cityRegionSel}
                 onChange={pickCityRegion}
                 provinceId={form.provinceId || undefined}
-                parentId={form.countyId || undefined}
                 type="CITY"
-                disabled={!form.provinceId || !form.countyId}
-                placeholder="ابتدا استان و شهرستان را انتخاب کنید"
-                emptyHint="در این شهرستان شهری با این نام ثبت نشده است."
+                disabled={!form.provinceId}
+                placeholder="ابتدا استان را انتخاب کنید"
+                emptyHint="در این استان شهری با این نام ثبت نشده است."
               />
             </Field>
 

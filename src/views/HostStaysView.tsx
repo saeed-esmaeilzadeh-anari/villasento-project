@@ -941,6 +941,7 @@ export function HostStaysView() {
                       emptyHint="شهری در این استان ثبت نشده است."
                     />
                     {regionsTreeQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت شهرها…</span>}
+                    {form.provinceId && regionsTreeQuery.data && !form.provinceRegionId && <span className="block text-[10px] text-destructive">برای این استان، گره فعال متناظر در ساختار مناطق پیدا نشد؛ انتخاب شهر تا اصلاح داده‌های جغرافیایی غیرفعال است.</span>}
                     {regionsTreeQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت شهرها ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void regionsTreeQuery.refetch()}>تلاش مجدد</Button></div>}
                     {cityRegionOption?.path && <span className="block text-[10px] text-muted-foreground">{cityRegionOption.path}</span>}
                   </Field>
@@ -1100,7 +1101,7 @@ export function HostStaysView() {
                   <div className="rounded-xl border p-3 space-y-2">
                     <div className="flex items-center justify-between"><b className="text-xs">اطلاعات و موقعیت</b><Button type="button" size="sm" variant="ghost" onClick={() => setStayStep(0)}>ویرایش</Button></div>
                     <p className="text-sm font-bold">{form.title || "عنوان ثبت نشده"}</p>
-                    <p className="text-xs text-muted-foreground">{STAY_TYPES[form.type] ?? form.type} · {cityOptions.find((city) => city.id === form.cityId)?.name ?? "شهر ثبت نشده"} · {form.regionName || "بدون منطقه منتخب"}</p>
+                    <p className="text-xs text-muted-foreground">{STAY_TYPES[form.type] ?? form.type} · {cityRegionNode?.name ?? "شهر ثبت نشده"} · {form.regionName || "بدون منطقه منتخب"}</p>
                     <p className="text-xs text-muted-foreground">{form.address || "نشانی ثبت نشده"}</p>
                   </div>
                   <div className="rounded-xl border p-3 space-y-2">

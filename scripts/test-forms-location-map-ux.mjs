@@ -56,11 +56,11 @@ assert.match(regionsRoute, /sp\.get\("cityId"\)/);
 assert.match(regionsRoute, /sp\.get\("parentId"\)/);
 assert.match(regionsRoute, /sp\.get\("type"\)/);
 assert.match(regionCombobox, /queryKey: \["regions-search", searchParams\]/);
-assert.match(regions, /matchesParent && !matchesLegacyCity/);
+assert.match(regions, /if \(!matchesParent && !matchesLegacyCity\) return false/);
 assert.match(regions, /matchesLegacyCity = filters\.cityId/);
 assert.match(regionsRoute, /hasFilters \? 300 : 60/);
 const regionLocation = read("../src/lib/region-location.ts");
-assert.match(regionLocation, /city\.legacyCityId !== null/);
+assert.match(regionLocation, /legacyCityId !== null/);
 
 const hostView = read("../src/views/HostStaysView.tsx");
 const listingView = read("../src/views/ListingForm.tsx");

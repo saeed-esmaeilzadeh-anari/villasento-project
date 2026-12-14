@@ -107,6 +107,16 @@ function readHostStayDraft(userId: string, stayId: string | null): HostStayDraft
       !Array.isArray(saved.form.videos)
     ) {
       window.localStorage.removeItem(key);
+      const urls = [...new Set([
+        ...(Array.isArray(saved.form?.images) ? saved.form.images : []),
+        ...(Array.isArray(saved.form?.videos) ? saved.form.videos.flatMap((video) => [
+          typeof video?.url === "string" ? video.url : "",
+          typeof video?.posterUrl === "string" ? video.posterUrl : "",
+        ]) : []),
+        ...(Array.isArray(saved.newlyUploadedImageUrls) ? saved.newlyUploadedImageUrls : []),
+        ...(Array.isArray(saved.newlyUploadedVideoUrls) ? saved.newlyUploadedVideoUrls : []),
+      ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"))];
+      if (urls.length) void Promise.allSettled(urls.map((url) => deleteUpload(url)));
       return null;
     }
     const localFiles = (value: unknown) =>
@@ -255,7 +265,6 @@ export function HostStaysView() {
   });
 
   const provinceOptions = lookupsQuery.data?.provinces ?? [];
-  const selectedProvince = provinceOptions.find((province) => province.id === form.provinceId) ?? null;
   const flatRegions = useMemo(() => {
     const flat: RegionNodeT[] = [];
     const walk = (nodes: RegionNodeT[]) => nodes.forEach((node) => { flat.push(node); walk(node.children); });

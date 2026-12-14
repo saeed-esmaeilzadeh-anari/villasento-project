@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shouldScrollToTopOnListingStepChange } from "@/lib/listingStepScroll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, uploadVideo, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
+import { api, uploadImage, uploadVideo, deleteUpload, type Lookups, type PropertyDetailT, type RegionsTree, type RegionNodeT } from "@/lib/api";
 import { MAX_PROPERTY_VIDEOS, parseStoredPropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { Link, navigate } from "@/lib/router";
 import { useAuth } from "@/lib/store";
@@ -35,6 +35,18 @@ import {
 import { cn } from "@/lib/utils";
 
 const STEPS = ["اطلاعات پایه", "مشخصات ملک", "اطلاعات مالی", "موقعیت مکانی", "تصاویر و رسانه", "تماس و ثبت"];
+
+const LISTING_DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function localDraftMediaUrls(form: Partial<FormState> | undefined): string[] {
+  if (!form) return [];
+  const values = [
+    ...(Array.isArray(form.images) ? form.images : []),
+    ...(Array.isArray(form.videos) ? form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]) : []),
+    form.tourUrl ?? "",
+  ];
+  return [...new Set(values.filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/")))];
+}
 
 type FormState = {
   title: string; type: string; transactionType: string; description: string;
@@ -383,9 +395,14 @@ export function ListingForm({ editId }: { editId?: string }) {
         const saved = JSON.parse(raw) as {
           version?: number;
           step?: number;
+          savedAt?: number;
           form?: Partial<FormState> & { videoUrl?: string; videoPosterUrl?: string };
         };
-        if (saved.version === 1 && saved.form && typeof saved.form === "object") {
+        if (saved.savedAt && Date.now() - saved.savedAt > LISTING_DRAFT_TTL_MS) {
+          window.localStorage.removeItem(draftKey);
+          const staleMedia = localDraftMediaUrls(saved.form);
+          if (staleMedia.length) void Promise.allSettled(staleMedia.map((url) => deleteUpload(url)));
+        } else if (saved.version === 1 && saved.form && typeof saved.form === "object") {
           const {
             videoUrl: legacyVideoUrl,
             videoPosterUrl: legacyVideoPosterUrl,
@@ -443,6 +460,24 @@ export function ListingForm({ editId }: { editId?: string }) {
   }, [loading, me, openAuth]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const discardLocalDraft = async () => {
+    if (!window.confirm("پیش‌نویس محلی و تغییرات ذخیره‌نشده حذف شوند؟ رسانه‌های متصل به آگهی‌های ثبت‌شده حذف نخواهند شد.")) return;
+    if (draftKey) {
+      try { window.localStorage.removeItem(draftKey); } catch { /* storage is optional */ }
+    }
+    const media = localDraftMediaUrls(form);
+    if (media.length) await Promise.allSettled(media.map((url) => deleteUpload(url)));
+    setDraftRecovered(false);
+    if (editId) {
+      // Re-read the canonical server record after removing unsaved local edits.
+      window.location.reload();
+      return;
+    }
+    setForm(initialForm);
+    setStep(0);
+    toast.success("پیش‌نویس حذف شد");
+  };
 
   const tt = form.transactionType;
   const province = lookups?.provinces.find((p) => p.id === form.provinceId);
@@ -737,10 +772,15 @@ export function ListingForm({ editId }: { editId?: string }) {
             ویرایش مدیریتی: امکان اصلاح اطلاعات، تصاویر، ویدیوها و اطلاعات تماس وجود دارد. وضعیت فعلی آگهی هنگام ذخیره حفظ می‌شود؛ مگر اینکه آن را برای بررسی مجدد ارسال کنید.
           </p>
         )}
-        <p className="text-[11px] text-muted-foreground mt-2">
-          اطلاعات فرم به‌صورت خودکار روی همین دستگاه ذخیره می‌شود و پس از تازه‌سازی صفحه قابل بازیابی است.
-          {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره‌شده قبلی بازیابی شد.</span>}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-muted-foreground">
+            اطلاعات فرم به‌صورت خودکار و مخصوص حساب شما روی همین دستگاه ذخیره می‌شود.
+            {draftRecovered && <span className="font-bold text-teal-700"> پیش‌نویس ذخیره‌شده قبلی بازیابی شد.</span>}
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void discardLocalDraft()} disabled={busy}>
+            <RotateCcw className="ml-1 h-3.5 w-3.5" /> حذف پیش‌نویس
+          </Button>
+        </div>
       </div>
 
       {/* stepper */}
@@ -934,7 +974,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               />
             </Field>
 
-            <Field label="منطقه / محدوده" required hint="مناطق سراسر ایران قابل جستجو هستند؛ برای بازار اصلی ویلاسنتو محدوده‌هایی مانند جاده سنتو، رضویه، ناظریه و چهارفصل نیز در دسترس‌اند.">
+            <Field label="منطقه / محدوده (اختیاری)" hint="پس از انتخاب استان و شهر، فقط محدوده‌های ثبت‌شده همان شهر نمایش داده می‌شوند.">
               <RegionCombobox
                 value={regionSel}
                 onChange={pickRegion}

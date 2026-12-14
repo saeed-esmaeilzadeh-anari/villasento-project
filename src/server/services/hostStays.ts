@@ -128,41 +128,42 @@ async function resolveStayLocation(input: HostStayInput) {
 }
 
 async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined) {
-  const localUrls = [...new Set((videos ?? []).map((video) => video.url).filter((url) => url.startsWith("/api/files/")))];
-  if (!localUrls.length) return;
-  const [referencedByAnotherHost, referencedByCurrentHost] = await Promise.all([
-    db.property.findFirst({
-      where: {
-        hostId: { not: user.id },
-        OR: localUrls.flatMap((url) => [
-          { videoUrl: { contains: url } },
-          { videoPosterUrl: { contains: url } },
-        ]),
-      },
-      select: { id: true },
-    }),
-    db.property.findFirst({
-      where: {
-        hostId: user.id,
-        OR: localUrls.flatMap((url) => [
-          { videoUrl: { contains: url } },
-          { videoPosterUrl: { contains: url } },
-        ]),
-      },
-      select: { id: true },
-    }),
-  ]);
-  if (referencedByAnotherHost) {
-    throw badRequest("یکی از ویدیوها در اقامتگاه میزبان دیگری استفاده می‌شود و قابل انتخاب نیست");
+  const mediaUrls = [...new Set((videos ?? []).flatMap((video) => [video.url, video.posterUrl ?? ""])
+    .filter((url) => url.startsWith("/api/files/") || /^https:\/\//i.test(url)))];
+  if (!mediaUrls.length) return;
+
+  const checks = await Promise.all(mediaUrls.map(async (url) => {
+    const [referencedByAnotherHost, referencedByCurrentHost, ownedUpload] = await Promise.all([
+      db.property.findFirst({
+        where: {
+          hostId: { not: user.id },
+          OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }],
+        },
+        select: { id: true },
+      }),
+      db.property.findFirst({
+        where: {
+          hostId: user.id,
+          OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }],
+        },
+        select: { id: true },
+      }),
+      url.startsWith("/api/files/") ? isUploadOwner(url, user.id) : Promise.resolve(false),
+    ]);
+    return {
+      url,
+      referencedByAnotherHost: !!referencedByAnotherHost,
+      ownedOrAlreadyAttached: !!referencedByCurrentHost || ownedUpload,
+    };
+  }));
+
+  if (checks.some((item) => item.referencedByAnotherHost)) {
+    throw badRequest("یکی از ویدیوها یا تصاویر پیش‌نمایش آن در اقامتگاه میزبان دیگری استفاده می‌شود");
   }
-  const unownedUrls = await Promise.all(localUrls.map(async (url) =>
-    referencedByCurrentHost || await isUploadOwner(url, user.id) ? null : url,
-  ));
-  if (unownedUrls.some(Boolean)) {
-    throw badRequest("مالکیت یکی از ویدیوهای انتخاب‌شده قابل تأیید نیست؛ ویدیو را از حساب میزبان خود بارگذاری کنید");
+  if (checks.some((item) => !item.ownedOrAlreadyAttached)) {
+    throw badRequest("مالکیت یکی از رسانه‌های انتخاب‌شده قابل تأیید نیست؛ فایل را از حساب میزبان خود بارگذاری کنید");
   }
 }
-
 async function validAmenities(keys: string[]) {
   const unique = [...new Set(keys)];
   const rows = unique.length ? await db.amenity.findMany({ where: { key: { in: unique } }, select: { id: true, key: true } }) : [];

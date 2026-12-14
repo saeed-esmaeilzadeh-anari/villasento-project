@@ -298,7 +298,7 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
           geoStatus: "UNVERIFIED",
           isActive: true,
           isFeatured: false,
-          sort: 10_000,
+          sort: 50,
           description: "محدوده/بلوار شاهنامه در محله فردوسی شهر مشهد. نام و انتساب شهری بر اساس نشانی‌های منتشرشده؛ مختصات دقیق ملک باید جداگانه از روی نقشه تعیین شود.",
           legacyCityId: mashhadCityRegion.legacyCityId,
         };

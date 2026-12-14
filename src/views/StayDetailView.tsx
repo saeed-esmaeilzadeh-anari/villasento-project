@@ -7,7 +7,7 @@
  * تاریخ/نفرات انتخابی از نتایج جستجو به URL منتقل و در رزرو استفاده می‌شوند.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setSupportContext, clearSupportContext } from "@/lib/support-context";
@@ -59,6 +59,9 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const qc = useQueryClient();
   const [d, setD] = useState<StayDetailT>(initialData);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [mapOpen, setMapOpen] = useState(false);
+  const galleryTouchStartX = useRef<number | null>(null);
   const [allRules, setAllRules] = useState(false);
   const [mobileBookingOpen, setMobileBookingOpen] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
@@ -66,6 +69,26 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const [favBusy, setFavBusy] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+
+  const openGallery = (index = 0) => {
+    setGalleryIndex(Math.max(0, Math.min(d.images.length - 1, index)));
+    setGalleryOpen(true);
+  };
+
+  useEffect(() => {
+    if (!galleryOpen || d.images.length < 2) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setGalleryIndex((current) => (current + 1) % d.images.length);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setGalleryIndex((current) => (current - 1 + d.images.length) % d.images.length);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [galleryOpen, d.images.length]);
 
   // Attach the real accommodation context to support conversations.
   useEffect(() => {
@@ -313,7 +336,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       </div>
 
       {/* ── گالری ── */}
-      <StayGallery images={d.images} title={d.title} onOpenAll={() => setGalleryOpen(true)} />
+      <StayGallery images={d.images} title={d.title} onOpenAll={openGallery} />
       {d.videos && d.videos.length > 0 && (
         <section className="mt-6 rounded-2xl border bg-card p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -476,11 +499,16 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
             <h2 className="font-black text-sm mb-3">موقعیت اقامتگاه</h2>
             {d.lat != null && d.lng != null ? (
               <>
-                <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height={280} />
-                <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1">
-                  موقعیت روی نقشه نشان — دقیق و تأییدشده
-                  {d.region?.geoStatus === "VERIFIED" && <BadgeCheck className="h-3.5 w-3.5 text-teal-600" />}
-                </p>
+                {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height={280} className="sm:h-[320px]" />}
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    موقعیت ثبت‌شده اقامتگاه روی نقشه نشان
+                    {d.region?.geoStatus === "VERIFIED" && <BadgeCheck className="h-3.5 w-3.5 text-teal-600" />}
+                  </p>
+                  <button type="button" onClick={() => setMapOpen(true)} className="rounded-lg border px-3 py-2 text-xs font-bold hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    مشاهده نقشه بزرگ‌تر
+                  </button>
+                </div>
               </>
             ) : (
               <div className="rounded-2xl border border-dashed p-6 text-center text-xs text-muted-foreground">
@@ -581,18 +609,74 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
         </SheetContent>
       </Sheet>
 
-      {/* گالری کامل */}
+      {/* گالری تمام‌صفحه با پشتیبانی صفحه‌کلید و Swipe موبایل */}
       <Dialog open={galleryOpen} onOpenChange={setGalleryOpen}>
-        <DialogContent className="max-w-4xl p-0 overflow-hidden" dir="rtl">
+        <DialogContent className="w-[min(96vw,1100px)] max-w-none border-0 bg-background p-2 sm:p-4" dir="rtl">
           <DialogHeader className="sr-only">
-            <DialogTitle>همه تصاویر {d.title}</DialogTitle>
-            <DialogDescription>{faNum(d.images.length)} تصویر</DialogDescription>
+            <DialogTitle>گالری تصاویر {d.title}</DialogTitle>
+            <DialogDescription>تصویر {faNum(galleryIndex + 1)} از {faNum(d.images.length)}؛ برای جابه‌جایی از کلیدهای جهت یا لمس استفاده کنید.</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[85vh] overflow-y-auto p-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {d.images.map((img, i) => (
-              <SmartImage key={i} src={img} alt={`${d.title} — تصویر ${faNum(i + 1)}`} className="rounded-xl aspect-[4/3] object-cover" eager={false} />
-            ))}
+          <div className="flex items-center justify-between gap-2 px-2 py-1">
+            <span className="text-xs font-bold">{d.title}</span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] tabular-nums">{faNum(galleryIndex + 1)} / {faNum(d.images.length)}</span>
           </div>
+          <div
+            className="relative grid min-h-[45vh] place-items-center overflow-hidden rounded-xl bg-black"
+            onTouchStart={(event) => { galleryTouchStartX.current = event.touches[0]?.clientX ?? null; }}
+            onTouchEnd={(event) => {
+              const startX = galleryTouchStartX.current;
+              galleryTouchStartX.current = null;
+              const endX = event.changedTouches[0]?.clientX;
+              if (startX == null || endX == null || Math.abs(endX - startX) < 45 || d.images.length < 2) return;
+              setGalleryIndex((current) => endX < startX
+                ? (current + 1) % d.images.length
+                : (current - 1 + d.images.length) % d.images.length);
+            }}
+          >
+            {d.images[galleryIndex] && (
+              <SmartImage
+                src={d.images[galleryIndex]}
+                alt={d.title + " — تصویر " + faNum(galleryIndex + 1)}
+                className="max-h-[72vh] w-full object-contain"
+                eager
+              />
+            )}
+            {d.images.length > 1 && (
+              <>
+                <button type="button" onClick={() => setGalleryIndex((current) => (current - 1 + d.images.length) % d.images.length)} aria-label="تصویر قبلی"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-3 text-white hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+                <button type="button" onClick={() => setGalleryIndex((current) => (current + 1) % d.images.length)} aria-label="تصویر بعدی"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-3 text-white hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+              </>
+            )}
+          </div>
+          {d.images.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto py-1" aria-label="انتخاب تصویر">
+              {d.images.map((image, index) => (
+                <button key={image + index} type="button" onClick={() => setGalleryIndex(index)} aria-label={"نمایش تصویر " + faNum(index + 1)} aria-pressed={galleryIndex === index}
+                  className={cn("h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2", galleryIndex === index ? "border-primary" : "border-transparent opacity-70 hover:opacity-100")}>
+                  <SmartImage src={image} alt="" className="h-full w-full object-cover" eager={false} />
+                </button>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* نقشه بزرگ‌تر؛ نقشه کوچک در زمان بازشدن این پنجره از DOM خارج است تا دو نقشه همزمان فعال نمانند. */}
+      <Dialog open={mapOpen} onOpenChange={setMapOpen}>
+        <DialogContent className="w-[min(96vw,1100px)] max-w-none p-3 sm:p-5" dir="rtl">
+          <DialogHeader>
+            <DialogTitle>موقعیت اقامتگاه روی نقشه</DialogTitle>
+            <DialogDescription>{d.locationLabel}{d.city && d.city !== d.locationLabel ? "، " + d.city : ""}</DialogDescription>
+          </DialogHeader>
+          {mapOpen && d.lat != null && d.lng != null && (
+            <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height="min(72vh,720px)" />
+          )}
         </DialogContent>
       </Dialog>
 

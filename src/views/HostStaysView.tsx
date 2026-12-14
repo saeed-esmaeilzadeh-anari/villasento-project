@@ -149,6 +149,7 @@ export function HostStaysView() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [newlyUploadedImageUrls, setNewlyUploadedImageUrls] = useState<string[]>([]);
   const [newlyUploadedVideoUrls, setNewlyUploadedVideoUrls] = useState<string[]>([]);
   const [activeStayId, setActiveStayId] = useState("");
   const [calendarDate, setCalendarDate] = useState(todayStr());
@@ -217,6 +218,7 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(null);
+    setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setForm({ ...EMPTY, images: [], videos: [], amenityKeys: [] });
     setFormOpen(true);
@@ -227,6 +229,7 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(stay.id);
+    setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setForm(fromStay(stay));
     setFormOpen(true);
@@ -234,7 +237,8 @@ export function HostStaysView() {
   };
 
   const closeStayForm = () => {
-    const orphanedUrls = [...new Set(newlyUploadedVideoUrls)];
+    const orphanedUrls = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
+    setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setFormOpen(false);
     if (orphanedUrls.length) {
@@ -350,13 +354,17 @@ export function HostStaysView() {
       await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
-      const previousVideos = editingId ? (stays.find((stay) => stay.id === editingId)?.videos ?? []) : [];
+      const previousStay = editingId ? stays.find((stay) => stay.id === editingId) : null;
+      const retainedImageUrls = new Set(form.images);
       const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
       const orphanedUrls = [...new Set([
+        ...newlyUploadedImageUrls,
         ...newlyUploadedVideoUrls,
-        ...previousVideos.map((video) => video.url),
-      ])].filter((url) => !retainedVideoUrls.has(url));
+        ...(previousStay?.images ?? []),
+        ...(previousStay?.videos ?? []).map((video) => video.url),
+      ])].filter((url) => !retainedImageUrls.has(url) && !retainedVideoUrls.has(url));
       if (orphanedUrls.length) await Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+      setNewlyUploadedImageUrls([]);
       setNewlyUploadedVideoUrls([]);
       setActiveStayId(result.id);
       setEditingId(result.id);
@@ -392,6 +400,7 @@ export function HostStaysView() {
           continue;
         }
         const result = await uploadImage(file, setUploadProgress, "stays");
+        setNewlyUploadedImageUrls((current) => [...current, result.url]);
         setForm((current) => ({ ...current, images: [...current.images, result.url] }));
         toast.success(`تصویر «${file.name}» بارگذاری شد`);
       }
@@ -682,12 +691,12 @@ export function HostStaysView() {
               <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
             </div>
             <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
-              <div className="rounded-2xl border bg-muted/30 p-3 sm:hidden">
+              <div className="rounded-2xl border bg-muted/30 p-3 sm:p-4">
                 <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۶</span><span className="text-xs text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","رسانه‌ها","امکانات","بازبینی نهایی"][stayStep]}</span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/6)*100}%`}} /></div>
-                <div className="mt-3 flex max-w-full gap-1 overflow-x-auto pb-1" aria-label="مراحل ثبت اقامتگاه">{["پایه","مشخصات","قیمت","رسانه","امکانات","بازبینی"].map((label,i)=><button type="button" key={label} disabled={i > stayStep || saving || uploading} aria-current={i === stayStep ? "step" : undefined} onClick={()=>{if(i <= stayStep){setStayStep(i);setStayStepError("");}}} className={cn("min-h-10 shrink-0 rounded-full px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50", i===stayStep ? "bg-primary text-primary-foreground" : i<stayStep ? "bg-primary/10 text-primary" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
+                <div className="mt-3 flex max-w-full flex-wrap gap-1 overflow-x-auto pb-1" aria-label="مراحل ثبت اقامتگاه">{["پایه","مشخصات","قیمت","رسانه","امکانات","بازبینی"].map((label,i)=><button type="button" key={label} disabled={i > stayStep || saving || uploading} aria-current={i === stayStep ? "step" : undefined} onClick={()=>{if(i <= stayStep){setStayStep(i);setStayStepError("");}}} className={cn("min-h-10 shrink-0 rounded-full px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50", i===stayStep ? "bg-primary text-primary-foreground" : i<stayStep ? "bg-primary/10 text-primary" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
               </div>
-              <section className={cn("space-y-3", stayStep !== 0 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 0 && "hidden")}>
                 <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="عنوان اقامتگاه *"><Input value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={120} placeholder="مثلاً باغ‌ویلای استخردار در جاده سنتو" /></Field>
@@ -747,7 +756,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 1 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 1 && "hidden")}>
                 <h3 className="font-black text-sm">ظرفیت و مشخصات فیزیکی</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <Field label="ظرفیت نفر"><Input type="number" min="1" max="50" value={form.capacity} onChange={(e) => set("capacity", e.target.value)} /></Field>
@@ -761,7 +770,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 2 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 2 && "hidden")}>
                 <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
@@ -787,7 +796,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 3 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 3 && "hidden")}>
                 <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">رسانه‌های واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
                 <label className="flex min-h-28 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50 active:bg-primary/5">
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
@@ -828,7 +837,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 4 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 4 && "hidden")}>
                 <h3 className="font-black text-sm">امکانات</h3>
                 {lookupsQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت امکانات واقعی…</p>
                   : <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">{(lookupsQuery.data?.amenities ?? []).map((amenity) => (
@@ -839,7 +848,7 @@ export function HostStaysView() {
                   ))}</div>}
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 5 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 5 && "hidden")}>
                 <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">بازبینی نهایی اقامتگاه</h3><span className="text-[10px] text-muted-foreground">پیش از ثبت، اطلاعات را مرور کنید.</span></div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-xl border p-3 space-y-2">
@@ -878,8 +887,10 @@ export function HostStaysView() {
                     : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
                 <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={closeStayForm}>انصراف</Button>
-                  <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  {stayStep < 5
+                    ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
+                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
               </div>
             </div>

@@ -73,6 +73,8 @@ const createSchema = z.object({
   cityId: z.string().optional(),
   areaId: z.string().optional(),
   regionId: z.string().optional(),
+  provinceRegionId: z.string().optional(),
+  cityRegionId: z.string().optional(),
   address: z.string().optional(),
   lat: z.number().finite().min(-90).max(90).nullable().optional(),
   lng: z.number().finite().min(-180).max(180).nullable().optional(),

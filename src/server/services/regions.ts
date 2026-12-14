@@ -461,6 +461,8 @@ export type RegionSearchFilters = {
   cityId?: string;
   parentId?: string;
   type?: string[];
+  /** Excludes structural parent levels while allowing future locality types. */
+  excludeType?: string[];
 };
 
 /** Public: search by Persian/Latin/alternative names and real hierarchy filters. */
@@ -503,6 +505,7 @@ export async function searchRegions(q: string, limit = 50, filters: RegionSearch
         if (!matchesParent && !matchesLegacyCity) return false;
       }
       if (filters.type?.length && !filters.type.includes(r.type)) return false;
+      if (filters.excludeType?.includes(r.type)) return false;
       if (!needle) return true;
       if (norm(r.name).includes(needle)) return true;
       if (r.nameEn.toLowerCase().includes(needle)) return true;

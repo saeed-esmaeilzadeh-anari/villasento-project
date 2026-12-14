@@ -41,19 +41,29 @@ type FormState = {
   landArea: string; buildArea: string; bedrooms: string; bathrooms: string;
   floors: string; buildYear: string; documentStatus: string; amenities: string[]; amenitiesExtra: string;
   salePrice: string; rahnAmount: string; rentAmount: string; negotiable: boolean; paymentTerms: string;
-  provinceId: string; countyId: string; cityId: string; areaId: string;
+  provinceId: string; countyId: string; cityRegionId: string; cityId: string; areaId: string;
   regionId: string; regionName: string; regionSlug: string; regionLat: number | null; regionLng: number | null;
   address: string; lat: number | null; lng: number | null;
   images: string[]; mainImage: number; videos: PropertyVideo[]; tourUrl: string;
   contactName: string; contactPhone: string; contactPreference: string;
 };
 
+function normalizeAdministrativeNameForForm(value: string) {
+  return value
+    .replace(/^استان\s*/, "")
+    .replace(/^شهرستان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
+}
+
 const initialForm: FormState = {
   title: "", type: "VILLA", transactionType: "SALE", description: "",
   landArea: "", buildArea: "", bedrooms: "2", bathrooms: "1", floors: "1",
   buildYear: "", documentStatus: "MALIKI", amenities: [], amenitiesExtra: "",
   salePrice: "", rahnAmount: "", rentAmount: "", negotiable: false, paymentTerms: "",
-  provinceId: "", countyId: "", cityId: "", areaId: "",
+  provinceId: "", countyId: "", cityRegionId: "", cityId: "", areaId: "",
   regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null,
   address: "", lat: null, lng: null,
   images: [], mainImage: 0, videos: [], tourUrl: "",
@@ -127,55 +137,69 @@ export function ListingForm({ editId }: { editId?: string }) {
   });
 
   // real region tree from the database (hierarchical location picker)
-  const { data: regionsData } = useQuery({
+  const { data: regionsData, isError: regionsError } = useQuery({
     queryKey: ["regions-tree"],
     queryFn: () => api.get<RegionsTree>("/api/regions"),
     staleTime: 10 * 60 * 1000,
+    retry: 1,
   });
   const regionProvinces = (regionsData?.tree ?? []).filter((r) => r.type === "PROVINCE");
-  const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? regionProvinces[0];
+  const regionProvince = regionProvinces.find((p) => p.id === form.provinceId) ?? null;
   const regionCounties = (regionProvince?.children ?? []).filter((r) => r.type === "COUNTY");
-  const regionCounty = regionCounties.find((c) => c.id === form.countyId) ?? regionCounties[0];
-  // New listings start in the site's primary market. This is only a default:
-  // users can select any other province, county or region in Iran.
+  const regionCounty = regionCounties.find((c) => c.id === form.countyId) ?? null;
+  // New listings start in the site's primary market. Resolve the default
+  // road together with its actual Province, County and City ancestors.
   useEffect(() => {
     if (!regionsData?.tree?.length || editId) return;
     setForm((current) => {
-      if (current.provinceId || current.countyId || current.regionId) return current;
-      const normalize = (value: string) => value
-        .replace(/^استان\s*/, "")
-        .replace(/^شهرستان\s*/, "")
-        .replace(/\u200c/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      const province = regionsData.tree.find((r) =>
-        r.type === "PROVINCE" && normalize(r.name) === "خراسان رضوی"
-      );
-      if (!province) return current;
-      const county = province.children.find((r) =>
-        r.type === "COUNTY" && normalize(r.name) === "مشهد"
-      );
-      const findCorridor = (nodes: RegionNodeT[]): RegionNodeT | null => {
+      if (current.provinceId || current.countyId || current.cityRegionId || current.regionId) return current;
+      const findById = (nodes: RegionNodeT[], id: string): RegionNodeT | null => {
         for (const node of nodes) {
-          if (node.nameEn === "santoo-road") return node;
-          const found = findCorridor(node.children ?? []);
+          if (node.id === id) return node;
+          const found = findById(node.children ?? [], id);
           if (found) return found;
         }
         return null;
       };
-      const corridor = findCorridor(regionsData.tree);
-      return {
-        ...current,
-        provinceId: province.id,
-        countyId: county?.id ?? "",
-        ...(corridor ? {
+      const findByName = (nodes: RegionNodeT[], predicate: (node: RegionNodeT) => boolean): RegionNodeT | null => {
+        for (const node of nodes) {
+          if (predicate(node)) return node;
+          const found = findByName(node.children ?? [], predicate);
+          if (found) return found;
+        }
+        return null;
+      };
+      const corridor = findByName(regionsData.tree, (node) => node.nameEn === "santoo-road");
+      if (corridor) {
+        const path: RegionNodeT[] = [];
+        let currentNode: RegionNodeT | null = corridor;
+        while (currentNode && path.length < 12) {
+          path.unshift(currentNode);
+          currentNode = currentNode.parentId ? findById(regionsData.tree, currentNode.parentId) : null;
+        }
+        const province = path.find((node) => node.type === "PROVINCE");
+        const county = path.find((node) => node.type === "COUNTY");
+        const cityNode = path.find((node) => node.type === "CITY");
+        return {
+          ...current,
+          provinceId: province?.id ?? "",
+          countyId: county?.id ?? "",
+          cityRegionId: cityNode?.id ?? "",
+          cityId: cityNode?.legacyCityId ?? corridor.legacyCityId ?? "",
           regionId: corridor.id,
           regionName: corridor.name,
           regionSlug: corridor.nameEn,
           regionLat: corridor.lat,
           regionLng: corridor.lng,
-        } : {}),
-      };
+        };
+      }
+      const province = regionsData.tree.find((node) =>
+        node.type === "PROVINCE" && normalizeAdministrativeNameForForm(node.name) === "خراسان رضوی"
+      );
+      const county = province?.children.find((node) =>
+        node.type === "COUNTY" && normalizeAdministrativeNameForForm(node.name) === "مشهد"
+      );
+      return province ? { ...current, provinceId: province.id, countyId: county?.id ?? "" } : current;
     });
   }, [regionsData, editId]);
 
@@ -200,6 +224,49 @@ export function ListingForm({ editId }: { editId?: string }) {
       ? { id: form.regionId, name: form.regionName, nameEn: form.regionSlug, typeLabel: "", path: "", lat: form.regionLat, lng: form.regionLng, geoStatus: "VERIFIED" }
       : null;
   const regionSubs = regionNode?.children ?? [];
+  const cityRegionNode = flatRegions.find((node) => node.id === form.cityRegionId && node.type === "CITY") ?? null;
+  const cityRegionSel: RegionOption | null = cityRegionNode ? nodeToOption(cityRegionNode) : null;
+
+  const pickCityRegion = (option: RegionOption | null) => {
+    const node = option ? flatRegions.find((item) => item.id === option.id && item.type === "CITY") : null;
+    if (!node) {
+      setForm((current) => ({
+        ...current,
+        cityRegionId: "",
+        cityId: "",
+        regionId: "",
+        regionName: "",
+        regionSlug: "",
+        regionLat: null,
+        regionLng: null,
+        areaId: "",
+      }));
+      return;
+    }
+    const ancestors: RegionNodeT[] = [];
+    let parentId = node.parentId;
+    while (parentId && ancestors.length < 12) {
+      const parent = flatRegions.find((item) => item.id === parentId);
+      if (!parent) break;
+      ancestors.push(parent);
+      parentId = parent.parentId;
+    }
+    const provinceNode = ancestors.find((item) => item.type === "PROVINCE");
+    const countyNode = ancestors.find((item) => item.type === "COUNTY");
+    setForm((current) => ({
+      ...current,
+      provinceId: provinceNode?.id ?? current.provinceId,
+      countyId: countyNode?.id ?? current.countyId,
+      cityRegionId: node.id,
+      cityId: node.legacyCityId ?? "",
+      regionId: "",
+      regionName: "",
+      regionSlug: "",
+      regionLat: null,
+      regionLng: null,
+      areaId: "",
+    }));
+  };
 
   const pickRegion = (r: RegionOption | null) => {
     if (!r) {
@@ -208,16 +275,25 @@ export function ListingForm({ editId }: { editId?: string }) {
     }
     const node = flatRegions.find((x) => x.id === r.id);
     if (node) {
-      const provinceNode = node.provinceId ? flatRegions.find((x) => x.id === node.provinceId) : null;
-      const parentNode = node.parentId ? flatRegions.find((x) => x.id === node.parentId) : null;
-      const countyNode = node.type === "COUNTY" ? node : (parentNode && parentNode.type === "COUNTY" ? parentNode : null);
+      const ancestors: RegionNodeT[] = [node];
+      let parentId = node.parentId;
+      while (parentId && ancestors.length < 12) {
+        const parent = flatRegions.find((item) => item.id === parentId);
+        if (!parent) break;
+        ancestors.push(parent);
+        parentId = parent.parentId;
+      }
+      const provinceNode = ancestors.find((item) => item.type === "PROVINCE");
+      const countyNode = ancestors.find((item) => item.type === "COUNTY");
+      const cityNode = ancestors.find((item) => item.type === "CITY");
       setForm((f) => ({
         ...f,
         regionId: r.id, regionName: r.name, regionSlug: r.nameEn, regionLat: r.lat, regionLng: r.lng,
         provinceId: provinceNode?.id ?? f.provinceId,
         countyId: countyNode?.id ?? f.countyId,
-        // legacy city link keeps the old city filters matching this listing
-        cityId: r.legacyCityId ?? f.cityId,
+        cityRegionId: cityNode?.id ?? f.cityRegionId,
+        // Preserve the historic City link for existing filters and listings.
+        cityId: r.legacyCityId ?? cityNode?.legacyCityId ?? f.cityId,
         areaId: "",
       }));
     } else {
@@ -243,9 +319,24 @@ export function ListingForm({ editId }: { editId?: string }) {
     const p = editQuery.data;
     if (!p) return;
     if (!lookups && !lookupsError) return;
+    if (!regionsData && !regionsError) return;
 
     const province = lookups?.provinces.find((x) => x.cities.some((cityItem) => cityItem.name === p.city));
     const city = province?.cities.find((cityItem) => cityItem.name === p.city);
+    const storedRegionNode = flatRegions.find((node) => node.id === p.region?.id) ?? null;
+    const storedPath: RegionNodeT[] = [];
+    let pathNode: RegionNodeT | null = storedRegionNode;
+    while (pathNode && storedPath.length < 12) {
+      storedPath.push(pathNode);
+      pathNode = pathNode.parentId ? flatRegions.find((node) => node.id === pathNode!.parentId) ?? null : null;
+    }
+    const storedCityNode = storedPath.find((node) => node.type === "CITY")
+      ?? flatRegions.find((node) => node.type === "CITY" && city && node.legacyCityId === city.id)
+      ?? null;
+    const storedProvinceNode = storedPath.find((node) => node.type === "PROVINCE")
+      ?? flatRegions.find((node) => node.type === "PROVINCE" && province && normalizeAdministrativeNameForForm(node.name) === normalizeAdministrativeNameForForm(province.name))
+      ?? null;
+    const storedCountyNode = storedPath.find((node) => node.type === "COUNTY") ?? null;
     setEditStatus(p.status);
     setForm((f) => ({
       ...f,
@@ -256,7 +347,8 @@ export function ListingForm({ editId }: { editId?: string }) {
       amenities: p.allAmenities.map((a) => a.key), amenitiesExtra: p.amenitiesExtra.join("، "),
       salePrice: p.salePrice?.toString() ?? "", rahnAmount: p.rahnAmount?.toString() ?? "", rentAmount: p.rentAmount?.toString() ?? "",
       negotiable: p.negotiable, paymentTerms: p.paymentTerms ?? "",
-      provinceId: province?.id ?? "", cityId: city?.id ?? "",
+      provinceId: storedProvinceNode?.id ?? "", countyId: storedCountyNode?.id ?? "",
+      cityRegionId: storedCityNode?.id ?? "", cityId: city?.id ?? storedCityNode?.legacyCityId ?? "",
       regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
       regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
       address: p.address ?? "",
@@ -270,7 +362,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       contactPreference: p.contactPreference ?? "BOTH",
     }));
     setDraftLoaded(true);
-  }, [editId, me?.id, isAdminEditor, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError]);
+  }, [editId, me?.id, isAdminEditor, loading, draftLoaded, editQuery.data, editQuery.isError, lookups, lookupsError, regionsData, regionsError, flatRegions]);
 
   // Restore the locally saved draft only after the server listing has been
   // loaded (when editing), so local unsaved changes take precedence.
@@ -403,6 +495,8 @@ export function ListingForm({ editId }: { editId?: string }) {
         transactionType: form.transactionType,
         description: form.description.trim(),
         regionId: form.regionId || undefined,
+        provinceRegionId: form.provinceId || undefined,
+        cityRegionId: form.cityRegionId || undefined,
         cityId: form.cityId || undefined,
         areaId: form.areaId || undefined,
         address: form.address,
@@ -802,7 +896,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               <Field label="استان" required>
                 <Select
                   value={regionProvince?.id || "all"}
-                  onValueChange={(v) => setForm((f) => ({ ...f, provinceId: v, countyId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, provinceId: v, countyId: "", cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
                 >
                   <SelectTrigger><SelectValue placeholder="انتخاب استان" /></SelectTrigger>
                   <SelectContent>
@@ -813,7 +907,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               <Field label="شهرستان" required>
                 <Select
                   value={regionCounty?.id || "all"}
-                  onValueChange={(v) => setForm((f) => ({ ...f, countyId: v, regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, countyId: v, cityRegionId: "", cityId: "", regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null, areaId: "" }))}
                   disabled={!regionProvince}
                 >
                   <SelectTrigger><SelectValue placeholder={regionProvince ? "انتخاب شهرستان" : "ابتدا استان"} /></SelectTrigger>
@@ -824,14 +918,29 @@ export function ListingForm({ editId }: { editId?: string }) {
               </Field>
             </div>
 
+            <Field label="شهر" required>
+              <RegionCombobox
+                value={cityRegionSel}
+                onChange={pickCityRegion}
+                provinceId={form.provinceId || undefined}
+                parentId={form.countyId || undefined}
+                type="CITY"
+                disabled={!form.provinceId || !form.countyId}
+                placeholder="ابتدا استان و شهرستان را انتخاب کنید"
+                emptyHint="در این شهرستان شهری با این نام ثبت نشده است."
+              />
+            </Field>
+
             <Field label="منطقه / محدوده" required hint="مناطق سراسر ایران قابل جستجو هستند؛ برای بازار اصلی ویلاسنتو محدوده‌هایی مانند جاده سنتو، رضویه، ناظریه و چهارفصل نیز در دسترس‌اند.">
               <RegionCombobox
                 value={regionSel}
                 onChange={pickRegion}
                 provinceId={form.provinceId || undefined}
                 cityId={form.cityId || undefined}
-                parentId={form.countyId || undefined}
-                placeholder="جستجوی منطقه در شهر/شهرستان انتخاب‌شده"
+                parentId={form.cityRegionId || undefined}
+                disabled={!form.cityRegionId}
+                type={["AREA", "ROAD", "VILLAGE", "DEHESTAN"]}
+                placeholder="جستجوی منطقه در شهر انتخاب‌شده"
                 emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
               />
               {regionSel && (

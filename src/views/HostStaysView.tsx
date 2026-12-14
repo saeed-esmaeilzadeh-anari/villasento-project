@@ -362,7 +362,7 @@ export function HostStaysView() {
     } catch {
       setDraftSaved(false);
     }
-  }, [me?.id, editingId, stayStep, form, newlyUploadedImageUrls, newlyUploadedVideoUrls]);
+  }, [me, editingId, stayStep, form, newlyUploadedImageUrls, newlyUploadedVideoUrls]);
 
   useEffect(() => {
     if (!formOpen || !hostDraftKey) return;

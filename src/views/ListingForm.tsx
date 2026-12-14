@@ -970,7 +970,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 onChange={pickRegion}
                 provinceId={form.provinceId || undefined}
                 cityId={form.cityId || undefined}
-                parentId={form.cityId ? undefined : form.cityRegionId || undefined}
+                parentId={form.cityRegionId || undefined}
                 disabled={!form.cityRegionId && !form.cityId}
                 type={["AREA", "ROAD", "VILLAGE", "DEHESTAN", "DISTRICT"]}
                 placeholder="جستجوی منطقه در شهر انتخاب‌شده"

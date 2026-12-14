@@ -282,10 +282,16 @@ async function ensureNationalAdministrativeRegions(): Promise<void> {
       // without requiring a manual production seed command. The locality is
       // attached to the real Mashhad City node; no unverified coordinates are
       // guessed or written.
-      const mashhadCityRegion = await db.region.findFirst({
-        where: { nameEn: "mashhad", type: "CITY", isActive: true },
-        select: { id: true, provinceId: true, legacyCityId: true },
-      });
+      const mashhadProvince = NATIONAL_REGIONS.provinces.find(
+        (province) => normalizeAdministrativeName(province.name) === "خراسان رضوی",
+      );
+      const mashhadProvinceRegionId = mashhadProvince ? provinceIds.get(mashhadProvince.id) : undefined;
+      const mashhadCityRegion = mashhadProvinceRegionId
+        ? await db.region.findFirst({
+            where: { name: "مشهد", type: "CITY", provinceId: mashhadProvinceRegionId, isActive: true },
+            select: { id: true, provinceId: true, legacyCityId: true },
+          })
+        : null;
       if (mashhadCityRegion?.provinceId) {
         const shahnamehData = {
           name: "شاهنامه",

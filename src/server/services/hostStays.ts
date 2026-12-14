@@ -17,6 +17,8 @@ export type HostStayInput = {
   title: string;
   description: string;
   type: string;
+  provinceId?: string;
+  provinceRegionId?: string;
   cityId?: string;
   regionId?: string;
   address: string;
@@ -107,24 +109,71 @@ async function resolveStayLocation(input: HostStayInput) {
   let regionId: string | null = null;
   let cityId: string | null = input.cityId || null;
 
-  if (input.regionId) {
-    const region = await db.region.findFirst({
-      where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
-      select: { id: true, legacyCityId: true },
-    });
-    if (!region) throw badRequest("منطقه انتخابی یافت نشد یا غیرفعال است");
-    if (cityId && region.legacyCityId && cityId !== region.legacyCityId) {
-      throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
-    }
-    regionId = region.id;
-    if (!cityId && region.legacyCityId) cityId = region.legacyCityId;
+  const region = input.regionId
+    ? await db.region.findFirst({
+        where: { OR: [{ id: input.regionId }, { nameEn: input.regionId }], isActive: true },
+        select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+      })
+    : null;
+  if (input.regionId && !region) throw badRequest("منطقه انتخابی یافت نشد یا غیرفعال است");
+
+  const regionPath: { id: string; legacyCityId: string | null; parentId: string | null; provinceId: string | null; type: string }[] = [];
+  let cursor = region;
+  for (let depth = 0; cursor && depth < 12; depth++) {
+    regionPath.push(cursor);
+    cursor = cursor.parentId
+      ? await db.region.findFirst({
+          where: { id: cursor.parentId, isActive: true },
+          select: { id: true, legacyCityId: true, parentId: true, provinceId: true, type: true },
+        })
+      : null;
   }
+
+  const provinceRegion = input.provinceRegionId
+    ? await db.region.findFirst({
+        where: { id: input.provinceRegionId, type: "PROVINCE", isActive: true },
+        select: { id: true, name: true },
+      })
+    : null;
+  if (input.provinceRegionId && !provinceRegion) throw badRequest("استان انتخابی در ساختار مناطق معتبر نیست");
+
+  if (provinceRegion && region) {
+    const linkedProvince = regionPath.some((item) => item.id === provinceRegion.id) || region.provinceId === provinceRegion.id;
+    if (!linkedProvince) throw badRequest("منطقه انتخاب‌شده متعلق به استان انتخاب‌شده نیست");
+  }
+
+  const legacyCityIds = [...new Set(regionPath.map((item) => item.legacyCityId).filter((value): value is string => Boolean(value)))];
+  if (cityId && legacyCityIds.length && !legacyCityIds.includes(cityId)) {
+    throw badRequest("شهر انتخاب‌شده با منطقه انتخابی هم‌خوانی ندارد");
+  }
+  if (!cityId && legacyCityIds.length) cityId = legacyCityIds[0];
+
   if (cityId) {
-    const city = await db.city.findUnique({ where: { id: cityId }, select: { id: true } });
+    const city = await db.city.findUnique({
+      where: { id: cityId },
+      select: { id: true, provinceId: true, province: { select: { name: true } } },
+    });
     if (!city) throw badRequest("شهر انتخابی معتبر نیست");
+    if (input.provinceId && city.provinceId !== input.provinceId) {
+      throw badRequest("شهر انتخاب‌شده متعلق به استان انتخاب‌شده نیست");
+    }
+    if (provinceRegion && normalizeLocationName(city.province.name) !== normalizeLocationName(provinceRegion.name)) {
+      throw badRequest("استان شهر انتخاب‌شده با استان منطقه هم‌خوانی ندارد");
+    }
   }
-  if (!cityId && !regionId) throw badRequest("برای ثبت اقامتگاه، شهر یا منطقه لازم است");
+
+  if (!cityId && !region) throw badRequest("برای ثبت اقامتگاه، شهر یا منطقه لازم است");
+  regionId = region?.id ?? null;
   return { cityId, regionId };
+}
+
+function normalizeLocationName(value: string) {
+  return value
+    .replace(/^استان\s*/, "")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa");
 }
 
 async function validateImageOwnership(user: SafeUser, images: string[]) {

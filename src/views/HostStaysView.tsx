@@ -139,7 +139,7 @@ const BOOKING_LABELS: Record<string, string> = {
 
 function fromStay(p: HostStay): StayForm {
   return {
-    title: p.title, description: p.description, type: p.type, cityId: p.cityId ?? "",
+    title: p.title, description: p.description, type: p.type, provinceId: "", provinceRegionId: "", cityId: p.cityId ?? "",
     regionId: p.regionId ?? "", regionName: p.regionName ?? "",
     regionOption: p.regionInfo ? {
       ...p.regionInfo,
@@ -261,9 +261,6 @@ export function HostStaysView() {
     walk(regionsTreeQuery.data?.tree ?? []);
     return flat;
   }, [regionsTreeQuery.data]);
-  const selectedProvinceRegion = flatRegions.find((region) =>
-    region.type === "PROVINCE" && selectedProvince && normalizeGeoName(region.name) === normalizeGeoName(selectedProvince.name)
-  ) ?? null;
   const stays = staysQuery.data?.items ?? [];
   const activeStay = stays.find((stay) => stay.id === activeStayId) ?? stays[0] ?? null;
   const selectedLat = optionalNumber(form.lat);

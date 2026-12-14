@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage, uploadVideo, deleteUpload, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
-import { RegionCombobox } from "@/components/site/RegionCombobox";
+import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
 import { MapView } from "@/components/site/MapView";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,7 +25,9 @@ import { cn } from "@/lib/utils";
 type HostStay = {
   id: string; code: string; slug: string | null; title: string; description: string;
   type: string; status: string; cityId: string | null; city: string | null; province: string | null;
-  regionId: string | null; regionName: string | null; address: string; lat: number | null; lng: number | null;
+  regionId: string | null; regionName: string | null;
+  regionInfo: { id: string; name: string; nameEn: string; type: string; lat: number | null; lng: number | null; geoStatus: string; legacyCityId: string | null } | null;
+  address: string; lat: number | null; lng: number | null;
   buildArea: number | null; landArea: number | null; bedrooms: number; bathrooms: number; floors: number;
   capacity: number; beds: number; basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number;
   minNights: number; checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string;
@@ -34,7 +36,7 @@ type HostStay = {
 };
 
 type StayForm = {
-  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string;
+  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string; regionOption: RegionOption | null;
   address: string; lat: string; lng: string; buildArea: string; landArea: string;
   bedrooms: string; bathrooms: string; floors: string; capacity: string; beds: string;
   basePrice: string; weekendPrice: string; cleaningFee: string; deposit: string; minNights: string;
@@ -55,7 +57,7 @@ type StayBooking = {
 };
 
 const EMPTY: StayForm = {
-  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "",
+  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "", regionOption: null,
   address: "", lat: "", lng: "", buildArea: "", landArea: "",
   bedrooms: "2", bathrooms: "1", floors: "1", capacity: "4", beds: "3",
   basePrice: "", weekendPrice: "", cleaningFee: "0", deposit: "0", minNights: "1",
@@ -78,7 +80,13 @@ const BOOKING_LABELS: Record<string, string> = {
 function fromStay(p: HostStay): StayForm {
   return {
     title: p.title, description: p.description, type: p.type, cityId: p.cityId ?? "",
-    regionId: p.regionId ?? "", regionName: p.regionName ?? "", address: p.address,
+    regionId: p.regionId ?? "", regionName: p.regionName ?? "",
+    regionOption: p.regionInfo ? {
+      ...p.regionInfo,
+      typeLabel: ({ PROVINCE: "استان", COUNTY: "شهرستان", DISTRICT: "بخش", DEHESTAN: "دهستان", CITY: "شهر", ROAD: "محور / جاده", VILLAGE: "روستا", AREA: "محدوده / محله / ناحیه شهری" } as Record<string, string>)[p.regionInfo.type] ?? p.regionInfo.type,
+      path: p.regionInfo.name,
+    } : null,
+    address: p.address,
     lat: p.lat == null ? "" : String(p.lat), lng: p.lng == null ? "" : String(p.lng),
     buildArea: p.buildArea == null ? "" : String(p.buildArea), landArea: p.landArea == null ? "" : String(p.landArea),
     bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
@@ -690,7 +698,7 @@ export function HostStaysView() {
                   </Field>
                   <div className="md:col-span-2"><Field label="توضیحات کامل *"><Textarea rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={5000} placeholder="درباره امکانات، دسترسی، وضعیت بنا و شرایط اقامت توضیح دهید…" /></Field></div>
                   <Field label="شهر *">
-                    <select value={form.cityId} disabled={lookupsQuery.isLoading || lookupsQuery.isError || cityOptions.length === 0} onChange={(e) => setForm((current) => ({ ...current, cityId: e.target.value, regionId: "", regionName: "" }))} className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
+                    <select value={form.cityId} disabled={lookupsQuery.isLoading || lookupsQuery.isError || cityOptions.length === 0} onChange={(e) => setForm((current) => ({ ...current, cityId: e.target.value, regionId: "", regionName: "", regionOption: null }))} className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                       <option value="">انتخاب شهر</option>{cityOptions.map((city) => <option key={city.id} value={city.id}>{city.province} — {city.name}</option>)}
                     </select>
                     {lookupsQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت فهرست استان‌ها و شهرها…</span>}
@@ -698,8 +706,8 @@ export function HostStaysView() {
                   </Field>
                   <Field label="منطقه / محدوده (اختیاری)">
                     <RegionCombobox
-                      value={form.regionId ? { id: form.regionId, name: form.regionName, nameEn: "", typeLabel: "منطقه", path: "", lat: null, lng: null, geoStatus: "UNVERIFIED" } : null}
-                      onChange={(region) => setForm((current) => ({ ...current, regionId: region?.id ?? "", regionName: region?.name ?? "", ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}) }))}
+                      value={form.regionOption}
+                      onChange={(region) => setForm((current) => ({ ...current, regionOption: region, regionId: region?.id ?? "", regionName: region?.name ?? "", ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}) }))}
                       placeholder="جستجوی منطقه واقعی از پایگاه داده"
                       disabled={lookupsQuery.isError}
                     />

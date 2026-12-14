@@ -18,7 +18,7 @@ assert.equal(formatCurrencyDigits("1000000"), "۱,۰۰۰,۰۰۰");
 assert.equal(formatCurrencyDigits("12500000"), "۱۲,۵۰۰,۰۰۰");
 assert.equal(formatCurrencyDigits("250000000"), "۲۵۰,۰۰۰,۰۰۰");
 assert.equal(formatCurrencyDigits("1,200,000,000"), "۱,۲۰۰,۰۰۰,۰۰۰");
-assert.equal(formatCurrencyDigits("12a3.4"), "۱۲۳۴");
+assert.equal(formatCurrencyDigits("12a3.4"), "۱,۲۳۴");
 assert.equal(caretAfterDigitCount("۱۲,۳۴۵", 3), 4);
 assert.equal(toPersianDigits("14:30"), "۱۴:۳۰");
 
@@ -57,7 +57,7 @@ assert.match(hostView, /const closeStayForm = \(\) => \{[\s\S]*?persistHostStayD
 const closeHostForm = hostView.slice(hostView.indexOf("const closeStayForm"), hostView.indexOf("const discardStayDraft"));
 assert.doesNotMatch(closeHostForm, /deleteUpload/, "closing the host form must not delete uploaded media");
 assert.match(hostView, /type="CITY"/);
-assert.match(hostView, /provinceRegionId=\{form\.provinceRegionId/);
+assert.match(hostView, /provinceId=\\{form\\.provinceRegionId/);
 assert.match(listingView, /LISTING_DRAFT_TTL_MS/);
 assert.match(listingView, /discardLocalDraft/);
 assert.match(listingView, /cityRegionId: form\.cityRegionId/);

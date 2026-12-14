@@ -388,7 +388,7 @@ export function HostStaysView() {
       for (const file of Array.from(files).slice(0, remaining)) {
         const mime = (file.type || "").toLowerCase();
         const supportedMime = ["video/mp4", "video/webm"].includes(mime);
-        const supportedExtension = /\\.(mp4|webm)$/i.test(file.name);
+        const supportedExtension = /\.(mp4|webm)$/i.test(file.name);
         if (!supportedMime && !((mime === "" || mime === "application/octet-stream") && supportedExtension)) {
           toast.error("«" + file.name + "»: فقط MP4 یا WebM مجاز است");
           continue;

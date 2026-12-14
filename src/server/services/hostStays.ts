@@ -129,27 +129,26 @@ async function resolveStayLocation(input: HostStayInput) {
 
 async function validateImageOwnership(user: SafeUser, images: string[]) {
   const localUrls = [...new Set(images)];
-  const checks = await Promise.all(localUrls.map(async (url) => {
-    const [referencedByAnotherHost, referencedByCurrentHost, ownedUpload] = await Promise.all([
-      db.propertyImage.findFirst({
-        where: { url, property: { is: { hostId: { not: user.id } } } },
-        select: { id: true },
-      }),
-      db.propertyImage.findFirst({
-        where: { url, property: { is: { hostId: user.id } } },
-        select: { id: true },
-      }),
-      isUploadOwner(url, user.id),
-    ]);
-    return {
-      referencedByAnotherHost: !!referencedByAnotherHost,
-      ownedOrAlreadyAttached: !!referencedByCurrentHost || ownedUpload,
-    };
-  }));
-  if (checks.some((item) => item.referencedByAnotherHost)) {
+  if (!localUrls.length) return;
+
+  const [otherReferences, ownReferences, uploadOwnership] = await Promise.all([
+    db.propertyImage.findMany({
+      where: { url: { in: localUrls }, property: { is: { hostId: { not: user.id } } } },
+      select: { url: true },
+    }),
+    db.propertyImage.findMany({
+      where: { url: { in: localUrls }, property: { is: { hostId: user.id } } },
+      select: { url: true },
+    }),
+    Promise.all(localUrls.map((url) => isUploadOwner(url, user.id))),
+  ]);
+  const usedByAnotherHost = new Set(otherReferences.map((row) => row.url));
+  const alreadyAttachedToHost = new Set(ownReferences.map((row) => row.url));
+
+  if (localUrls.some((url) => usedByAnotherHost.has(url))) {
     throw badRequest("یکی از تصاویر در اقامتگاه میزبان دیگری استفاده می‌شود");
   }
-  if (checks.some((item) => !item.ownedOrAlreadyAttached)) {
+  if (localUrls.some((url, index) => !alreadyAttachedToHost.has(url) && !uploadOwnership[index])) {
     throw badRequest("مالکیت یکی از تصاویر انتخاب‌شده قابل تأیید نیست؛ تصویر را از حساب میزبان خود بارگذاری کنید");
   }
 }
@@ -159,35 +158,28 @@ async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | 
     .filter((url) => url.startsWith("/api/files/") || /^https:\/\//i.test(url)))];
   if (!mediaUrls.length) return;
 
-  const checks = await Promise.all(mediaUrls.map(async (url) => {
-    const [referencedByAnotherHost, referencedByCurrentHost, ownedUpload] = await Promise.all([
-      db.property.findFirst({
-        where: {
-          hostId: { not: user.id },
-          OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }],
-        },
-        select: { id: true },
-      }),
-      db.property.findFirst({
-        where: {
-          hostId: user.id,
-          OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }],
-        },
-        select: { id: true },
-      }),
-      url.startsWith("/api/files/") ? isUploadOwner(url, user.id) : Promise.resolve(false),
-    ]);
-    return {
-      url,
-      referencedByAnotherHost: !!referencedByAnotherHost,
-      ownedOrAlreadyAttached: !!referencedByCurrentHost || ownedUpload,
-    };
-  }));
+  const references = (urls: string[]) => urls.flatMap((url) => [
+    { videoUrl: { contains: url } },
+    { videoPosterUrl: { contains: url } },
+  ]);
+  const [otherReferences, ownReferences, uploadOwnership] = await Promise.all([
+    db.property.findMany({
+      where: { hostId: { not: user.id }, OR: references(mediaUrls) },
+      select: { videoUrl: true, videoPosterUrl: true },
+    }),
+    db.property.findMany({
+      where: { hostId: user.id, OR: references(mediaUrls) },
+      select: { videoUrl: true, videoPosterUrl: true },
+    }),
+    Promise.all(mediaUrls.map((url) => url.startsWith("/api/files/") ? isUploadOwner(url, user.id) : Promise.resolve(false))),
+  ]);
+  const referencesUrl = (rows: { videoUrl: string | null; videoPosterUrl: string | null }[], url: string) =>
+    rows.some((row) => row.videoUrl?.includes(url) || row.videoPosterUrl?.includes(url));
 
-  if (checks.some((item) => item.referencedByAnotherHost)) {
+  if (mediaUrls.some((url) => referencesUrl(otherReferences, url))) {
     throw badRequest("یکی از ویدیوها یا تصاویر پیش‌نمایش آن در اقامتگاه میزبان دیگری استفاده می‌شود");
   }
-  if (checks.some((item) => !item.ownedOrAlreadyAttached)) {
+  if (mediaUrls.some((url, index) => !referencesUrl(ownReferences, url) && !uploadOwnership[index])) {
     throw badRequest("مالکیت یکی از رسانه‌های انتخاب‌شده قابل تأیید نیست؛ فایل را از حساب میزبان خود بارگذاری کنید");
   }
 }

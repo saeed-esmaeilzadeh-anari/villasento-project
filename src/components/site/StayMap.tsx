@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, LngLatBounds } from "maplibre-gl";
 import { NeshanMap, type NeshanApi } from "@/components/site/NeshanMap";
 import { faNum } from "@/lib/fa";
-import { Loader2, Crosshair, LocateFixed, Search } from "lucide-react";
+import { Loader2, Crosshair, LocateFixed, Search, Plus, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export type StayMapPin = {
@@ -373,7 +373,9 @@ export function StayLocationMap({
   height?: number | string;
   className?: string;
 }) {
+  const mapRef = useRef<NeshanApi["map"] | null>(null);
   const onReady = useCallback((api: NeshanApi) => {
+    mapRef.current = api.map;
     const el = document.createElement("div");
     el.className = "vs-pill sel";
     el.innerHTML = `<span>${price ? compactFaPrice(price) : "★"}</span>`;
@@ -392,6 +394,32 @@ export function StayLocationMap({
         className="absolute inset-0"
         ariaLabel="نقشه موقعیت اقامتگاه"
       />
+      <div className="absolute left-3 top-3 z-[500] flex flex-col gap-1.5" dir="ltr">
+        <button
+          type="button"
+          onClick={(event) => { event.stopPropagation(); mapRef.current?.zoomIn(); }}
+          aria-label="بزرگ‌نمایی نقشه"
+          className="grid h-10 w-10 place-items-center rounded-xl border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={(event) => { event.stopPropagation(); mapRef.current?.zoomOut(); }}
+          aria-label="کوچک‌نمایی نقشه"
+          className="grid h-10 w-10 place-items-center rounded-xl border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={(event) => { event.stopPropagation(); mapRef.current?.easeTo({ center: [lng, lat], zoom: 14, duration: 350 }); }}
+          aria-label="بازگشت به موقعیت اقامتگاه"
+          className="grid h-10 w-10 place-items-center rounded-xl border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Crosshair className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

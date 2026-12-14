@@ -271,6 +271,11 @@ export function HostStaysView() {
     walk(regionsTreeQuery.data?.tree ?? []);
     return flat;
   }, [regionsTreeQuery.data]);
+  const provinceRegionOptions = flatRegions.filter((region) => region.type === "PROVINCE");
+  const selectedProvinceRegion = provinceRegionOptions.find((region) => region.id === form.provinceRegionId) ?? null;
+  const legacyProvinceForSelection = selectedProvinceRegion
+    ? provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(selectedProvinceRegion.name)) ?? null
+    : null;
   const cityRegionNode = flatRegions.find((region) => region.id === form.cityRegionId && region.type === "CITY") ?? null;
   const legacyCity = provinceOptions.flatMap((province) => province.cities.map((city) => ({ ...city, provinceName: province.name }))).find((city) => city.id === form.cityId) ?? null;
   const cityRegionOption: RegionOption | null = cityRegionNode ? {
@@ -913,18 +918,17 @@ export function HostStaysView() {
                   <div className="md:col-span-2"><Field label="توضیحات کامل *"><Textarea rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={5000} placeholder="درباره امکانات، دسترسی، وضعیت بنا و شرایط اقامت توضیح دهید…" /></Field></div>
                   <Field label="استان *">
                     <select
-                      value={form.provinceId}
-                      disabled={lookupsQuery.isLoading || lookupsQuery.isError || provinceOptions.length === 0}
+                      value={form.provinceRegionId}
+                      disabled={regionsTreeQuery.isLoading || regionsTreeQuery.isError || provinceRegionOptions.length === 0}
                       onChange={(event) => {
-                        const nextProvinceId = event.target.value;
-                        const nextProvince = provinceOptions.find((province) => province.id === nextProvinceId);
-                        const nextRegionProvince = flatRegions.find((region) =>
-                          region.type === "PROVINCE" && nextProvince && normalizeGeoName(region.name) === normalizeGeoName(nextProvince.name)
-                        );
+                        const nextProvinceRegion = provinceRegionOptions.find((region) => region.id === event.target.value);
+                        const nextLegacyProvince = nextProvinceRegion
+                          ? provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(nextProvinceRegion.name))
+                          : null;
                         setForm((current) => ({
                           ...current,
-                          provinceId: nextProvinceId,
-                          provinceRegionId: nextRegionProvince?.id ?? "",
+                          provinceRegionId: nextProvinceRegion?.id ?? "",
+                          provinceId: nextLegacyProvince?.id ?? "",
                           cityRegionId: "",
                           cityId: "",
                           regionId: "",
@@ -935,10 +939,12 @@ export function HostStaysView() {
                       className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <option value="">انتخاب استان</option>
-                      {provinceOptions.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}
+                      {provinceRegionOptions.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}
                     </select>
-                    {lookupsQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت استان‌ها…</span>}
-                    {lookupsQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت استان‌ها ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void lookupsQuery.refetch()}>تلاش مجدد</Button></div>}
+                    {regionsTreeQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت استان‌ها…</span>}
+                    {regionsTreeQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت ساختار استان‌ها ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void regionsTreeQuery.refetch()}>تلاش مجدد</Button></div>}
+                    {!regionsTreeQuery.isLoading && !regionsTreeQuery.isError && regionsTreeQuery.data && provinceRegionOptions.length === 0 && <span className="block text-[10px] text-muted-foreground">استان فعالی در ساختار مناطق ثبت نشده است.</span>}
+                    {selectedProvinceRegion && <span className="block text-[10px] text-muted-foreground">{selectedProvinceRegion.path}</span>}
                   </Field>
                   <Field label="شهر *">
                     <RegionCombobox

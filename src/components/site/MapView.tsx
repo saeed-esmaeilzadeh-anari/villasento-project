@@ -369,12 +369,21 @@ export function MapView({
   }, [ready, focusLat, focusLng, focusZoom]);
 
   useEffect(() => {
-    if (!selectedId || !ready || !apiRef.current) return;
+    if (!ready || !apiRef.current) return;
     for (const entry of markerEntriesRef.current) {
       if (entry.id) entry.element.classList.toggle("selected", entry.id === selectedId);
     }
+    if (!selectedId) {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      return;
+    }
     const pin = (pins ?? []).find((item) => item.id === selectedId);
-    if (!pin) return;
+    if (!pin) {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      return;
+    }
     const map = apiRef.current.map;
     const bounds = map.getBounds();
     if (
@@ -383,6 +392,18 @@ export function MapView({
     ) {
       map.easeTo({ center: [pin.lng, pin.lat], duration: 450 });
     }
+
+    const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
+    popupRef.current?.remove();
+    popupRef.current = new apiRef.current.lib.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "270px",
+      offset: 15,
+    })
+      .setLngLat([pin.lng, pin.lat])
+      .setDOMContent(makePopupContent(pin, style.color))
+      .addTo(map);
   }, [selectedId, pins, ready]);
 
   const searchHere = () => {

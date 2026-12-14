@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage, uploadVideo, deleteUpload, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
+import { CurrencyInput } from "@/components/site/CurrencyInput";
+import { PersianTimePicker } from "@/components/site/PersianTimePicker";
 import { MapView } from "@/components/site/MapView";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,6 +66,60 @@ const EMPTY: StayForm = {
   checkInTime: "14:00", checkOutTime: "12:00", rules: "", cancelPolicy: "MODERATE",
   instantBooking: false, images: [], videos: [], amenityKeys: [],
 };
+
+const HOST_STAY_DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+type HostStayDraftSnapshot = {
+  version: 1;
+  savedAt: number;
+  step: number;
+  form: StayForm;
+  newlyUploadedImageUrls: string[];
+  newlyUploadedVideoUrls: string[];
+};
+
+function hostStayDraftKey(userId: string, stayId: string | null) {
+  return `villasento:host-stay-draft:v1:${userId}:${stayId ?? "new"}`;
+}
+
+function readHostStayDraft(userId: string, stayId: string | null): HostStayDraftSnapshot | null {
+  const key = hostStayDraftKey(userId, stayId);
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<HostStayDraftSnapshot>;
+    if (
+      saved.version !== 1 ||
+      typeof saved.savedAt !== "number" ||
+      !saved.form ||
+      typeof saved.form !== "object" ||
+      Date.now() - saved.savedAt > HOST_STAY_DRAFT_TTL_MS ||
+      !Array.isArray(saved.form.images) ||
+      !Array.isArray(saved.form.videos)
+    ) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    const localFiles = (value: unknown) =>
+      Array.isArray(value) ? value.filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/")) : [];
+    return {
+      version: 1,
+      savedAt: saved.savedAt,
+      step: Number.isInteger(saved.step) ? Math.max(0, Math.min(5, saved.step as number)) : 0,
+      form: {
+        ...EMPTY,
+        ...saved.form,
+        images: saved.form.images.filter((url): url is string => typeof url === "string"),
+        videos: saved.form.videos,
+        amenityKeys: Array.isArray(saved.form.amenityKeys) ? saved.form.amenityKeys : [],
+      },
+      newlyUploadedImageUrls: localFiles(saved.newlyUploadedImageUrls),
+      newlyUploadedVideoUrls: localFiles(saved.newlyUploadedVideoUrls),
+    };
+  } catch {
+    return null;
+  }
+}
 
 const STAY_TYPES: Record<string, string> = {
   VILLA: "ویلا", GARDEN_VILLA: "باغ‌ویلا", GARDEN: "باغ", HOUSE: "خانه ویلایی", APARTMENT: "آپارتمان",
@@ -161,6 +217,8 @@ export function HostStaysView() {
   const [bookingStatus, setBookingStatus] = useState("ALL");
   const [stayStep, setStayStep] = useState(0);
   const [stayStepError, setStayStepError] = useState("");
+  const [draftSaved, setDraftSaved] = useState(false);
+  const hostDraftKey = me?.id ? hostStayDraftKey(me.id, editingId) : null;
 
   const staysQuery = useQuery({
     queryKey: ["host-stays", me?.id],
@@ -209,41 +267,93 @@ export function HostStaysView() {
     if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);
   }, [activeStayId, stays]);
 
+  const persistHostStayDraft = useCallback(() => {
+    if (!me?.id) return;
+    try {
+      window.localStorage.setItem(
+        hostStayDraftKey(me.id, editingId),
+        JSON.stringify({
+          version: 1,
+          savedAt: Date.now(),
+          step: stayStep,
+          form,
+          newlyUploadedImageUrls,
+          newlyUploadedVideoUrls,
+        } satisfies HostStayDraftSnapshot),
+      );
+      setDraftSaved(true);
+    } catch {
+      setDraftSaved(false);
+    }
+  }, [me?.id, editingId, stayStep, form, newlyUploadedImageUrls, newlyUploadedVideoUrls]);
+
+  useEffect(() => {
+    if (!formOpen || !hostDraftKey) return;
+    const timeout = window.setTimeout(persistHostStayDraft, 300);
+    window.addEventListener("pagehide", persistHostStayDraft);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("pagehide", persistHostStayDraft);
+    };
+  }, [formOpen, hostDraftKey, persistHostStayDraft]);
+
   const set = <K extends keyof StayForm>(key: K, value: StayForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
     setStayStepError("");
   };
 
   const openCreate = () => {
-    setStayStep(0);
+    const draft = me?.id ? readHostStayDraft(me.id, null) : null;
+    setStayStep(draft?.step ?? 0);
     setStayStepError("");
     setEditingId(null);
-    setNewlyUploadedImageUrls([]);
-    setNewlyUploadedVideoUrls([]);
-    setForm({ ...EMPTY, images: [], videos: [], amenityKeys: [] });
+    setNewlyUploadedImageUrls(draft?.newlyUploadedImageUrls ?? []);
+    setNewlyUploadedVideoUrls(draft?.newlyUploadedVideoUrls ?? []);
+    setForm(draft?.form ?? { ...EMPTY, images: [], videos: [], amenityKeys: [] });
+    setDraftSaved(Boolean(draft));
     setFormOpen(true);
     setTab("stays");
+    if (draft) toast.success("پیش‌نویس قبلی بازیابی شد؛ می‌توانید ثبت را ادامه دهید");
   };
 
   const openEdit = (stay: HostStay) => {
-    setStayStep(0);
+    const draft = me?.id ? readHostStayDraft(me.id, stay.id) : null;
+    setStayStep(draft?.step ?? 0);
     setStayStepError("");
     setEditingId(stay.id);
-    setNewlyUploadedImageUrls([]);
-    setNewlyUploadedVideoUrls([]);
-    setForm(fromStay(stay));
+    setNewlyUploadedImageUrls(draft?.newlyUploadedImageUrls ?? []);
+    setNewlyUploadedVideoUrls(draft?.newlyUploadedVideoUrls ?? []);
+    setForm(draft?.form ?? fromStay(stay));
+    setDraftSaved(Boolean(draft));
     setFormOpen(true);
     setTab("stays");
+    if (draft) toast.success("تغییرات ذخیره‌نشده این اقامتگاه بازیابی شد");
   };
 
   const closeStayForm = () => {
-    const orphanedUrls = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
+    // Closing the modal is not a discard action. Persist uploaded URLs and
+    // wizard position; deleteUpload is reserved for explicit discard or
+    // the post-save orphan check below.
+    persistHostStayDraft();
+    setFormOpen(false);
+  };
+
+  const discardStayDraft = async () => {
+    if (!window.confirm("پیش‌نویس و تغییرات ذخیره‌نشده حذف شوند؟ رسانه‌های متصل به اقامتگاه‌های ثبت‌شده حذف نخواهند شد.")) return;
+    if (me?.id) {
+      try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
+    }
+    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
     setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setFormOpen(false);
-    if (orphanedUrls.length) {
-      void Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+    setDraftSaved(false);
+    setForm({ ...EMPTY, images: [], videos: [], amenityKeys: [] });
+    setStayStep(0);
+    if (draftUploads.length) {
+      await Promise.allSettled(draftUploads.map((url) => deleteUpload(url)));
     }
+    toast.success("پیش‌نویس حذف شد");
   };
 
   const isIntegerInRange = (value: string, min: number, max: number) => {
@@ -354,6 +464,8 @@ export function HostStaysView() {
       await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
+      try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
+      setDraftSaved(false);
       const previousStay = editingId ? stays.find((stay) => stay.id === editingId) : null;
       const retainedImageUrls = new Set(form.images);
       const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
@@ -687,8 +799,11 @@ export function HostStaysView() {
         <div className="fixed inset-0 z-[80] bg-black/50 p-0 sm:p-6 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
           <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
             <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
-              <div><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p></div>
-              <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
+              <div className="min-w-0"><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p><p className="text-[10px] text-primary mt-1" aria-live="polite">{draftSaved ? "پیش‌نویس ذخیره شد" : "ذخیره خودکار اطلاعات و رسانه‌ها فعال است"}</p></div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button type="button" size="sm" variant="outline" onClick={() => void discardStayDraft()} disabled={saving || uploading}>حذف پیش‌نویس</Button>
+                <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
+              </div>
             </div>
             <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
               <div className="rounded-2xl border bg-muted/30 p-3 sm:p-4">
@@ -773,12 +888,12 @@ export function HostStaysView() {
               <section className={cn("space-y-3", stayStep !== 2 && "hidden")}>
                 <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
-                  <Field label="قیمت پنجشنبه و جمعه"><Input inputMode="numeric" value={form.weekendPrice} onChange={(e) => set("weekendPrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="خالی یا صفر = قیمت پایه" /></Field>
-                  <Field label="هزینه نظافت (تومان)"><Input inputMode="numeric" value={form.cleaningFee} onChange={(e) => set("cleaningFee", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
-                  <Field label="ودیعه / مبلغ ضمانت (تومان)"><Input inputMode="numeric" value={form.deposit} onChange={(e) => set("deposit", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
-                  <Field label="ساعت تحویل"><Input type="time" step={1800} dir="ltr" value={form.checkInTime} onChange={(e) => set("checkInTime", e.target.value)} /><span className="block text-[10px] text-muted-foreground">قالب ۲۴ ساعته؛ انتخاب با فاصله ۳۰ دقیقه</span></Field>
-                  <Field label="ساعت تخلیه"><Input type="time" step={1800} dir="ltr" value={form.checkOutTime} onChange={(e) => set("checkOutTime", e.target.value)} /><span className="block text-[10px] text-muted-foreground">زمان خروج مربوط به روز پایان رزرو است.</span></Field>
+                  <Field label="قیمت پایه هر شب (تومان) *"><CurrencyInput value={form.basePrice} onValueChange={(value) => set("basePrice", value)} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
+                  <Field label="قیمت پنجشنبه و جمعه"><CurrencyInput value={form.weekendPrice} onValueChange={(value) => set("weekendPrice", value)} placeholder="خالی یا صفر = قیمت پایه" /></Field>
+                  <Field label="هزینه نظافت (تومان)"><CurrencyInput value={form.cleaningFee} onValueChange={(value) => set("cleaningFee", value)} /></Field>
+                  <Field label="ودیعه / مبلغ ضمانت (تومان)"><CurrencyInput value={form.deposit} onValueChange={(value) => set("deposit", value)} /></Field>
+                  <Field label="ساعت تحویل"><PersianTimePicker label="ساعت تحویل" value={form.checkInTime} onChange={(value) => set("checkInTime", value)} /></Field>
+                  <Field label="ساعت تخلیه"><PersianTimePicker label="ساعت تخلیه" value={form.checkOutTime} onChange={(value) => set("checkOutTime", value)} /><span className="block text-[10px] text-muted-foreground">زمان تخلیه مربوط به روز پایان رزرو است.</span></Field>
                   <Field label="قانون لغو رزرو">
                     <Select value={form.cancelPolicy} onValueChange={(value) => set("cancelPolicy", value)}>
                       <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>

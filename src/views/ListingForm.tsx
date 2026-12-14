@@ -12,6 +12,7 @@ import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { faNum, currentJalaliYear, BRAND, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, priceLine, shortMoney } from "@/lib/fa";
 import { MapView } from "@/components/site/MapView";
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
+import { CurrencyInput } from "@/components/site/CurrencyInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -768,19 +769,19 @@ export function ListingForm({ editId }: { editId?: string }) {
             </p>
             {tt === "SALE" && (
               <Field label="قیمت فروش کل (تومان)" required>
-                <Input inputMode="numeric" dir="ltr" className="text-left font-bold" value={faNum(form.salePrice)} onChange={(e) => set("salePrice", digits(e.target.value))} />
+                <CurrencyInput className="text-left font-bold" value={form.salePrice} onValueChange={(value) => set("salePrice", value)} />
                 {form.salePrice && <p className="text-xs text-primary font-bold mt-1">{priceLine("SALE", Number(form.salePrice))}</p>}
               </Field>
             )}
             {(tt === "RAHN" || tt === "RAHN_RENT") && (
               <Field label="مبلغ رهن (ودیعه) — تومان" required>
-                <Input inputMode="numeric" dir="ltr" className="text-left font-bold" value={faNum(form.rahnAmount)} onChange={(e) => set("rahnAmount", digits(e.target.value))} />
+                <CurrencyInput className="text-left font-bold" value={form.rahnAmount} onValueChange={(value) => set("rahnAmount", value)} />
                 {form.rahnAmount && <p className="text-xs text-primary font-bold mt-1">{shortMoney(Number(form.rahnAmount))}</p>}
               </Field>
             )}
             {(tt === "RENT" || tt === "RAHN_RENT") && (
               <Field label="اجاره ماهانه — تومان" required={tt === "RENT"}>
-                <Input inputMode="numeric" dir="ltr" className="text-left font-bold" value={faNum(form.rentAmount)} onChange={(e) => set("rentAmount", digits(e.target.value))} />
+                <CurrencyInput className="text-left font-bold" value={form.rentAmount} onValueChange={(value) => set("rentAmount", value)} />
                 {form.rentAmount && <p className="text-xs text-primary font-bold mt-1">{shortMoney(Number(form.rentAmount))} در ماه</p>}
               </Field>
             )}
@@ -827,7 +828,11 @@ export function ListingForm({ editId }: { editId?: string }) {
               <RegionCombobox
                 value={regionSel}
                 onChange={pickRegion}
-                placeholder="مثلاً رضویه، ناظریه، چهارفصل، جاده سنتو…"
+                provinceId={form.provinceId || undefined}
+                cityId={form.cityId || undefined}
+                parentId={form.countyId || undefined}
+                placeholder="جستجوی منطقه در شهر/شهرستان انتخاب‌شده"
+                emptyHint="در این شهر منطقه فعالی با این نام ثبت نشده است."
               />
               {regionSel && (
                 <p className="text-[11px] text-muted-foreground mt-1.5">محدوده انتخابی: {regionSel.path || regionSel.name}</p>

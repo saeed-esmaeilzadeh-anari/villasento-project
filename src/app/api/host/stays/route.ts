@@ -30,6 +30,10 @@ const staySchema = z.object({
   cancelPolicy: z.enum(["FLEXIBLE", "MODERATE", "STRICT"]),
   instantBooking: z.boolean(),
   images: z.array(z.string()).min(1).max(20),
+  videos: z.array(z.object({
+    url: z.string().trim().min(1).max(2048),
+    posterUrl: z.string().trim().max(2048).nullable(),
+  })).max(5).optional(),
   amenityKeys: z.array(z.string().min(1).max(80)).max(50),
 });
 

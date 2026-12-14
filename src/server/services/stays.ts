@@ -5,6 +5,7 @@ import { todayStr, addDays, nightsOf, isWeekend, isValidDateStr } from "../dates
 import { ACTIVE_STATUSES, expireStaleHolds } from "./bookings";
 import { regionWithDescendantsIds } from "./regions";
 import { propertyTypeEn } from "@/lib/placeSlug";
+import { parseStoredPropertyVideos } from "@/lib/propertyVideos";
 
 // ───────────────────────── Domain constants ─────────────────────────
 
@@ -440,6 +441,7 @@ type StayDetailRow = {
   bedrooms: number; bathrooms: number; capacity: number; beds: number; floors: number;
   basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number; minNights: number;
   checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string; instantBooking: boolean;
+  videoUrl: string | null; videoPosterUrl: string | null;
   ratingAvg: number; reviewCount: number; viewCount: number; isFeatured: boolean;
   city: { name: string; province: { name: string } } | null;
   area: { name: string } | null;
@@ -498,6 +500,7 @@ function mapStayDetail(r: StayDetailRow) {
     viewCount: r.viewCount,
     isFeatured: r.isFeatured,
     images: (r.images ?? []).map((i) => i.url),
+    videos: parseStoredPropertyVideos(r.videoUrl, r.videoPosterUrl),
     amenities: (r.amenities ?? []).map((a) => ({ key: a.amenity.key, name: a.amenity.name, icon: a.amenity.icon })),
     host: r.host
       ? {

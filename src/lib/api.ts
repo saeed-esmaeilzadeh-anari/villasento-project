@@ -304,6 +304,7 @@ export type StayDetailT = {
   rules: string; rulesList: string[]; cancelPolicy: string; cancelPolicyLabel: string;
   instantBooking: boolean; ratingAvg: number; reviewCount: number; viewCount: number; isFeatured: boolean;
   images: string[];
+  videos?: PropertyVideo[];
   amenities: { key: string; name: string; icon: string }[];
   host: { id: string; name: string; photo: string | null; verified: boolean; since: string } | null;
   reviews: { id: string; rating: number; cleanliness: number; accuracy: number; location: number; comment: string; hostReply: string | null; createdAt: string; userName: string }[];

@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, uploadImage, type Lookups } from "@/lib/api";
+import { api, uploadImage, uploadVideo, deleteUpload, type Lookups } from "@/lib/api";
 import { useAuth } from "@/lib/store";
-import { RegionCombobox } from "@/components/site/RegionCombobox";
+import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
+import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
 import { MapView } from "@/components/site/MapView";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,28 +18,30 @@ import { toast } from "sonner";
 import {
   Building2, CalendarDays, ClipboardList, Plus, Pencil,
   Loader2, RefreshCw, MapPin, Clock, CheckCircle2, AlertCircle,
-  ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban,
+  ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban, ArrowUp, ArrowDown, Video,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type HostStay = {
   id: string; code: string; slug: string | null; title: string; description: string;
   type: string; status: string; cityId: string | null; city: string | null; province: string | null;
-  regionId: string | null; regionName: string | null; address: string; lat: number | null; lng: number | null;
+  regionId: string | null; regionName: string | null;
+  regionInfo: { id: string; name: string; nameEn: string; type: string; lat: number | null; lng: number | null; geoStatus: string; legacyCityId: string | null } | null;
+  address: string; lat: number | null; lng: number | null;
   buildArea: number | null; landArea: number | null; bedrooms: number; bathrooms: number; floors: number;
   capacity: number; beds: number; basePrice: number; weekendPrice: number; cleaningFee: number; deposit: number;
   minNights: number; checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string;
-  instantBooking: boolean; images: string[]; amenities: { key: string; name: string; icon: string }[];
+  instantBooking: boolean; images: string[]; videos: PropertyVideo[]; amenities: { key: string; name: string; icon: string }[];
   bookingCount: number; createdAt: string; updatedAt: string;
 };
 
 type StayForm = {
-  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string;
+  title: string; description: string; type: string; cityId: string; regionId: string; regionName: string; regionOption: RegionOption | null;
   address: string; lat: string; lng: string; buildArea: string; landArea: string;
   bedrooms: string; bathrooms: string; floors: string; capacity: string; beds: string;
   basePrice: string; weekendPrice: string; cleaningFee: string; deposit: string; minNights: string;
   checkInTime: string; checkOutTime: string; rules: string; cancelPolicy: string;
-  instantBooking: boolean; images: string[]; amenityKeys: string[];
+  instantBooking: boolean; images: string[]; videos: PropertyVideo[]; amenityKeys: string[];
 };
 
 type EarningsT = {
@@ -54,12 +57,12 @@ type StayBooking = {
 };
 
 const EMPTY: StayForm = {
-  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "",
+  title: "", description: "", type: "VILLA", cityId: "", regionId: "", regionName: "", regionOption: null,
   address: "", lat: "", lng: "", buildArea: "", landArea: "",
   bedrooms: "2", bathrooms: "1", floors: "1", capacity: "4", beds: "3",
   basePrice: "", weekendPrice: "", cleaningFee: "0", deposit: "0", minNights: "1",
   checkInTime: "14:00", checkOutTime: "12:00", rules: "", cancelPolicy: "MODERATE",
-  instantBooking: false, images: [], amenityKeys: [],
+  instantBooking: false, images: [], videos: [], amenityKeys: [],
 };
 
 const STAY_TYPES: Record<string, string> = {
@@ -77,7 +80,13 @@ const BOOKING_LABELS: Record<string, string> = {
 function fromStay(p: HostStay): StayForm {
   return {
     title: p.title, description: p.description, type: p.type, cityId: p.cityId ?? "",
-    regionId: p.regionId ?? "", regionName: p.regionName ?? "", address: p.address,
+    regionId: p.regionId ?? "", regionName: p.regionName ?? "",
+    regionOption: p.regionInfo ? {
+      ...p.regionInfo,
+      typeLabel: ({ PROVINCE: "استان", COUNTY: "شهرستان", DISTRICT: "بخش", DEHESTAN: "دهستان", CITY: "شهر", ROAD: "محور / جاده", VILLAGE: "روستا", AREA: "محدوده / محله / ناحیه شهری" } as Record<string, string>)[p.regionInfo.type] ?? p.regionInfo.type,
+      path: p.regionInfo.name,
+    } : null,
+    address: p.address,
     lat: p.lat == null ? "" : String(p.lat), lng: p.lng == null ? "" : String(p.lng),
     buildArea: p.buildArea == null ? "" : String(p.buildArea), landArea: p.landArea == null ? "" : String(p.landArea),
     bedrooms: String(p.bedrooms), bathrooms: String(p.bathrooms), floors: String(p.floors),
@@ -85,7 +94,7 @@ function fromStay(p: HostStay): StayForm {
     weekendPrice: String(p.weekendPrice), cleaningFee: String(p.cleaningFee), deposit: String(p.deposit),
     minNights: String(p.minNights), checkInTime: p.checkInTime, checkOutTime: p.checkOutTime,
     rules: p.rules, cancelPolicy: p.cancelPolicy, instantBooking: p.instantBooking,
-    images: [...p.images], amenityKeys: p.amenities.map((a) => a.key),
+    images: [...p.images], videos: [...(p.videos ?? [])], amenityKeys: p.amenities.map((a) => a.key),
   };
 }
 
@@ -140,6 +149,8 @@ export function HostStaysView() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [newlyUploadedImageUrls, setNewlyUploadedImageUrls] = useState<string[]>([]);
+  const [newlyUploadedVideoUrls, setNewlyUploadedVideoUrls] = useState<string[]>([]);
   const [activeStayId, setActiveStayId] = useState("");
   const [calendarDate, setCalendarDate] = useState(todayStr());
   const [calendarTo, setCalendarTo] = useState(todayStr());
@@ -207,7 +218,9 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(null);
-    setForm({ ...EMPTY, images: [], amenityKeys: [] });
+    setNewlyUploadedImageUrls([]);
+    setNewlyUploadedVideoUrls([]);
+    setForm({ ...EMPTY, images: [], videos: [], amenityKeys: [] });
     setFormOpen(true);
     setTab("stays");
   };
@@ -216,9 +229,21 @@ export function HostStaysView() {
     setStayStep(0);
     setStayStepError("");
     setEditingId(stay.id);
+    setNewlyUploadedImageUrls([]);
+    setNewlyUploadedVideoUrls([]);
     setForm(fromStay(stay));
     setFormOpen(true);
     setTab("stays");
+  };
+
+  const closeStayForm = () => {
+    const orphanedUrls = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
+    setNewlyUploadedImageUrls([]);
+    setNewlyUploadedVideoUrls([]);
+    setFormOpen(false);
+    if (orphanedUrls.length) {
+      void Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+    }
   };
 
   const isIntegerInRange = (value: string, min: number, max: number) => {
@@ -275,12 +300,12 @@ export function HostStaysView() {
       return;
     }
     setStayStepError("");
-    setStayStep((current) => Math.min(4, current + 1));
+    setStayStep((current) => Math.min(5, current + 1));
   };
 
   const saveStay = async () => {
     if (saving || uploading) return;
-    for (const stepIndex of [0, 1, 2, 3]) {
+    for (const stepIndex of [0, 1, 2, 3, 4]) {
       const error = validateStayStep(stepIndex);
       if (error) {
         setStayStep(stepIndex);
@@ -317,6 +342,7 @@ export function HostStaysView() {
       cancelPolicy: form.cancelPolicy,
       instantBooking: form.instantBooking,
       images: form.images,
+      videos: form.videos,
       amenityKeys: form.amenityKeys,
     };
 
@@ -328,6 +354,18 @@ export function HostStaysView() {
       await qc.invalidateQueries({ queryKey: ["host-stays", me?.id] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
+      const previousStay = editingId ? stays.find((stay) => stay.id === editingId) : null;
+      const retainedImageUrls = new Set(form.images);
+      const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
+      const orphanedUrls = [...new Set([
+        ...newlyUploadedImageUrls,
+        ...newlyUploadedVideoUrls,
+        ...(previousStay?.images ?? []),
+        ...(previousStay?.videos ?? []).map((video) => video.url),
+      ])].filter((url) => !retainedImageUrls.has(url) && !retainedVideoUrls.has(url));
+      if (orphanedUrls.length) await Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
+      setNewlyUploadedImageUrls([]);
+      setNewlyUploadedVideoUrls([]);
       setActiveStayId(result.id);
       setEditingId(result.id);
       setFormOpen(false);
@@ -362,11 +400,56 @@ export function HostStaysView() {
           continue;
         }
         const result = await uploadImage(file, setUploadProgress, "stays");
+        setNewlyUploadedImageUrls((current) => [...current, result.url]);
         setForm((current) => ({ ...current, images: [...current.images, result.url] }));
         toast.success(`تصویر «${file.name}» بارگذاری شد`);
       }
     } catch (error) {
       toast.error((error as Error).message);
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleVideos = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const videoMaxMB = lookupsQuery.data?.uploadLimits?.videoMaxMB ?? 50;
+    const remaining = Math.max(0, MAX_PROPERTY_VIDEOS - form.videos.length);
+    if (remaining === 0) {
+      toast.error("حداکثر " + faNum(MAX_PROPERTY_VIDEOS) + " ویدیو برای هر اقامتگاه مجاز است");
+      return;
+    }
+    setUploading(true);
+    try {
+      for (const file of Array.from(files).slice(0, remaining)) {
+        const mime = (file.type || "").toLowerCase();
+        const supportedMime = ["video/mp4", "video/webm"].includes(mime);
+        const supportedExtension = /\.(mp4|webm)$/i.test(file.name);
+        if (!supportedMime && !((mime === "" || mime === "application/octet-stream") && supportedExtension)) {
+          toast.error("«" + file.name + "»: فقط MP4 یا WebM مجاز است");
+          continue;
+        }
+        if (!supportedMime && !supportedExtension) {
+          toast.error("«" + file.name + "»: فرمت ویدیو باید MP4 یا WebM باشد");
+          continue;
+        }
+        if (file.size > videoMaxMB * 1024 * 1024) {
+          toast.error("«" + file.name + "»: حجم ویدیو از " + faNum(videoMaxMB) + " مگابایت بیشتر است");
+          continue;
+        }
+        const result = await uploadVideo(file, setUploadProgress, "stays");
+        setNewlyUploadedVideoUrls((current) => [...current, result.url]);
+        setForm((current) => ({
+          ...current,
+          videos: current.videos.length < MAX_PROPERTY_VIDEOS
+            ? [...current.videos, { url: result.url, posterUrl: null }]
+            : current.videos,
+        }));
+        toast.success("ویدیوی «" + file.name + "» بارگذاری شد");
+      }
+    } catch (error) {
+      toast.error((error as Error).message || "بارگذاری ویدیو ناموفق بود");
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -605,15 +688,15 @@ export function HostStaysView() {
           <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
             <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
               <div><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p></div>
-              <button type="button" onClick={() => setFormOpen(false)} className="rounded-lg p-2 hover:bg-muted" aria-label="بستن"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
             </div>
             <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6">
-              <div className="rounded-2xl border bg-muted/30 p-3 sm:hidden">
-                <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۵</span><span className="text-xs text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","تصاویر","امکانات"][stayStep]}</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/5)*100}%`}} /></div>
-                <div className="mt-3 flex max-w-full gap-1 overflow-x-auto pb-1" aria-label="مراحل ثبت اقامتگاه">{["پایه","مشخصات","قیمت","تصاویر","امکانات"].map((label,i)=><button type="button" key={label} disabled={i > stayStep || saving || uploading} aria-current={i === stayStep ? "step" : undefined} onClick={()=>{if(i <= stayStep){setStayStep(i);setStayStepError("");}}} className={cn("min-h-10 shrink-0 rounded-full px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50", i===stayStep ? "bg-primary text-primary-foreground" : i<stayStep ? "bg-primary/10 text-primary" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
+              <div className="rounded-2xl border bg-muted/30 p-3 sm:p-4">
+                <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-black">مرحله {faNum(stayStep + 1)} از ۶</span><span className="text-xs text-muted-foreground">{["اطلاعات پایه","مشخصات فیزیکی","قیمت و شرایط","رسانه‌ها","امکانات","بازبینی نهایی"][stayStep]}</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${((stayStep+1)/6)*100}%`}} /></div>
+                <div className="mt-3 flex max-w-full flex-wrap gap-1 overflow-x-auto pb-1" aria-label="مراحل ثبت اقامتگاه">{["پایه","مشخصات","قیمت","رسانه","امکانات","بازبینی"].map((label,i)=><button type="button" key={label} disabled={i > stayStep || saving || uploading} aria-current={i === stayStep ? "step" : undefined} onClick={()=>{if(i <= stayStep){setStayStep(i);setStayStepError("");}}} className={cn("min-h-10 shrink-0 rounded-full px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50", i===stayStep ? "bg-primary text-primary-foreground" : i<stayStep ? "bg-primary/10 text-primary" : "bg-background border text-muted-foreground")}>{faNum(i+1)}. {label}</button>)}</div>
               </div>
-              <section className={cn("space-y-3", stayStep !== 0 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 0 && "hidden")}>
                 <h3 className="font-black text-sm">اطلاعات پایه و موقعیت</h3>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="عنوان اقامتگاه *"><Input value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={120} placeholder="مثلاً باغ‌ویلای استخردار در جاده سنتو" /></Field>
@@ -624,14 +707,16 @@ export function HostStaysView() {
                   </Field>
                   <div className="md:col-span-2"><Field label="توضیحات کامل *"><Textarea rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={5000} placeholder="درباره امکانات، دسترسی، وضعیت بنا و شرایط اقامت توضیح دهید…" /></Field></div>
                   <Field label="شهر *">
-                    <select value={form.cityId} onChange={(e) => set("cityId", e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">
+                    <select value={form.cityId} disabled={lookupsQuery.isLoading || lookupsQuery.isError || cityOptions.length === 0} onChange={(e) => setForm((current) => ({ ...current, cityId: e.target.value, regionId: "", regionName: "", regionOption: null }))} className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                       <option value="">انتخاب شهر</option>{cityOptions.map((city) => <option key={city.id} value={city.id}>{city.province} — {city.name}</option>)}
                     </select>
+                    {lookupsQuery.isLoading && <span className="block text-[10px] text-muted-foreground">در حال دریافت فهرست استان‌ها و شهرها…</span>}
+                    {lookupsQuery.isError && <div className="flex items-center justify-between gap-2 text-[10px] text-destructive"><span>دریافت اطلاعات جغرافیایی ناموفق بود.</span><Button type="button" size="sm" variant="outline" onClick={() => void lookupsQuery.refetch()}>تلاش مجدد</Button></div>}
                   </Field>
                   <Field label="منطقه / محدوده (اختیاری)">
                     <RegionCombobox
-                      value={form.regionId ? { id: form.regionId, name: form.regionName, nameEn: "", typeLabel: "منطقه", path: "", lat: null, lng: null, geoStatus: "UNVERIFIED" } : null}
-                      onChange={(region) => { set("regionId", region?.id ?? ""); set("regionName", region?.name ?? ""); if (region?.legacyCityId) set("cityId", region.legacyCityId); }}
+                      value={form.regionOption}
+                      onChange={(region) => setForm((current) => ({ ...current, regionOption: region, regionId: region?.id ?? "", regionName: region?.name ?? "", ...(region?.legacyCityId ? { cityId: region.legacyCityId } : {}) }))}
                       placeholder="جستجوی منطقه واقعی از پایگاه داده"
                     />
                   </Field>
@@ -671,7 +756,7 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 1 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 1 && "hidden")}>
                 <h3 className="font-black text-sm">ظرفیت و مشخصات فیزیکی</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <Field label="ظرفیت نفر"><Input type="number" min="1" max="50" value={form.capacity} onChange={(e) => set("capacity", e.target.value)} /></Field>
@@ -685,15 +770,15 @@ export function HostStaysView() {
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 2 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 2 && "hidden")}>
                 <h3 className="font-black text-sm">قیمت‌گذاری و شرایط رزرو</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   <Field label="قیمت پایه هر شب (تومان) *"><Input inputMode="numeric" value={form.basePrice} onChange={(e) => set("basePrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="مثلاً ۲۵۰۰۰۰۰" /></Field>
                   <Field label="قیمت پنجشنبه و جمعه"><Input inputMode="numeric" value={form.weekendPrice} onChange={(e) => set("weekendPrice", e.target.value.replace(/[^0-9]/g, ""))} placeholder="خالی یا صفر = قیمت پایه" /></Field>
                   <Field label="هزینه نظافت (تومان)"><Input inputMode="numeric" value={form.cleaningFee} onChange={(e) => set("cleaningFee", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
                   <Field label="ودیعه / مبلغ ضمانت (تومان)"><Input inputMode="numeric" value={form.deposit} onChange={(e) => set("deposit", e.target.value.replace(/[^0-9]/g, ""))} /></Field>
-                  <Field label="ساعت تحویل"><Input type="time" value={form.checkInTime} onChange={(e) => set("checkInTime", e.target.value)} /></Field>
-                  <Field label="ساعت تخلیه"><Input type="time" value={form.checkOutTime} onChange={(e) => set("checkOutTime", e.target.value)} /></Field>
+                  <Field label="ساعت تحویل"><Input type="time" step={1800} dir="ltr" value={form.checkInTime} onChange={(e) => set("checkInTime", e.target.value)} /><span className="block text-[10px] text-muted-foreground">قالب ۲۴ ساعته؛ انتخاب با فاصله ۳۰ دقیقه</span></Field>
+                  <Field label="ساعت تخلیه"><Input type="time" step={1800} dir="ltr" value={form.checkOutTime} onChange={(e) => set("checkOutTime", e.target.value)} /><span className="block text-[10px] text-muted-foreground">زمان خروج مربوط به روز پایان رزرو است.</span></Field>
                   <Field label="قانون لغو رزرو">
                     <Select value={form.cancelPolicy} onValueChange={(value) => set("cancelPolicy", value)}>
                       <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
@@ -701,13 +786,18 @@ export function HostStaysView() {
                       </SelectContent>
                     </Select>
                   </Field>
+                  <div className="md:col-span-3 rounded-xl border bg-muted/30 p-3 text-[11px] leading-6 text-muted-foreground">
+                    {form.cancelPolicy === "FLEXIBLE" && "سیاست منعطف: شرایط لغو با درجه انعطاف بیشتر؛ جزئیات بازپرداخت طبق تنظیمات اجرایی همین سیاست در سامانه محاسبه می‌شود."}
+                    {form.cancelPolicy === "MODERATE" && "سیاست متوسط: شرایط لغو با انعطاف متوسط؛ جزئیات بازپرداخت طبق تنظیمات اجرایی همین سیاست در سامانه محاسبه می‌شود."}
+                    {form.cancelPolicy === "STRICT" && "سیاست سخت‌گیرانه: شرایط لغو محدودتر؛ جزئیات بازپرداخت طبق تنظیمات اجرایی همین سیاست در سامانه محاسبه می‌شود."}
+                  </div>
                   <div className="flex items-center justify-between rounded-xl border p-3"><div><div className="text-xs font-bold">رزرو فوری</div><div className="text-[10px] text-muted-foreground">بدون تأیید دستی میزبان</div></div><Switch checked={form.instantBooking} onCheckedChange={(checked) => set("instantBooking", checked)} /></div>
                   <div className="md:col-span-3"><Field label="قوانین اقامتگاه"><Textarea rows={3} value={form.rules} onChange={(e) => set("rules", e.target.value)} maxLength={3000} placeholder="مثلاً ورود حیوان خانگی ممنوع، ارائه مدرک شناسایی الزامی…" /></Field></div>
                 </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 3 && "hidden sm:block")}>
-                <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">تصاویر واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
+              <section className={cn("space-y-3", stayStep !== 3 && "hidden")}>
+                <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">رسانه‌های واقعی اقامتگاه *</h3><span className="text-[10px] text-muted-foreground">{faNum(form.images.length)} / ۲۰ تصویر</span></div>
                 <label className="flex min-h-28 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-muted/30 p-5 text-xs font-bold hover:border-primary/50 active:bg-primary/5">
                   {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-5 w-5 text-primary" />}
                   {uploading ? `در حال آپلود ${faNum(uploadProgress)}٪` : "انتخاب تصاویر JPG / PNG / WebP"}
@@ -716,14 +806,38 @@ export function HostStaysView() {
                 {form.images.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">{form.images.map((url, index) => (
                   <div key={url} className="relative aspect-square overflow-hidden rounded-xl border bg-muted">
                     <img src={url} alt={`تصویر ${index+1}`} className="h-full w-full object-cover" />
-                    <button type="button" onClick={() => set("images", form.images.filter((_, i) => i !== index))} className="absolute left-1 top-1 rounded-full bg-black/70 p-1 text-white" aria-label="حذف تصویر"><X className="h-3.5 w-3.5" /></button>
+                    <div className="absolute left-1 top-1 flex gap-1">
+                      <button type="button" disabled={index === 0} onClick={() => setForm((current) => { const images = [...current.images]; [images[index - 1], images[index]] = [images[index], images[index - 1]]; return { ...current, images }; })} className="rounded-full bg-black/70 p-1 text-white disabled:opacity-40" aria-label="انتقال تصویر به جایگاه قبلی"><ArrowUp className="h-3.5 w-3.5" /></button>
+                      <button type="button" disabled={index === form.images.length - 1} onClick={() => setForm((current) => { const images = [...current.images]; [images[index + 1], images[index]] = [images[index], images[index + 1]]; return { ...current, images }; })} className="rounded-full bg-black/70 p-1 text-white disabled:opacity-40" aria-label="انتقال تصویر به جایگاه بعدی"><ArrowDown className="h-3.5 w-3.5" /></button>
+                      <button type="button" onClick={() => set("images", form.images.filter((_, i) => i !== index))} className="rounded-full bg-black/70 p-1 text-white" aria-label="حذف تصویر"><X className="h-3.5 w-3.5" /></button>
+                    </div>
                     {index === 0 && <span className="absolute bottom-1 right-1 rounded bg-primary px-1.5 py-0.5 text-[9px] text-white">تصویر اصلی</span>}
                   </div>
                 ))}</div>}
-                <p className="text-[10px] text-muted-foreground">تصویر اول به‌عنوان تصویر اصلی انتخاب می‌شود. آدرس هر تصویر پس از آپلود در دیتابیس ذخیره خواهد شد.</p>
+                <p className="text-[10px] text-muted-foreground">تصویر اول به‌عنوان تصویر اصلی انتخاب می‌شود. با دکمه‌های بالا و پایین ترتیب تصاویر را تغییر دهید.</p>
+                <div className="space-y-3 rounded-2xl border p-3 sm:p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-2 text-sm font-bold"><Video className="h-4 w-4 text-primary" /> ویدیوهای معرفی اقامتگاه</h4>
+                    <span className="text-[10px] text-muted-foreground">{faNum(form.videos.length)} / {faNum(MAX_PROPERTY_VIDEOS)} ویدیو</span>
+                  </div>
+                  <label className="flex min-h-24 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed bg-muted/30 p-4 text-xs font-bold hover:border-primary/50">
+                    <Video className="h-5 w-5 text-primary" /> انتخاب ویدیوهای MP4 / WebM
+                    <input className="sr-only" type="file" accept="video/mp4,video/webm,.mp4,.webm" multiple aria-label="انتخاب ویدیوهای معرفی اقامتگاه" disabled={uploading || form.videos.length >= MAX_PROPERTY_VIDEOS} onChange={(e) => { void handleVideos(e.target.files); e.currentTarget.value = ""; }} />
+                  </label>
+                  {form.videos.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{form.videos.map((video, index) => (
+                    <div key={video.url} className="relative min-w-0 overflow-hidden rounded-xl border bg-muted/20">
+                      <video src={video.url} poster={video.posterUrl ?? undefined} controls preload="metadata" playsInline className="aspect-video w-full bg-black" aria-label={"ویدیوی معرفی شماره " + (index + 1)} />
+                      <div className="flex items-center justify-between gap-2 p-2">
+                        <span className="truncate text-[10px] text-muted-foreground">ویدیوی {faNum(index + 1)}</span>
+                        <button type="button" onClick={() => set("videos", form.videos.filter((_, i) => i !== index))} className="rounded-full p-1.5 text-destructive hover:bg-destructive/10" aria-label="حذف ویدیو"><X className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  ))}</div>}
+                  <p className="text-[10px] leading-5 text-muted-foreground">حداکثر پنج ویدیو؛ سقف حجم هر فایل {faNum(lookupsQuery.data?.uploadLimits?.videoMaxMB ?? 50)} مگابایت است. پس از ثبت، ویدیوها در اطلاعات اقامتگاه ذخیره می‌شوند.</p>
+                </div>
               </section>
 
-              <section className={cn("space-y-3", stayStep !== 4 && "hidden sm:block")}>
+              <section className={cn("space-y-3", stayStep !== 4 && "hidden")}>
                 <h3 className="font-black text-sm">امکانات</h3>
                 {lookupsQuery.isLoading ? <p className="text-xs text-muted-foreground">در حال دریافت امکانات واقعی…</p>
                   : <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">{(lookupsQuery.data?.amenities ?? []).map((amenity) => (
@@ -734,18 +848,49 @@ export function HostStaysView() {
                   ))}</div>}
               </section>
 
+              <section className={cn("space-y-3", stayStep !== 5 && "hidden")}>
+                <div className="flex items-center justify-between gap-2"><h3 className="font-black text-sm">بازبینی نهایی اقامتگاه</h3><span className="text-[10px] text-muted-foreground">پیش از ثبت، اطلاعات را مرور کنید.</span></div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border p-3 space-y-2">
+                    <div className="flex items-center justify-between"><b className="text-xs">اطلاعات و موقعیت</b><Button type="button" size="sm" variant="ghost" onClick={() => setStayStep(0)}>ویرایش</Button></div>
+                    <p className="text-sm font-bold">{form.title || "عنوان ثبت نشده"}</p>
+                    <p className="text-xs text-muted-foreground">{STAY_TYPES[form.type] ?? form.type} · {cityOptions.find((city) => city.id === form.cityId)?.name ?? "شهر ثبت نشده"} · {form.regionName || "بدون منطقه منتخب"}</p>
+                    <p className="text-xs text-muted-foreground">{form.address || "نشانی ثبت نشده"}</p>
+                  </div>
+                  <div className="rounded-xl border p-3 space-y-2">
+                    <div className="flex items-center justify-between"><b className="text-xs">قیمت و شرایط رزرو</b><Button type="button" size="sm" variant="ghost" onClick={() => setStayStep(2)}>ویرایش</Button></div>
+                    <p className="text-sm font-bold">{form.basePrice ? money(Number(form.basePrice)) + " تومان / شب" : "قیمت ثبت نشده"}</p>
+                    <p className="text-xs text-muted-foreground">تحویل {faNum(form.checkInTime)} · تخلیه {faNum(form.checkOutTime)}</p>
+                    <p className="text-xs text-muted-foreground">سیاست لغو: {form.cancelPolicy === "FLEXIBLE" ? "منعطف" : form.cancelPolicy === "STRICT" ? "سخت‌گیرانه" : "متوسط"} · حداقل {faNum(form.minNights)} شب</p>
+                  </div>
+                  <div className="rounded-xl border p-3 space-y-2">
+                    <div className="flex items-center justify-between"><b className="text-xs">تصاویر و ویدیوها</b><Button type="button" size="sm" variant="ghost" onClick={() => setStayStep(3)}>ویرایش رسانه</Button></div>
+                    <p className="text-xs text-muted-foreground">{faNum(form.images.length)} تصویر · {faNum(form.videos.length)} ویدیو</p>
+                    {form.images[0] && <img src={form.images[0]} alt="تصویر اصلی اقامتگاه" className="h-28 w-40 rounded-lg border object-cover" />}
+                  </div>
+                  <div className="rounded-xl border p-3 space-y-2">
+                    <div className="flex items-center justify-between"><b className="text-xs">امکانات انتخاب‌شده</b><Button type="button" size="sm" variant="ghost" onClick={() => setStayStep(4)}>ویرایش</Button></div>
+                    <p className="text-xs text-muted-foreground">{faNum(form.amenityKeys.length)} امکان انتخاب شده است.</p>
+                    <div className="flex flex-wrap gap-1.5">{(lookupsQuery.data?.amenities ?? []).filter((item) => form.amenityKeys.includes(item.key)).map((item) => <span key={item.key} className="rounded-full bg-muted px-2 py-1 text-[10px]">{item.name}</span>)}</div>
+                  </div>
+                </div>
+                <p className="rounded-xl bg-muted/40 p-3 text-[11px] leading-6 text-muted-foreground">با ثبت نهایی، اطلاعات به نام حساب میزبان ذخیره و مطابق تنظیمات تأیید مدیر برای بررسی یا انتشار ارسال می‌شود.</p>
+              </section>
+
               {stayStepError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs leading-5 text-destructive">{stayStepError}</p>}
               <div className="sticky bottom-0 z-20 -mx-3.5 mt-2 flex flex-col gap-3 border-t bg-background/95 px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0">
                 <p className="max-w-xl text-[10px] leading-5 text-muted-foreground">اطلاعات ثبت‌شده به نام حساب میزبان شما ذخیره می‌شود. انتشار عمومی پس از بررسی مدیر انجام خواهد شد (مگر اینکه تأیید مدیر غیرفعال شده باشد).</p>
                 <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : setFormOpen(false)}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
-                  {stayStep < 4
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  {stayStep < 5
                     ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
                     : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
                 <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
-                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => setFormOpen(false)}>انصراف</Button>
-                  <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
+                  {stayStep < 5
+                    ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
+                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
               </div>
             </div>

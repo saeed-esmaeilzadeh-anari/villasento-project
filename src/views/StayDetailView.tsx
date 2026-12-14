@@ -32,7 +32,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  Star, MapPin, Share2, Heart, Zap, Users, BedDouble, Bath, Ruler, ShieldCheck,
+  Star, MapPin, Share2, Heart, Zap, Users, BedDouble, Bath, Ruler, ShieldCheck, Video,
   CalendarDays, Clock, BadgeCheck, ChevronDown, ChevronUp, Images, CheckCircle2,
   XCircle, Loader2, PartyPopper, ArrowLeft,
 } from "lucide-react";
@@ -314,6 +314,21 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
 
       {/* ── گالری ── */}
       <StayGallery images={d.images} title={d.title} onOpenAll={() => setGalleryOpen(true)} />
+      {d.videos && d.videos.length > 0 && (
+        <section className="mt-6 rounded-2xl border bg-card p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-black"><Video className="h-4 w-4 text-primary" /> ویدیوهای معرفی اقامتگاه</h2>
+            <span className="text-[10px] text-muted-foreground">{faNum(d.videos.length)} ویدیو</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {d.videos.map((video, index) => (
+              <div key={video.url} className="overflow-hidden rounded-xl border bg-muted/20">
+                <video src={video.url} poster={video.posterUrl ?? undefined} controls preload="metadata" playsInline className="aspect-video w-full bg-black" aria-label={"ویدیوی معرفی شماره " + (index + 1)} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ── بدنه دو ستونه ── */}
       <div className="mt-6 grid lg:grid-cols-[1fr_380px] gap-6 items-start">

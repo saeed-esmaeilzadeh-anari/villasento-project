@@ -64,7 +64,7 @@ function validateInput(input: HostStayInput) {
   }
   if (input.description.trim().length < 30) throw badRequest("توضیحات اقامتگاه باید حداقل ۳۰ نویسه باشد");
   if (!(HOST_STAY_TYPES as readonly string[]).includes(input.type)) throw badRequest("نوع اقامتگاه معتبر نیست");
-  if (!input.cityId && !input.cityRegionId) throw badRequest("انتخاب شهر برای ثبت اقامتگاه الزامی است");
+  if (!input.cityId && !input.cityRegionId && !input.regionId) throw badRequest("انتخاب شهر یا منطقه واقعی برای اقامتگاه الزامی است");
   if (input.address.trim().length < 5) throw badRequest("نشانی یا محدوده اقامتگاه را کامل کنید");
   if (!Number.isInteger(input.basePrice) || input.basePrice <= 0) throw badRequest("قیمت پایه هر شب باید بیشتر از صفر باشد");
   if (![input.weekendPrice, input.cleaningFee, input.deposit].every((n) => Number.isInteger(n) && n >= 0)) {

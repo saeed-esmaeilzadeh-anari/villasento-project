@@ -51,7 +51,7 @@ check(stayService.includes('status: "PENDING", expiresAt: null') && !stayService
 check(/input\.videos !== undefined \? serializePropertyVideos\(input\.videos\) : \{\}/.test(adminUpdateSource), "admin updates preserve existing videos when videos are omitted");
 
 const adminUpdateStart = stayService.indexOf("export async function updateAdminHostStay");
-const adminUpdateEnd = stayService.indexOf("\nasync function assertStayOwnership", adminUpdateStart);
+const adminUpdateEnd = stayService.indexOf("\nexport async function createHostStay", adminUpdateStart);
 const adminUpdateSource = stayService.slice(adminUpdateStart, adminUpdateEnd < 0 ? undefined : adminUpdateEnd);
 check(adminUpdateStart >= 0 && !/status\s*:|publishedAt\s*:|bookings|calendarDay|booking\.|payment\.|refund\./.test(adminUpdateSource), "admin detail edits do not demote status or mutate booking/payment/calendar records");
 check(/await db\.\$transaction\(async \(tx\) => \{[\s\S]*?tx\.propertyImage\.deleteMany[\s\S]*?tx\.propertyImage\.createMany[\s\S]*?tx\.propertyAmenity\.deleteMany/.test(adminUpdateSource), "admin accommodation fields, images and amenities update transactionally");

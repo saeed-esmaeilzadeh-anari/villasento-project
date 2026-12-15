@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage } from "@/lib/api";
 import { faNum, faDateTime } from "@/lib/fa";
@@ -125,11 +125,10 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   const [tags, setTags] = useState("");
   const [isPublished, setIsPublished] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [lastKey, setLastKey] = useState<string | null>(null);
   const key = article?.id ?? "new";
 
-  if (open && lastKey !== key) {
-    setLastKey(key);
+  useEffect(() => {
+    if (!open) return;
     setTitle(article?.title ?? "");
     setExcerpt(article?.excerpt ?? "");
     setContent(article?.content ?? "");
@@ -137,8 +136,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
     setCategoryId(article?.categoryId ?? "none");
     setTags(article?.tags ?? "");
     setIsPublished(article?.isPublished ?? true);
-  }
-  if (!open && lastKey !== null) setLastKey(null);
+  }, [open, key]);
 
   const doUpload = async (file: File) => {
     setUploading(true);
@@ -206,7 +204,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
           </label>
           <Button
             className="w-full" disabled={busy || !title.trim() || !content.trim()}
-            onClick={() => onSave({ title, excerpt, content, coverUrl: coverUrl || undefined, categoryId: categoryId === "none" ? undefined : categoryId, tags, isPublished })}
+            onClick={() => onSave({ title, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished })}
           >
             ذخیره مقاله
           </Button>

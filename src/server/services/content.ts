@@ -75,8 +75,8 @@ function normalizeArticleSlug(raw: string): string {
     .replace(/ك/g, "ک")
     .trim()
     .toLocaleLowerCase("fa")
-    .replace(/[\\s_]+/g, "-")
-    .replace(/[^\\p{L}\\p{N}\\p{M}\\u200c-]/gu, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^\p{L}\p{N}\p{M}\u200c-]/gu, "")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
   if (!slug) throw badRequest("نامک مقاله معتبر نیست");
@@ -108,7 +108,7 @@ export async function upsertArticle(user: SafeUser, data: {
   const explicitSlug = typeof data.slug === "string" && data.slug.trim().length > 0;
   const slug = current
     ? (explicitSlug ? normalizeArticleSlug(data.slug!) : current.slug)
-    : normalizeArticleSlug(explicitSlug ? data.slug! : title.replace(/\\s+/g, "-").slice(0, 60));
+    : normalizeArticleSlug(explicitSlug ? data.slug! : title.replace(/\s+/g, "-").slice(0, 60));
 
   // Published URLs are stable. Slug redirects are not modeled in this schema,
   // so refuse an explicit change rather than silently breaking indexed URLs.

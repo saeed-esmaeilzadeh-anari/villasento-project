@@ -4,16 +4,23 @@ import { articleBySlug } from "@/server/services/content";
 import { ArticleClient } from "@/views/ArticleClient";
 import type { ArticleDetailT } from "@/views/ArticlesView";
 import { isIndexableArticle } from "@/server/seoIndexability";
+import { ApiError } from "@/server/http";
 import { breadcrumbJsonLd, serializeJsonLd, siteUrl } from "@/lib/seoJson";
 
 type Props = { params: Promise<{ slug: string }> };
 
 async function safeArticle(slug: string) {
   try {
-    const a = await articleBySlug(slug, { countView: false });
-    return JSON.parse(JSON.stringify(a)) as unknown as ArticleDetailT;
-  } catch {
-    return null;
+    const article = await articleBySlug(slug, { countView: false });
+    return JSON.parse(JSON.stringify(article)) as unknown as ArticleDetailT;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    console.error("[ARTICLE_PAGE_LOAD_ERROR]", {
+      slug,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   }
 }
 

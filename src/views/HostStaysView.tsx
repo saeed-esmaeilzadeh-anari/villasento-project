@@ -522,11 +522,9 @@ export function HostStaysView() {
     if (me?.id) {
       try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
     }
-    const localFormMedia = [
-      ...form.images,
-      ...form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]),
-    ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"));
-    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls, ...localFormMedia])];
+    // Only delete uploads created during this unsaved editing session.
+    // form.images/videos also contain persisted files belonging to the saved stay.
+    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
     setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setFormOpen(false);

@@ -158,7 +158,11 @@ export function ListingsSection() {
                 <Button size="sm" variant={l.isFeatured ? "secondary" : "outline"} onClick={() => act.mutate({ action: "toggle-featured", id: l.id })} aria-label="ویژه کردن">
                   <Star className={cn("h-3.5 w-3.5", l.isFeatured && "fill-amber-500 text-amber-500")} />
                 </Button>
-                {l.transactionType !== "STAY" && (
+                {l.transactionType === "STAY" ? (
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/host/stays?adminEdit=${encodeURIComponent(l.id)}`)}>
+                    <Pencil className="h-3.5 w-3.5" /> ویرایش اقامتگاه
+                  </Button>
+                ) : (
                   <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
                     <Pencil className="h-3.5 w-3.5" /> ویرایش
                   </Button>

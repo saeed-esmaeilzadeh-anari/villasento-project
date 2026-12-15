@@ -496,7 +496,7 @@ export function HostStaysView() {
   };
   useEffect(() => {
     adminEditHandlerRef.current = openEdit;
-  }, [openEdit]);
+  });
 
   useEffect(() => {
     if (!adminEditId || !me?.id) return;

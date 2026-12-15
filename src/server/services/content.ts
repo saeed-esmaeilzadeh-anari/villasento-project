@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { badRequest, forbidden, notFound } from "../http";
+import { ApiError, badRequest, forbidden, notFound } from "../http";
+import { revalidatePath } from "next/cache";
 import { audit } from "../audit";
 import { isAdmin, type SafeUser } from "./properties";
 
@@ -67,40 +68,102 @@ export async function adminArticles(user: SafeUser) {
   });
 }
 
+function normalizeArticleSlug(raw: string): string {
+  const slug = raw
+    .normalize("NFC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .trim()
+    .toLocaleLowerCase("fa")
+    .replace(/[\\s_]+/g, "-")
+    .replace(/[^\\p{L}\\p{N}\\p{M}\\u200c-]/gu, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  if (!slug) throw badRequest("نامک مقاله معتبر نیست");
+  if (slug.length > 180) throw badRequest("طول نامک مقاله نباید بیشتر از ۱۸۰ نویسه باشد");
+  return slug;
+}
+
+function isPrismaUniqueConflict(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error &&
+    String((error as { code?: unknown }).code) === "P2002";
+}
+
 export async function upsertArticle(user: SafeUser, data: {
   id?: string; title: string; slug?: string; excerpt?: string; content: string;
-  coverUrl?: string; categoryId?: string; tags?: string; isPublished?: boolean;
+  coverUrl?: string | null; categoryId?: string | null; tags?: string; isPublished?: boolean;
 }) {
   if (!isAdmin(user)) throw forbidden();
-  const slug = data.slug?.trim() || data.title.trim().replace(/\s+/g, "-").slice(0, 60);
-  const payload = {
-    title: data.title.trim(),
-    slug,
-    excerpt: data.excerpt?.trim() || data.content.slice(0, 150),
-    content: data.content,
-    coverUrl: data.coverUrl || null,
-    categoryId: data.categoryId || null,
-    tags: data.tags ?? "",
-    isPublished: data.isPublished ?? true,
-  };
-  if (data.id) {
-    await db.article.update({ where: { id: data.id }, data: payload });
-  } else {
-    const exists = await db.article.findUnique({ where: { slug } });
-    if (exists) throw badRequest("نامک (slug) تکراری است");
-    await db.article.create({ data: { ...payload, publishedAt: payload.isPublished ? new Date() : null } });
-  }
-  await audit({ actorId: user.id, action: data.id ? "ARTICLE_UPDATE" : "ARTICLE_CREATE", entity: "Article", meta: { slug } });
-  return { ok: true };
-}
 
+  const title = data.title?.trim() ?? "";
+  const content = data.content?.trim() ?? "";
+  if (title.length < 3 || title.length > 180) throw badRequest("عنوان مقاله باید بین ۳ تا ۱۸۰ نویسه باشد");
+  if (!content) throw badRequest("متن مقاله نمی‌تواند خالی باشد");
+
+  const current = data.id
+    ? await db.article.findUnique({ where: { id: data.id } })
+    : null;
+  if (data.id && !current) throw notFound("مقاله موردنظر یافت نشد");
+
+  const explicitSlug = typeof data.slug === "string" && data.slug.trim().length > 0;
+  const slug = current
+    ? (explicitSlug ? normalizeArticleSlug(data.slug!) : current.slug)
+    : normalizeArticleSlug(explicitSlug ? data.slug! : title.replace(/\\s+/g, "-").slice(0, 60));
+
+  // Published URLs are stable. Slug redirects are not modeled in this schema,
+  // so refuse an explicit change rather than silently breaking indexed URLs.
+  if (current?.isPublished && slug !== current.slug) {
+    throw badRequest("برای حفظ آدرس و رتبه سئوی مقاله منتشرشده، نامک آن قابل تغییر نیست");
+  }
+
+  const nextPublished = data.isPublished ?? current?.isPublished ?? true;
+  const payload = {
+    title,
+    slug,
+    excerpt: data.excerpt?.trim() || content.slice(0, 150),
+    content: data.content,
+    ...(data.coverUrl !== undefined ? { coverUrl: data.coverUrl?.trim() || null } : {}),
+    ...(data.categoryId !== undefined ? { categoryId: data.categoryId || null } : {}),
+    tags: data.tags ?? current?.tags ?? "",
+    isPublished: nextPublished,
+    // Preserve the original publication timestamp for edits/unpublishing;
+    // assign it only when a draft is first published.
+    publishedAt: nextPublished
+      ? (current?.publishedAt ?? new Date())
+      : (current?.publishedAt ?? null),
+  };
+
+  try {
+    const saved = current
+      ? await db.article.update({ where: { id: current.id }, data: payload })
+      : await db.article.create({ data: payload });
+    await audit({
+      actorId: user.id,
+      action: current ? "ARTICLE_UPDATE" : "ARTICLE_CREATE",
+      entity: "Article",
+      entityId: saved.id,
+      meta: { slug: saved.slug },
+    });
+    revalidatePath("/articles");
+    revalidatePath(`/article/${saved.slug}`);
+    return { ok: true, id: saved.id, slug: saved.slug };
+  } catch (error) {
+    if (isPrismaUniqueConflict(error)) {
+      throw new ApiError(409, "این نامک قبلاً برای مقاله دیگری ثبت شده است؛ نامک دیگری انتخاب کنید", "ARTICLE_SLUG_CONFLICT");
+    }
+    throw error;
+  }
+}
 export async function deleteArticle(user: SafeUser, id: string) {
   if (!isAdmin(user)) throw forbidden();
+  const article = await db.article.findUnique({ where: { id }, select: { slug: true } });
+  if (!article) throw notFound("مقاله موردنظر یافت نشد");
   await db.article.delete({ where: { id } });
   await audit({ actorId: user.id, action: "ARTICLE_DELETE", entity: "Article", entityId: id });
+  revalidatePath("/articles");
+  revalidatePath(`/article/${article.slug}`);
   return { ok: true };
 }
-
 export async function upsertArticleCategory(user: SafeUser, data: { id?: string; name: string; slug?: string }) {
   if (!isAdmin(user)) throw forbidden();
   const slug = data.slug?.trim() || data.name.trim().replace(/\s+/g, "-");

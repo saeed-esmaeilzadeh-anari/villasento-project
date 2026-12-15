@@ -673,13 +673,13 @@ export function HostStaysView() {
       setDraftSaved(false);
       const previousStay = editingId ? editingOriginalStay : null;
       const retainedImageUrls = new Set(form.images);
-      const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
+      const retainedVideoMediaUrls = new Set(form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]));
       const orphanedUrls = [...new Set([
         ...newlyUploadedImageUrls,
         ...newlyUploadedVideoUrls,
         ...(previousStay?.images ?? []),
-        ...(previousStay?.videos ?? []).map((video) => video.url),
-      ])].filter((url) => !retainedImageUrls.has(url) && !retainedVideoUrls.has(url));
+        ...(previousStay?.videos ?? []).flatMap((video) => [video.url, video.posterUrl ?? ""]),
+      ].filter(Boolean))].filter((url) => !retainedImageUrls.has(url) && !retainedVideoMediaUrls.has(url));
       if (orphanedUrls.length) await Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
       setNewlyUploadedImageUrls([]);
       setNewlyUploadedVideoUrls([]);

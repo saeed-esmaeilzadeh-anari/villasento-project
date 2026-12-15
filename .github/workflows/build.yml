@@ -38,6 +38,8 @@ jobs:
         run: |
           mkdir -p prisma/db
           npx prisma db push --skip-generate
+      - name: Run article CRUD and accommodation editing regression guards
+        run: npm run test:article-stays-regressions
       - name: Run property video compatibility tests
         run: npm run test:property-videos
       - name: Run notification routing regression tests

@@ -59,13 +59,13 @@ export default async function ArticlesIndexPage() {
         </p>
       </header>
 
-      {indexableArticles.length === 0 ? (
+      {articles.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
           هنوز مقاله‌ای برای نمایش در این بخش منتشر نشده است.
         </p>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {indexableArticles.map((article) => (
+          {articles.map((article) => (
             <article key={article.slug} className="overflow-hidden rounded-2xl border bg-card">
               <Link href={"/article/" + encodeURIComponent(article.slug)} className="block">
                 {article.coverUrl ? (

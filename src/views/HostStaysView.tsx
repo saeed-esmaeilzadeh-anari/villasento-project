@@ -224,11 +224,8 @@ export function HostStaysView() {
   const [adminEditing, setAdminEditing] = useState(false);
   const [openingEdit, setOpeningEdit] = useState(false);
   const [editingOriginalStay, setEditingOriginalStay] = useState<HostStay | null>(null);
-  const [adminEditId] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    return new URLSearchParams(window.location.search).get("adminEdit");
-  });
-  const adminEditHandledRef = useRef(false);
+  const [adminEditId, setAdminEditId] = useState<string | null>(null);
+  const adminEditHandledRef = useRef<string | null>(null);
   const adminEditHandlerRef = useRef<(stayOrId: HostStay | string, asAdmin?: boolean) => Promise<void>>(async () => {});
   const [form, setForm] = useState<StayForm>(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -315,6 +312,11 @@ export function HostStaysView() {
   useEffect(() => {
     if (!loading && !me) openAuth("برای مدیریت اقامتگاه‌ها ابتدا وارد حساب کاربری شوید");
   }, [loading, me, openAuth]);
+  
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("adminEdit");
+    if (id) setAdminEditId(id);
+  }, []);
 
   useEffect(() => {
     if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);
@@ -494,8 +496,10 @@ export function HostStaysView() {
   };
   adminEditHandlerRef.current = openEdit;
   useEffect(() => {
-    if (!adminEditId || !me?.id || adminEditHandledRef.current) return;
-    adminEditHandledRef.current = true;
+    if (!adminEditId || !me?.id) return;
+    const requestKey = `${me.id}:${adminEditId}`;
+    if (adminEditHandledRef.current === requestKey) return;
+    adminEditHandledRef.current = requestKey;
     if (me.role !== "ADMIN" && me.role !== "SUPER_ADMIN") {
       toast.error("این مسیر فقط برای مدیر سامانه قابل استفاده است");
       return;

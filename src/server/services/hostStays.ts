@@ -413,7 +413,7 @@ export async function updateAdminHostStay(user: SafeUser, id: string, input: Hos
         rules: input.rules.trim(),
         cancelPolicy: input.cancelPolicy,
         instantBooking: input.instantBooking,
-        ...serializePropertyVideos(input.videos ?? []),
+        ...(input.videos !== undefined ? serializePropertyVideos(input.videos) : {}),
       },
     });
     await tx.propertyImage.deleteMany({ where: { propertyId: id } });

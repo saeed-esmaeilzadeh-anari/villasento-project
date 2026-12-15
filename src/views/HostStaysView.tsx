@@ -494,7 +494,10 @@ export function HostStaysView() {
       setOpeningEdit(false);
     }
   };
-  adminEditHandlerRef.current = openEdit;
+  useEffect(() => {
+    adminEditHandlerRef.current = openEdit;
+  }, [openEdit]);
+
   useEffect(() => {
     if (!adminEditId || !me?.id) return;
     const requestKey = `${me.id}:${adminEditId}`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, uploadImage } from "@/lib/api";
 import { faNum, faDateTime } from "@/lib/fa";
@@ -101,14 +101,17 @@ function ArticlesAdmin() {
         </div>
       )}
 
-      <ArticleDialog
-        open={!!edit}
-        article={edit}
-        categories={cats?.categories ?? []}
-        onClose={() => setEdit(null)}
-        onSave={(payload) => act.mutate({ action: "upsert", id: edit?.id, data: payload })}
-        busy={act.isPending}
-      />
+      {edit && (
+        <ArticleDialog
+          key={edit.id ?? "new"}
+          open
+          article={edit}
+          categories={cats?.categories ?? []}
+          onClose={() => setEdit(null)}
+          onSave={(payload) => act.mutate({ action: "upsert", id: edit.id, data: payload })}
+          busy={act.isPending}
+        />
+      )}
     </div>
   );
 }
@@ -117,28 +120,15 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   open: boolean; article: Partial<ArticleT> | null; categories: { id: string; name: string }[];
   onClose: () => void; onSave: (p: Record<string, unknown>) => void; busy: boolean;
 }) {
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [excerpt, setExcerpt] = useState("");
-  const [content, setContent] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
-  const [categoryId, setCategoryId] = useState("none");
-  const [tags, setTags] = useState("");
-  const [isPublished, setIsPublished] = useState(true);
+  const [title, setTitle] = useState(article?.title ?? "");
+  const [slug, setSlug] = useState(article?.slug ?? "");
+  const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
+  const [content, setContent] = useState(article?.content ?? "");
+  const [coverUrl, setCoverUrl] = useState(article?.coverUrl ?? "");
+  const [categoryId, setCategoryId] = useState(article?.categoryId ?? "none");
+  const [tags, setTags] = useState(article?.tags ?? "");
+  const [isPublished, setIsPublished] = useState(article?.isPublished ?? true);
   const [uploading, setUploading] = useState(false);
-  const key = article?.id ?? "new";
-
-  useEffect(() => {
-    if (!open) return;
-    setTitle(article?.title ?? "");
-    setSlug(article?.slug ?? "");
-    setExcerpt(article?.excerpt ?? "");
-    setContent(article?.content ?? "");
-    setCoverUrl(article?.coverUrl ?? "");
-    setCategoryId(article?.categoryId ?? "none");
-    setTags(article?.tags ?? "");
-    setIsPublished(article?.isPublished ?? true);
-  }, [open, key]);
 
   const doUpload = async (file: File) => {
     setUploading(true);

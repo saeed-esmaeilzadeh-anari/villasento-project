@@ -35,7 +35,7 @@ check(/publishedAt: nextPublished\s*\?\s*\(current\?\.publishedAt \?\? new Date\
 check(contentService.includes('revalidatePath("/articles")') && contentService.includes("revalidatePath("), "article writes trigger public route revalidation");
 check(articleListPage.includes("articles.map((article)") && !articleListPage.includes("indexableArticles.map"), "published articles remain visible below the SEO indexing threshold");
 check(/error instanceof ApiError && error\.status === 404/.test(articleDetailPage) && /throw error/.test(articleDetailPage), "article detail propagates infrastructure failures instead of hiding them as 404");
-check(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*setTitle/.test(cmsEditor), "article editor hydrates form state in an effect");
+check(cmsEditor.includes('{edit && (') && cmsEditor.includes('key={edit.id ?? "new"}') && cmsEditor.includes('useState(article?.title ?? "")'), "article editor remounts with the selected record and initializes all fields from it");
 check(cmsEditor.includes('id="ar-slug"') && cmsEditor.includes("disabled={Boolean(article?.id && article.isPublished)}"), "article editor exposes draft slug editing while protecting published URLs");
 check(cmsEditor.includes("slug: slug.trim() || undefined"), "article editor sends an explicitly supplied slug");
 check(cmsEditor.includes('categoryId: categoryId === "none" ? null : categoryId'), "article editor explicitly clears category");

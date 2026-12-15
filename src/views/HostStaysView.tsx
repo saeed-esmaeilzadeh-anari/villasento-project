@@ -23,6 +23,7 @@ import {
   ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban, ArrowUp, ArrowDown, Video,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { navigate } from "@/lib/router";
 
 type HostStay = {
   id: string; code: string; slug: string | null; title: string; description: string;
@@ -502,6 +503,11 @@ export function HostStaysView() {
 
 
   const closeStayForm = () => {
+    if (adminEditing) {
+      // Return to the management list; the admin editor intentionally has no owner draft namespace.
+      navigate("/admin/listings");
+      return;
+    }
     // Closing the modal is not a discard action. Persist uploaded URLs and
     // wizard position; deleteUpload is reserved for explicit discard or
     // the post-save orphan check below.
@@ -679,6 +685,7 @@ export function HostStaysView() {
       setFormOpen(false);
       setAdminEditing(false);
       toast.success(editingId ? "اطلاعات اقامتگاه ذخیره شد" : "اقامتگاه ثبت شد و برای نمایش عمومی بررسی می‌شود");
+      if (adminEditing) navigate("/admin/listings");
     } catch (error) {
       toast.error((error as Error).message || "ذخیره اقامتگاه انجام نشد");
     } finally {
@@ -996,9 +1003,11 @@ export function HostStaysView() {
         <div className="fixed inset-0 z-[80] bg-black/50 p-0 sm:p-6 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
           <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
             <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
-              <div className="min-w-0"><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p><p className="text-[10px] text-primary mt-1" aria-live="polite">{draftSaved ? "پیش‌نویس ذخیره شد" : "ذخیره خودکار اطلاعات و رسانه‌ها فعال است"}</p></div>
+              <div className="min-w-0"><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">{adminEditing ? `کد اقامتگاه: ${editingOriginalStay?.code ?? "—"} · وضعیت: ${STATUS_LABELS[editingOriginalStay?.status ?? ""] ?? "نامشخص"}` : "فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند."}</p><p className="text-[10px] text-primary mt-1" aria-live="polite">{adminEditing ? "ویرایش مدیریتی؛ وضعیت انتشار حفظ می‌شود" : draftSaved ? "پیش‌نویس ذخیره شد" : "ذخیره خودکار اطلاعات و رسانه‌ها فعال است"}</p></div>
               <div className="flex shrink-0 items-center gap-1">
-                <Button type="button" size="sm" variant="outline" onClick={() => void discardStayDraft()} disabled={saving || uploading}>حذف پیش‌نویس</Button>
+                {adminEditing
+                  ? <Button type="button" size="sm" variant="outline" onClick={() => navigate("/admin/listings")} disabled={saving || uploading}>بازگشت به مدیریت آگهی‌ها</Button>
+                  : <Button type="button" size="sm" variant="outline" onClick={() => void discardStayDraft()} disabled={saving || uploading}>حذف پیش‌نویس</Button>}
                 <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
               </div>
             </div>

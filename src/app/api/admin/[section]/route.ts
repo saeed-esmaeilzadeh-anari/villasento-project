@@ -153,7 +153,10 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
       break;
     }
     case "articles": {
-      if (body.action === "upsert") return ok(await Content.upsertArticle(user, body.data as never));
+      if (body.action === "upsert") {
+        const articleData = { ...(body.data ?? {}), ...(id ? { id } : {}) };
+        return ok(await Content.upsertArticle(user, articleData as never));
+      }
       if (body.action === "delete") return ok(await Content.deleteArticle(user, id));
       if (body.action === "upsert-category") return ok(await Content.upsertArticleCategory(user, body.data as never));
       break;

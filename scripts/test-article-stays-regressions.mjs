@@ -5,7 +5,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const [
   adminApi, contentService, articleListPage, articleDetailPage, cmsEditor,
   ownerStayRoute, ownerStayItemRoute, adminStayRoute, stayService,
-  stayView, adminListings,
+  stayView, adminListings, uploadRoute,
 ] = await Promise.all([
   read("../src/app/api/admin/[section]/route.ts"),
   read("../src/server/services/content.ts"),
@@ -18,6 +18,7 @@ const [
   read("../src/server/services/hostStays.ts"),
   read("../src/views/HostStaysView.tsx"),
   read("../src/views/admin/Listings.tsx"),
+  read("../src/app/api/upload/route.ts"),
 ]);
 
 function check(condition, message) {
@@ -56,5 +57,11 @@ const adminUpdateSource = stayService.slice(adminUpdateStart, adminUpdateEnd < 0
 check(/input\.videos !== undefined \? serializePropertyVideos\(input\.videos\) : \{\}/.test(adminUpdateSource), "admin updates preserve existing videos when videos are omitted");
 check(adminUpdateStart >= 0 && !/status\s*:|publishedAt\s*:|bookings|calendarDay|booking\.|payment\.|refund\./.test(adminUpdateSource), "admin detail edits do not demote status or mutate booking/payment/calendar records");
 check(/await db\.\$transaction\(async \(tx\) => \{[\s\S]*?tx\.propertyImage\.deleteMany[\s\S]*?tx\.propertyImage\.createMany[\s\S]*?tx\.propertyAmenity\.deleteMany/.test(adminUpdateSource), "admin accommodation fields, images and amenities update transactionally");
+check(
+  ["article", "banner", "user", "agentProfile", "supportMessage", "propertyVerification"].every((model) =>
+    uploadRoute.includes(`db.${model}.findFirst`)
+  ),
+  "upload deletion refuses files still referenced by article, banner, profile, support or verification records",
+);
 
 console.log("\nArticle and accommodation source-contract regression checks passed.");

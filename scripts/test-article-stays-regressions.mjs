@@ -36,6 +36,8 @@ check(contentService.includes('revalidatePath("/articles")') && contentService.i
 check(articleListPage.includes("articles.map((article)") && !articleListPage.includes("indexableArticles.map"), "published articles remain visible below the SEO indexing threshold");
 check(/error instanceof ApiError && error\.status === 404/.test(articleDetailPage) && /throw error/.test(articleDetailPage), "article detail propagates infrastructure failures instead of hiding them as 404");
 check(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*setTitle/.test(cmsEditor), "article editor hydrates form state in an effect");
+check(cmsEditor.includes('id="ar-slug"') && cmsEditor.includes("disabled={Boolean(article?.id && article.isPublished)}"), "article editor exposes draft slug editing while protecting published URLs");
+check(cmsEditor.includes("slug: slug.trim() || undefined"), "article editor sends an explicitly supplied slug");
 check(cmsEditor.includes('categoryId: categoryId === "none" ? null : categoryId'), "article editor explicitly clears category");
 
 check(ownerStayRoute.includes('import { hostStaySchema } from "@/server/schemas/hostStay"') && ownerStayItemRoute.includes("parseBody(req, hostStaySchema)") && adminStayRoute.includes("parseBody(req, hostStaySchema)"), "owner/admin endpoints share accommodation validation");
@@ -46,6 +48,7 @@ check(stayView.includes("adminEditing ?") && stayView.includes("/api/admin/stays
 check(adminListings.includes("/host/stays?adminEdit=") && adminListings.includes("ویرایش اقامتگاه"), "admin listings expose accommodation editing");
 check(stayView.includes("const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])]") && !stayView.includes("const localFormMedia"), "discarding a draft does not delete previously persisted media");
 check(stayService.includes('status: "PENDING", expiresAt: null') && !stayService.includes('status: "PENDING", publishedAt: null, expiresAt: null'), "owner reapproval preserves historical publication timestamp");
+check(/input\.videos !== undefined \? serializePropertyVideos\(input\.videos\) : \{\}/.test(adminUpdateSource), "admin updates preserve existing videos when videos are omitted");
 
 const adminUpdateStart = stayService.indexOf("export async function updateAdminHostStay");
 const adminUpdateEnd = stayService.indexOf("\nasync function assertStayOwnership", adminUpdateStart);

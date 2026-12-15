@@ -224,7 +224,10 @@ export function HostStaysView() {
   const [adminEditing, setAdminEditing] = useState(false);
   const [openingEdit, setOpeningEdit] = useState(false);
   const [editingOriginalStay, setEditingOriginalStay] = useState<HostStay | null>(null);
-  const [adminEditId, setAdminEditId] = useState<string | null>(null);
+  // This value only drives a post-hydration effect; it is not rendered.
+  const [adminEditId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("adminEdit"),
+  );
   const adminEditHandledRef = useRef<string | null>(null);
   const adminEditHandlerRef = useRef<(stayOrId: HostStay | string, asAdmin?: boolean) => Promise<void>>(async () => {});
   const [form, setForm] = useState<StayForm>(EMPTY);
@@ -312,11 +315,7 @@ export function HostStaysView() {
   useEffect(() => {
     if (!loading && !me) openAuth("برای مدیریت اقامتگاه‌ها ابتدا وارد حساب کاربری شوید");
   }, [loading, me, openAuth]);
-  
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("adminEdit");
-    if (id) setAdminEditId(id);
-  }, []);
+
 
   useEffect(() => {
     if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);

@@ -101,14 +101,17 @@ function ArticlesAdmin() {
         </div>
       )}
 
-      <ArticleDialog
-        open={!!edit}
-        article={edit}
-        categories={cats?.categories ?? []}
-        onClose={() => setEdit(null)}
-        onSave={(payload) => act.mutate({ action: "upsert", id: edit?.id, data: payload })}
-        busy={act.isPending}
-      />
+      {edit && (
+        <ArticleDialog
+          key={edit.id ?? "new"}
+          open
+          article={edit}
+          categories={cats?.categories ?? []}
+          onClose={() => setEdit(null)}
+          onSave={(payload) => act.mutate({ action: "upsert", id: edit.id, data: payload })}
+          busy={act.isPending}
+        />
+      )}
     </div>
   );
 }
@@ -117,28 +120,15 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   open: boolean; article: Partial<ArticleT> | null; categories: { id: string; name: string }[];
   onClose: () => void; onSave: (p: Record<string, unknown>) => void; busy: boolean;
 }) {
-  const [title, setTitle] = useState("");
-  const [excerpt, setExcerpt] = useState("");
-  const [content, setContent] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
-  const [categoryId, setCategoryId] = useState("none");
-  const [tags, setTags] = useState("");
-  const [isPublished, setIsPublished] = useState(true);
+  const [title, setTitle] = useState(article?.title ?? "");
+  const [slug, setSlug] = useState(article?.slug ?? "");
+  const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
+  const [content, setContent] = useState(article?.content ?? "");
+  const [coverUrl, setCoverUrl] = useState(article?.coverUrl ?? "");
+  const [categoryId, setCategoryId] = useState(article?.categoryId ?? "none");
+  const [tags, setTags] = useState(article?.tags ?? "");
+  const [isPublished, setIsPublished] = useState(article?.isPublished ?? true);
   const [uploading, setUploading] = useState(false);
-  const [lastKey, setLastKey] = useState<string | null>(null);
-  const key = article?.id ?? "new";
-
-  if (open && lastKey !== key) {
-    setLastKey(key);
-    setTitle(article?.title ?? "");
-    setExcerpt(article?.excerpt ?? "");
-    setContent(article?.content ?? "");
-    setCoverUrl(article?.coverUrl ?? "");
-    setCategoryId(article?.categoryId ?? "none");
-    setTags(article?.tags ?? "");
-    setIsPublished(article?.isPublished ?? true);
-  }
-  if (!open && lastKey !== null) setLastKey(null);
 
   const doUpload = async (file: File) => {
     setUploading(true);
@@ -164,6 +154,22 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
           <div className="space-y-1.5">
             <Label htmlFor="ar-title">عنوان *</Label>
             <Input id="ar-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ar-slug">نامک (آدرس مقاله)</Label>
+            <Input
+              id="ar-slug"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              dir="ltr"
+              disabled={Boolean(article?.id && article.isPublished)}
+              placeholder="article-url"
+            />
+            <p className="text-[10px] leading-5 text-muted-foreground">
+              {article?.id && article.isPublished
+                ? "برای حفظ لینک عمومی، نامک مقاله منتشرشده قفل است."
+                : "در مقاله جدید، در صورت خالی بودن نامک از عنوان ساخته می‌شود. در مقاله پیش‌نویس می‌توانید آن را تغییر دهید."}
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ar-excerpt">خلاصه</Label>
@@ -206,7 +212,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
           </label>
           <Button
             className="w-full" disabled={busy || !title.trim() || !content.trim()}
-            onClick={() => onSave({ title, excerpt, content, coverUrl: coverUrl || undefined, categoryId: categoryId === "none" ? undefined : categoryId, tags, isPublished })}
+            onClick={() => onSave({ title, slug: slug.trim() || undefined, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished })}
           >
             ذخیره مقاله
           </Button>

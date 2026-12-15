@@ -23,6 +23,7 @@ import {
   ImagePlus, Save, X, ShieldCheck, CalendarCheck, Ban, ArrowUp, ArrowDown, Video,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { navigate } from "@/lib/router";
 
 type HostStay = {
   id: string; code: string; slug: string | null; title: string; description: string;
@@ -220,6 +221,15 @@ export function HostStaysView() {
   });
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [adminEditing, setAdminEditing] = useState(false);
+  const [openingEdit, setOpeningEdit] = useState(false);
+  const [editingOriginalStay, setEditingOriginalStay] = useState<HostStay | null>(null);
+  // This value only drives a post-hydration effect; it is not rendered.
+  const [adminEditId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("adminEdit"),
+  );
+  const adminEditHandledRef = useRef<string | null>(null);
+  const adminEditHandlerRef = useRef<(stayOrId: HostStay | string, asAdmin?: boolean) => Promise<void>>(async () => {});
   const [form, setForm] = useState<StayForm>(EMPTY);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -306,6 +316,7 @@ export function HostStaysView() {
     if (!loading && !me) openAuth("برای مدیریت اقامتگاه‌ها ابتدا وارد حساب کاربری شوید");
   }, [loading, me, openAuth]);
 
+
   useEffect(() => {
     if (!activeStayId && stays[0]) setActiveStayId(stays[0].id);
   }, [activeStayId, stays]);
@@ -345,7 +356,7 @@ export function HostStaysView() {
   }, [formOpen, editingId, lookupsQuery.data, regionsTreeQuery.data, stays, provinceOptions, flatRegions]);
 
   const persistHostStayDraft = useCallback(() => {
-    if (!me?.id) return;
+    if (!me?.id || adminEditing) return;
     try {
       window.localStorage.setItem(
         hostStayDraftKey(me.id, editingId),
@@ -362,17 +373,17 @@ export function HostStaysView() {
     } catch {
       setDraftSaved(false);
     }
-  }, [me, editingId, stayStep, form, newlyUploadedImageUrls, newlyUploadedVideoUrls]);
+  }, [me, editingId, stayStep, form, newlyUploadedImageUrls, newlyUploadedVideoUrls, adminEditing]);
 
   useEffect(() => {
-    if (!formOpen || !hostDraftKey) return;
+    if (!formOpen || !hostDraftKey || adminEditing) return;
     const timeout = window.setTimeout(persistHostStayDraft, 300);
     window.addEventListener("pagehide", persistHostStayDraft);
     return () => {
       window.clearTimeout(timeout);
       window.removeEventListener("pagehide", persistHostStayDraft);
     };
-  }, [formOpen, hostDraftKey, persistHostStayDraft]);
+  }, [formOpen, hostDraftKey, persistHostStayDraft, adminEditing]);
 
   const set = <K extends keyof StayForm>(key: K, value: StayForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -381,6 +392,8 @@ export function HostStaysView() {
 
   const openCreate = () => {
     restoredLocationForStayRef.current = null;
+    setAdminEditing(false);
+    setEditingOriginalStay(null);
     const draft = me?.id ? readHostStayDraft(me.id, null) : null;
     setStayStep(draft?.step ?? 0);
     setStayStepError("");
@@ -394,37 +407,115 @@ export function HostStaysView() {
     if (draft) toast.success("پیش‌نویس قبلی بازیابی شد؛ می‌توانید ثبت را ادامه دهید");
   };
 
-  const openEdit = (stay: HostStay) => {
-    restoredLocationForStayRef.current = null;
-    const draft = me?.id ? readHostStayDraft(me.id, stay.id) : null;
-    if (draft) restoredLocationForStayRef.current = stay.id;
-    setStayStep(draft?.step ?? 0);
-    setStayStepError("");
-    setEditingId(stay.id);
-    setNewlyUploadedImageUrls(draft?.newlyUploadedImageUrls ?? []);
-    setNewlyUploadedVideoUrls(draft?.newlyUploadedVideoUrls ?? []);
-    const selectedRegionNode = flatRegions.find((region) => region.id === stay.regionInfo?.id) ?? null;
-    const selectedRegionPath: RegionNodeT[] = [];
-    let selectedPathNode: RegionNodeT | null = selectedRegionNode;
-    while (selectedPathNode && selectedRegionPath.length < 12) {
-      selectedRegionPath.push(selectedPathNode);
-      selectedPathNode = selectedPathNode.parentId ? flatRegions.find((region) => region.id === selectedPathNode!.parentId) ?? null : null;
+  const openEdit = async (stayOrId: HostStay | string, asAdmin = false) => {
+    const stayId = typeof stayOrId === "string" ? stayOrId : stayOrId.id;
+    if (!me?.id) {
+      toast.error("برای ویرایش اقامتگاه ابتدا وارد حساب شوید");
+      return;
     }
-    const selectedCityRegion = selectedRegionPath.find((region) => region.type === "CITY")
-      ?? flatRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId)
-      ?? null;
-    const pathProvince = selectedRegionPath.find((region) => region.type === "PROVINCE");
-    const provinceName = stay.province || pathProvince?.name || "";
-    const legacyProvince = provinceOptions.find((province) => normalizeGeoName(province.name) === normalizeGeoName(provinceName));
-    const regionProvince = flatRegions.find((region) => region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(provinceName)) ?? pathProvince;
-    setForm(draft?.form ?? { ...fromStay(stay), provinceId: legacyProvince?.id ?? "", provinceRegionId: regionProvince?.id ?? "", cityRegionId: selectedCityRegion?.id ?? "", cityId: selectedCityRegion?.legacyCityId ?? stay.cityId ?? "" });
-    setDraftSaved(Boolean(draft));
-    setFormOpen(true);
-    setTab("stays");
-    if (draft) toast.success("تغییرات ذخیره‌نشده این اقامتگاه بازیابی شد");
+    if (asAdmin && me.role !== "ADMIN" && me.role !== "SUPER_ADMIN") {
+      toast.error("اجازه ویرایش مدیریتی اقامتگاه را ندارید");
+      return;
+    }
+
+    setOpeningEdit(true);
+    try {
+      // Always load the latest persisted record; the list query may be stale.
+      const stay = await api.get<HostStay>(
+        asAdmin ? `/api/admin/stays/${encodeURIComponent(stayId)}` : `/api/host/stays/${encodeURIComponent(stayId)}`,
+      );
+      const draft = !asAdmin ? readHostStayDraft(me.id, stay.id) : null;
+      const restoreDraft = Boolean(draft && window.confirm(
+        "برای این اقامتگاه یک پیش‌نویس ذخیره‌نشده وجود دارد. ادامه ویرایش از پیش‌نویس؟\nتأیید: ادامه پیش‌نویس؛ انصراف: بارگذاری آخرین اطلاعات ذخیره‌شده.",
+      ));
+
+      if (draft && !restoreDraft) {
+        try { window.localStorage.removeItem(hostStayDraftKey(me.id, stay.id)); } catch { /* storage is optional */ }
+        const unusedDraftUploads = [...new Set([
+          ...draft.newlyUploadedImageUrls,
+          ...draft.newlyUploadedVideoUrls,
+        ])];
+        if (unusedDraftUploads.length) {
+          await Promise.allSettled(unusedDraftUploads.map((url) => deleteUpload(url)));
+        }
+      }
+
+      // Resolve hierarchical location selections from the fresh record and fresh lookups.
+      const [lookupData, regionData] = await Promise.all([
+        lookupsQuery.data ? Promise.resolve(lookupsQuery.data) : lookupsQuery.refetch().then((result) => result.data),
+        regionsTreeQuery.data ? Promise.resolve(regionsTreeQuery.data) : regionsTreeQuery.refetch().then((result) => result.data),
+      ]);
+      const provinces = lookupData?.provinces ?? [];
+      const allRegions: RegionNodeT[] = [];
+      const walkRegions = (nodes: RegionNodeT[]) => nodes.forEach((node) => { allRegions.push(node); walkRegions(node.children); });
+      walkRegions(regionData?.tree ?? []);
+
+      const selectedRegionNode = allRegions.find((region) => region.id === stay.regionInfo?.id) ?? null;
+      const selectedRegionPath: RegionNodeT[] = [];
+      let selectedPathNode: RegionNodeT | null = selectedRegionNode;
+      while (selectedPathNode && selectedRegionPath.length < 12) {
+        selectedRegionPath.push(selectedPathNode);
+        selectedPathNode = selectedPathNode.parentId ? allRegions.find((region) => region.id === selectedPathNode!.parentId) ?? null : null;
+      }
+      const selectedCityRegion = selectedRegionPath.find((region) => region.type === "CITY")
+        ?? allRegions.find((region) => region.type === "CITY" && stay.cityId && region.legacyCityId === stay.cityId)
+        ?? null;
+      const pathProvince = selectedRegionPath.find((region) => region.type === "PROVINCE");
+      const provinceName = stay.province || pathProvince?.name || "";
+      const legacyProvince = provinces.find((province) => normalizeGeoName(province.name) === normalizeGeoName(provinceName));
+      const regionProvince = allRegions.find((region) =>
+        region.type === "PROVINCE" && normalizeGeoName(region.name) === normalizeGeoName(provinceName)
+      ) ?? pathProvince;
+
+      restoredLocationForStayRef.current = stay.id;
+      setAdminEditing(asAdmin);
+      setEditingOriginalStay(stay);
+      setStayStep(restoreDraft ? draft!.step : 0);
+      setStayStepError("");
+      setEditingId(stay.id);
+      setActiveStayId(stay.id);
+      setNewlyUploadedImageUrls(restoreDraft ? draft!.newlyUploadedImageUrls : []);
+      setNewlyUploadedVideoUrls(restoreDraft ? draft!.newlyUploadedVideoUrls : []);
+      setForm(restoreDraft ? draft!.form : {
+        ...fromStay(stay),
+        provinceId: legacyProvince?.id ?? "",
+        provinceRegionId: regionProvince?.id ?? "",
+        cityRegionId: selectedCityRegion?.id ?? "",
+        cityId: selectedCityRegion?.legacyCityId ?? stay.cityId ?? "",
+      });
+      setDraftSaved(restoreDraft);
+      setFormOpen(true);
+      setTab("stays");
+      if (restoreDraft) toast.success("پیش‌نویس ذخیره‌نشده بازیابی شد");
+    } catch (error) {
+      toast.error((error as Error).message || "بارگذاری اطلاعات اقامتگاه برای ویرایش ناموفق بود");
+    } finally {
+      setOpeningEdit(false);
+    }
   };
+  useEffect(() => {
+    adminEditHandlerRef.current = openEdit;
+  });
+
+  useEffect(() => {
+    if (!adminEditId || !me?.id) return;
+    const requestKey = `${me.id}:${adminEditId}`;
+    if (adminEditHandledRef.current === requestKey) return;
+    adminEditHandledRef.current = requestKey;
+    if (me.role !== "ADMIN" && me.role !== "SUPER_ADMIN") {
+      toast.error("این مسیر فقط برای مدیر سامانه قابل استفاده است");
+      return;
+    }
+    void adminEditHandlerRef.current(adminEditId, true);
+  }, [adminEditId, me?.id, me?.role]);
+
 
   const closeStayForm = () => {
+    if (adminEditing) {
+      // Return to the management list; the admin editor intentionally has no owner draft namespace.
+      navigate("/admin/listings");
+      return;
+    }
     // Closing the modal is not a discard action. Persist uploaded URLs and
     // wizard position; deleteUpload is reserved for explicit discard or
     // the post-save orphan check below.
@@ -437,11 +528,9 @@ export function HostStaysView() {
     if (me?.id) {
       try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
     }
-    const localFormMedia = [
-      ...form.images,
-      ...form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]),
-    ].filter((url): url is string => typeof url === "string" && url.startsWith("/api/files/"));
-    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls, ...localFormMedia])];
+    // Only delete uploads created during this unsaved editing session.
+    // form.images/videos also contain persisted files belonging to the saved stay.
+    const draftUploads = [...new Set([...newlyUploadedImageUrls, ...newlyUploadedVideoUrls])];
     setNewlyUploadedImageUrls([]);
     setNewlyUploadedVideoUrls([]);
     setFormOpen(false);
@@ -529,6 +618,10 @@ export function HostStaysView() {
       }
     }
     setStayStepError("");
+    if (editingId && !adminEditing && editingOriginalStay?.status === "PUBLISHED") {
+      const confirmed = window.confirm("با ذخیره تغییرات، اقامتگاه منتشرشده برای بررسی مجدد به وضعیت «در انتظار بررسی» بازمی‌گردد و تا تأیید دوباره از نمایش عمومی خارج می‌شود. ادامه می‌دهید؟");
+      if (!confirmed) return;
+    }
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
@@ -566,29 +659,39 @@ export function HostStaysView() {
     setSaving(true);
     try {
       const result = editingId
-        ? await api.patch<HostStay>(`/api/host/stays/${editingId}`, payload)
+        ? await api.patch<HostStay>(
+            adminEditing ? `/api/admin/stays/${editingId}` : `/api/host/stays/${editingId}`,
+            payload,
+          )
         : await api.post<HostStay>("/api/host/stays", payload);
       await qc.invalidateQueries({ queryKey: ["host-stays", userId] });
+      await qc.invalidateQueries({ queryKey: ["admin-properties"] });
+      await qc.invalidateQueries({ queryKey: ["admin-listings"] });
       await qc.invalidateQueries({ queryKey: ["stays-search"] });
       await qc.invalidateQueries({ queryKey: ["home"] });
-      try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
+      if (!adminEditing) {
+        try { window.localStorage.removeItem(hostStayDraftKey(me.id, editingId)); } catch { /* storage is optional */ }
+      }
       setDraftSaved(false);
-      const previousStay = editingId ? stays.find((stay) => stay.id === editingId) : null;
+      const previousStay = editingId ? editingOriginalStay : null;
       const retainedImageUrls = new Set(form.images);
-      const retainedVideoUrls = new Set(form.videos.map((video) => video.url));
+      const retainedVideoMediaUrls = new Set(form.videos.flatMap((video) => [video.url, video.posterUrl ?? ""]));
       const orphanedUrls = [...new Set([
         ...newlyUploadedImageUrls,
         ...newlyUploadedVideoUrls,
         ...(previousStay?.images ?? []),
-        ...(previousStay?.videos ?? []).map((video) => video.url),
-      ])].filter((url) => !retainedImageUrls.has(url) && !retainedVideoUrls.has(url));
+        ...(previousStay?.videos ?? []).flatMap((video) => [video.url, video.posterUrl ?? ""]),
+      ].filter(Boolean))].filter((url) => !retainedImageUrls.has(url) && !retainedVideoMediaUrls.has(url));
       if (orphanedUrls.length) await Promise.allSettled(orphanedUrls.map((url) => deleteUpload(url)));
       setNewlyUploadedImageUrls([]);
       setNewlyUploadedVideoUrls([]);
       setActiveStayId(result.id);
+      setEditingOriginalStay(result);
       setEditingId(result.id);
       setFormOpen(false);
+      setAdminEditing(false);
       toast.success(editingId ? "اطلاعات اقامتگاه ذخیره شد" : "اقامتگاه ثبت شد و برای نمایش عمومی بررسی می‌شود");
+      if (adminEditing) navigate("/admin/listings");
     } catch (error) {
       toast.error((error as Error).message || "ذخیره اقامتگاه انجام نشد");
     } finally {
@@ -799,7 +902,7 @@ export function HostStaysView() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2 border-t p-3">
-                    <Button size="sm" variant="outline" onClick={() => openEdit(stay)}><Pencil className="h-3.5 w-3.5" /> ویرایش مشخصات</Button>
+                    <Button size="sm" variant="outline" disabled={openingEdit} onClick={() => void openEdit(stay)}><Pencil className="h-3.5 w-3.5" /> {openingEdit ? "در حال بارگذاری…" : "ویرایش مشخصات"}</Button>
                     <Button size="sm" variant="outline" onClick={() => { setActiveStayId(stay.id); setTab("calendar"); }}><CalendarDays className="h-3.5 w-3.5" /> تقویم و نرخ‌ها</Button>
                     {stay.status === "PUBLISHED" && <a href={`/stay/${encodeURIComponent(stay.slug ?? stay.id)}`} className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-bold hover:bg-muted">مشاهده صفحه</a>}
                   </div>
@@ -906,9 +1009,11 @@ export function HostStaysView() {
         <div className="fixed inset-0 z-[80] bg-black/50 p-0 sm:p-6 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="فرم ثبت اقامتگاه">
           <div className="mx-auto min-h-full w-full max-w-4xl rounded-none sm:my-4 sm:min-h-0 sm:rounded-2xl bg-background shadow-2xl">
             <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 backdrop-blur p-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:rounded-t-2xl sm:p-4">
-              <div className="min-w-0"><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند.</p><p className="text-[10px] text-primary mt-1" aria-live="polite">{draftSaved ? "پیش‌نویس ذخیره شد" : "ذخیره خودکار اطلاعات و رسانه‌ها فعال است"}</p></div>
+              <div className="min-w-0"><h2 className="font-black">{editingId ? "ویرایش اقامتگاه" : "ثبت اقامتگاه واقعی"}</h2><p className="text-[10px] text-muted-foreground mt-1">{adminEditing ? `کد اقامتگاه: ${editingOriginalStay?.code ?? "—"} · وضعیت: ${STATUS_LABELS[editingOriginalStay?.status ?? ""] ?? "نامشخص"}` : "فیلدهای ستاره‌دار برای تکمیل ثبت ضروری‌اند."}</p><p className="text-[10px] text-primary mt-1" aria-live="polite">{adminEditing ? "ویرایش مدیریتی؛ وضعیت انتشار حفظ می‌شود" : draftSaved ? "پیش‌نویس ذخیره شد" : "ذخیره خودکار اطلاعات و رسانه‌ها فعال است"}</p></div>
               <div className="flex shrink-0 items-center gap-1">
-                <Button type="button" size="sm" variant="outline" onClick={() => void discardStayDraft()} disabled={saving || uploading}>حذف پیش‌نویس</Button>
+                {adminEditing
+                  ? <Button type="button" size="sm" variant="outline" onClick={() => navigate("/admin/listings")} disabled={saving || uploading}>بازگشت به مدیریت آگهی‌ها</Button>
+                  : <Button type="button" size="sm" variant="outline" onClick={() => void discardStayDraft()} disabled={saving || uploading}>حذف پیش‌نویس</Button>}
                 <button type="button" onClick={closeStayForm} disabled={saving || uploading} className="rounded-lg p-2 hover:bg-muted disabled:opacity-50" aria-label="بستن"><X className="h-5 w-5" /></button>
               </div>
             </div>

@@ -200,9 +200,10 @@ function normalizeLocationName(value: string) {
     .toLocaleLowerCase("fa");
 }
 
-async function validateImageOwnership(user: SafeUser, images: string[]) {
+async function validateImageOwnership(user: SafeUser, images: string[], allowedExistingUrls: string[] = []) {
   const localUrls = [...new Set(images)];
   if (!localUrls.length) return;
+  const allowedExisting = new Set(allowedExistingUrls);
 
   const [otherReferences, ownReferences, uploadOwnership] = await Promise.all([
     db.propertyImage.findMany({
@@ -218,18 +219,19 @@ async function validateImageOwnership(user: SafeUser, images: string[]) {
   const usedByAnotherHost = new Set(otherReferences.map((row) => row.url));
   const alreadyAttachedToHost = new Set(ownReferences.map((row) => row.url));
 
-  if (localUrls.some((url) => usedByAnotherHost.has(url))) {
+  if (localUrls.some((url) => usedByAnotherHost.has(url) && !allowedExisting.has(url))) {
     throw badRequest("یکی از تصاویر در اقامتگاه میزبان دیگری استفاده می‌شود");
   }
-  if (localUrls.some((url, index) => !alreadyAttachedToHost.has(url) && !uploadOwnership[index])) {
-    throw badRequest("مالکیت یکی از تصاویر انتخاب‌شده قابل تأیید نیست؛ تصویر را از حساب میزبان خود بارگذاری کنید");
+  if (localUrls.some((url, index) => !allowedExisting.has(url) && !alreadyAttachedToHost.has(url) && !uploadOwnership[index])) {
+    throw badRequest("مالکیت یکی از تصاویر انتخاب‌شده قابل تأیید نیست؛ تصویر را از حساب خود بارگذاری کنید");
   }
 }
 
-async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined) {
+async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | undefined, allowedExistingUrls: string[] = []) {
   const mediaUrls = [...new Set((videos ?? []).flatMap((video) => [video.url, video.posterUrl ?? ""])
     .filter((url) => url.startsWith("/api/files/") || /^https:\/\//i.test(url)))];
   if (!mediaUrls.length) return;
+  const allowedExisting = new Set(allowedExistingUrls);
 
   const references = (urls: string[]) => urls.flatMap((url) => [
     { videoUrl: { contains: url } },
@@ -249,13 +251,14 @@ async function validateVideoOwnership(user: SafeUser, videos: PropertyVideo[] | 
   const referencesUrl = (rows: { videoUrl: string | null; videoPosterUrl: string | null }[], url: string) =>
     rows.some((row) => row.videoUrl?.includes(url) || row.videoPosterUrl?.includes(url));
 
-  if (mediaUrls.some((url) => referencesUrl(otherReferences, url))) {
+  if (mediaUrls.some((url) => referencesUrl(otherReferences, url) && !allowedExisting.has(url))) {
     throw badRequest("یکی از ویدیوها یا تصاویر پیش‌نمایش آن در اقامتگاه میزبان دیگری استفاده می‌شود");
   }
-  if (mediaUrls.some((url, index) => !referencesUrl(ownReferences, url) && !uploadOwnership[index])) {
-    throw badRequest("مالکیت یکی از رسانه‌های انتخاب‌شده قابل تأیید نیست؛ فایل را از حساب میزبان خود بارگذاری کنید");
+  if (mediaUrls.some((url, index) => !allowedExisting.has(url) && !referencesUrl(ownReferences, url) && !uploadOwnership[index])) {
+    throw badRequest("مالکیت یکی از رسانه‌های انتخاب‌شده قابل تأیید نیست؛ فایل را از حساب خود بارگذاری کنید");
   }
 }
+
 async function validAmenities(keys: string[]) {
   const unique = [...new Set(keys)];
   const rows = unique.length ? await db.amenity.findMany({ where: { key: { in: unique } }, select: { id: true, key: true } }) : [];
@@ -350,6 +353,85 @@ export async function getHostStay(user: SafeUser, id: string) {
   });
   if (!item) throw notFound("اقامتگاه در حساب شما یافت نشد");
   return mapHostStay(item);
+}
+
+function assertStayAdmin(user: SafeUser) {
+  if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") throw forbidden();
+}
+
+export async function getAdminHostStay(user: SafeUser, id: string) {
+  assertStayAdmin(user);
+  const item = await db.property.findFirst({
+    where: { id, transactionType: "STAY" },
+    include: stayInclude,
+  });
+  if (!item) throw notFound("اقامتگاه موردنظر یافت نشد");
+  return mapHostStay(item);
+}
+
+export async function updateAdminHostStay(user: SafeUser, id: string, input: HostStayInput) {
+  assertStayAdmin(user);
+  const current = await db.property.findFirst({
+    where: { id, transactionType: "STAY" },
+    include: { images: { select: { url: true } } },
+  });
+  if (!current) throw notFound("اقامتگاه موردنظر یافت نشد");
+
+  validateInput(input);
+  const existingVideos = parseStoredPropertyVideos(current.videoUrl, current.videoPosterUrl);
+  await validateImageOwnership(user, input.images, current.images.map((image) => image.url));
+  await validateVideoOwnership(user, input.videos, existingVideos.flatMap((video) => [video.url, video.posterUrl ?? ""]));
+  const location = await resolveStayLocation(input);
+  const amenityRows = await validAmenities(input.amenityKeys);
+
+  await db.$transaction(async (tx) => {
+    await tx.property.update({
+      where: { id },
+      data: {
+        title: input.title.trim(),
+        type: input.type,
+        description: input.description.trim(),
+        cityId: location.cityId,
+        regionId: location.regionId,
+        address: input.address.trim(),
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
+        buildArea: input.buildArea ?? null,
+        landArea: input.landArea ?? null,
+        bedrooms: input.bedrooms,
+        bathrooms: input.bathrooms,
+        floors: input.floors,
+        capacity: input.capacity,
+        beds: input.beds,
+        basePrice: input.basePrice,
+        weekendPrice: input.weekendPrice,
+        cleaningFee: input.cleaningFee,
+        deposit: input.deposit,
+        minNights: input.minNights,
+        checkInTime: input.checkInTime,
+        checkOutTime: input.checkOutTime,
+        rules: input.rules.trim(),
+        cancelPolicy: input.cancelPolicy,
+        instantBooking: input.instantBooking,
+        ...(input.videos !== undefined ? serializePropertyVideos(input.videos) : {}),
+      },
+    });
+    await tx.propertyImage.deleteMany({ where: { propertyId: id } });
+    await tx.propertyImage.createMany({ data: input.images.map((url, sort) => ({ propertyId: id, url, sort })) });
+    await tx.propertyAmenity.deleteMany({ where: { propertyId: id } });
+    if (amenityRows.length) {
+      await tx.propertyAmenity.createMany({ data: amenityRows.map((amenity) => ({ propertyId: id, amenityId: amenity.id })) });
+    }
+  });
+
+  await audit({
+    actorId: user.id,
+    action: "STAY_ADMIN_UPDATE",
+    entity: "Property",
+    entityId: id,
+    meta: { previousStatus: current.status, imageCount: input.images.length, videoCount: (input.videos ?? []).length },
+  });
+  return getAdminHostStay(user, id);
 }
 
 export async function createHostStay(user: SafeUser, input: HostStayInput) {
@@ -464,7 +546,7 @@ export async function updateHostStay(user: SafeUser, id: string, input: HostStay
         cancelPolicy: input.cancelPolicy,
         instantBooking: input.instantBooking,
         ...(input.videos !== undefined ? serializePropertyVideos(input.videos) : {}),
-        ...(current.status === "PUBLISHED" ? { status: "PENDING", publishedAt: null, expiresAt: null } : {}),
+        ...(current.status === "PUBLISHED" ? { status: "PENDING", expiresAt: null } : {}),
       },
     });
     await tx.propertyImage.deleteMany({ where: { propertyId: id } });

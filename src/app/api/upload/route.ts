@@ -108,16 +108,38 @@ export const DELETE = handler(async (req: Request) => {
   if (!isAdmin && !(await isUploadOwner(url, user.id))) {
     throw forbidden("فقط مالک فایل یا مدیر سامانه اجازه حذف این رسانه را دارد");
   }
-  const [referencingVideo, referencingImage, referencingTour] = await Promise.all([
+  // A URL may be shared by more than one feature. Never remove the physical
+  // file while any persisted record still references it, not just a Property.
+  const [
+    referencingVideo,
+    referencingImage,
+    referencingTour,
+    referencingArticleCover,
+    referencingBannerImage,
+    referencingUserAvatar,
+    referencingAgentPhoto,
+    referencingSupportFile,
+    referencingVerificationEvidence,
+  ] = await Promise.all([
     db.property.findFirst({
       where: { OR: [{ videoUrl: { contains: url } }, { videoPosterUrl: { contains: url } }] },
       select: { id: true },
     }),
     db.propertyImage.findFirst({ where: { url }, select: { id: true } }),
     db.property.findFirst({ where: { tourUrl: { contains: url } }, select: { id: true } }),
+    db.article.findFirst({ where: { coverUrl: url }, select: { id: true } }),
+    db.banner.findFirst({ where: { imageUrl: url }, select: { id: true } }),
+    db.user.findFirst({ where: { avatarUrl: url }, select: { id: true } }),
+    db.agentProfile.findFirst({ where: { photoUrl: url }, select: { id: true } }),
+    db.supportMessage.findFirst({ where: { fileUrl: url }, select: { id: true } }),
+    db.propertyVerification.findFirst({ where: { evidenceUrl: url }, select: { id: true } }),
   ]);
-  if (referencingVideo || referencingImage || referencingTour) {
-    throw badRequest("این فایل هنوز به یک آگهی متصل است؛ ابتدا آن را از آگهی جدا کنید");
+  if (
+    referencingVideo || referencingImage || referencingTour || referencingArticleCover ||
+    referencingBannerImage || referencingUserAvatar || referencingAgentPhoto ||
+    referencingSupportFile || referencingVerificationEvidence
+  ) {
+    throw badRequest("این فایل هنوز در یک بخش از سامانه استفاده می‌شود؛ ابتدا آن را از همه سوابق مرتبط جدا کنید");
   }
   const removed = await removeUpload(url);
   if (!removed) throw badRequest("حذف فایل ناموفق بود یا فایل یافت نشد");

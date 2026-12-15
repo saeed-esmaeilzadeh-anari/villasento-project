@@ -118,6 +118,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   onClose: () => void; onSave: (p: Record<string, unknown>) => void; busy: boolean;
 }) {
   const [title, setTitle] = useState("");
+  const [slug, setSlug] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [content, setContent] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
@@ -130,6 +131,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   useEffect(() => {
     if (!open) return;
     setTitle(article?.title ?? "");
+    setSlug(article?.slug ?? "");
     setExcerpt(article?.excerpt ?? "");
     setContent(article?.content ?? "");
     setCoverUrl(article?.coverUrl ?? "");
@@ -162,6 +164,22 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
           <div className="space-y-1.5">
             <Label htmlFor="ar-title">عنوان *</Label>
             <Input id="ar-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ar-slug">نامک (آدرس مقاله)</Label>
+            <Input
+              id="ar-slug"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              dir="ltr"
+              disabled={Boolean(article?.id && article.isPublished)}
+              placeholder="article-url"
+            />
+            <p className="text-[10px] leading-5 text-muted-foreground">
+              {article?.id && article.isPublished
+                ? "برای حفظ لینک عمومی، نامک مقاله منتشرشده قفل است."
+                : "در مقاله جدید، در صورت خالی بودن نامک از عنوان ساخته می‌شود. در مقاله پیش‌نویس می‌توانید آن را تغییر دهید."}
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ar-excerpt">خلاصه</Label>
@@ -204,7 +222,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
           </label>
           <Button
             className="w-full" disabled={busy || !title.trim() || !content.trim()}
-            onClick={() => onSave({ title, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished })}
+            onClick={() => onSave({ title, slug: slug.trim() || undefined, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished })}
           >
             ذخیره مقاله
           </Button>

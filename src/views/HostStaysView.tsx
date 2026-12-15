@@ -229,6 +229,7 @@ export function HostStaysView() {
     return new URLSearchParams(window.location.search).get("adminEdit");
   });
   const adminEditHandledRef = useRef(false);
+  const adminEditHandlerRef = useRef<(stayOrId: HostStay | string, asAdmin?: boolean) => Promise<void>>(async () => {});
   const [form, setForm] = useState<StayForm>(EMPTY);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -491,6 +492,7 @@ export function HostStaysView() {
       setOpeningEdit(false);
     }
   };
+  adminEditHandlerRef.current = openEdit;
   useEffect(() => {
     if (!adminEditId || !me?.id || adminEditHandledRef.current) return;
     adminEditHandledRef.current = true;
@@ -498,7 +500,7 @@ export function HostStaysView() {
       toast.error("این مسیر فقط برای مدیر سامانه قابل استفاده است");
       return;
     }
-    void openEdit(adminEditId, true);
+    void adminEditHandlerRef.current(adminEditId, true);
   }, [adminEditId, me?.id, me?.role]);
 
 

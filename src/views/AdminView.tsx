@@ -71,7 +71,7 @@ export function AdminView({ section }: { section?: string }) {
 
   return (
     <div className="mx-auto max-w-[88rem] px-4 py-6 sm:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
         <div>
           <h1 className="text-xl font-black flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" /> پنل مدیریت ویلاسنتو
@@ -86,7 +86,7 @@ export function AdminView({ section }: { section?: string }) {
       <div className="flex flex-col lg:flex-row gap-5">
         {/* sidebar */}
         <aside className="lg:sticky lg:top-20 lg:w-60 lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0">
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:border lg:bg-card lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
+          <nav className="flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:border lg:border-border/70 lg:bg-card lg:p-2 lg:pb-2 lg:shadow-sm" aria-label="بخش‌های مدیریت">
             {visibleSections.map((s) => (
               <button
                 key={s.key}

@@ -758,8 +758,8 @@ export function ListingForm({ editId }: { editId?: string }) {
         </div>
       ) : (
       <>
-      <div className="mb-4 sm:mb-6">
-        <h1 className="text-lg sm:text-xl font-black">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
+      <div className="mb-5 rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:mb-6 sm:p-5">
+        <h1 className="text-lg font-black sm:text-xl">{editId ? "ویرایش آگهی" : "ثبت آگهی ملک"}</h1>
         <p className="text-xs text-muted-foreground mt-1.5 leading-5">
           آگهی پس از ثبت، توسط کارشناسان {BRAND} بررسی و حداکثر ظرف ۲۴ ساعت منتشر می‌شود. اعتبار هر آگهی {faNum(60)} روز است.
         </p>
@@ -806,7 +806,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         ))}
       </ol>
 
-      <div className="rounded-2xl border bg-card p-3.5 sm:p-5 md:p-7">
+      <div className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm sm:p-5 md:p-7">
         {/* STEP 0 — base */}
         {step === 0 && (
           <div className="space-y-4">

@@ -76,7 +76,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
         <div>
           <h1 className="text-xl font-black">پنل کاربری {BRAND}</h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -94,7 +94,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
       </div>
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl" className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
-        <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl border bg-card p-2 lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible">
+        <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-card p-2 shadow-sm lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible">
           {TABS.map((t) => (
             <TabsTrigger key={t.key} value={t.key} className="w-full min-w-max justify-start gap-2 rounded-lg border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground lg:min-w-0">
               <t.icon className="h-4 w-4 shrink-0" /> <span className="text-xs font-bold">{t.label}</span>

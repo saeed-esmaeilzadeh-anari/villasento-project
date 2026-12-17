@@ -37,9 +37,9 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <div className={cn("rounded-2xl border bg-card/95 backdrop-blur shadow-xl", compact ? "p-3" : "p-4 md:p-5")} dir="rtl">
+    <div className={cn("rounded-2xl border border-border/80 bg-card/95 shadow-xl backdrop-blur", compact ? "p-3" : "p-3.5 md:p-4")} dir="rtl">
       {/* transaction type */}
-      <div className="flex flex-wrap gap-1.5 mb-3" role="tablist" aria-label="نوع معامله">
+      <div className="mb-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 scrollbar-thin" role="tablist" aria-label="نوع معامله">
         {TTS.map((t) => (
           <button
             key={t}
@@ -47,8 +47,8 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
             aria-selected={tt === t}
             onClick={() => set({ tt: tt === t ? "" : t })}
             className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
-              tt === t ? "bg-primary text-primary-foreground shadow" : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              tt === t ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             {TRANSACTION_TYPE_LABELS[t]}
@@ -56,24 +56,25 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
         ))}
       </div>
 
-      <div className={cn("grid gap-2", compact ? "grid-cols-2 md:grid-cols-5" : "md:grid-cols-5")}>
-        <div className="space-y-1.5">
-          <label className="text-[11px] text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> منطقه / روستا</label>
+      <div className={cn("grid min-w-0 gap-3", compact ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-5")}>
+        <div className={cn("min-w-0 space-y-1.5", !compact && "col-span-2 lg:col-span-1")}>
+          <label className="block w-full text-[11px] text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> منطقه / روستا</label>
           <RegionCombobox
             value={regionSlug ? { id: regionSlug, name: regionName, nameEn: regionSlug, typeLabel: "", path: "", lat: null, lng: null, geoStatus: "VERIFIED" } : null}
             onChange={(r) => set({ regionSlug: r?.nameEn ?? "", regionName: r?.name ?? "" })}
             placeholder="جاده سنتو، رضویه، چهارفصل…"
+            ariaLabel="منطقه یا روستا"
             triggerSize="sm"
           />
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] text-muted-foreground">استان</label>
+          <label className="block w-full text-[11px] text-muted-foreground">استان</label>
           <Select
             value={provinceId || "all"}
             onValueChange={(v) => set({ provinceId: v === "all" ? "" : v, cityId: "", provinceName: lookups?.provinces.find((p) => p.id === v)?.name ?? "" })}
           >
-            <SelectTrigger size="sm" aria-label="انتخاب استان"><SelectValue placeholder="همه استان‌ها" /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-full" aria-label="انتخاب استان"><SelectValue placeholder="همه استان‌ها" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">همه استان‌ها</SelectItem>
               {lookups?.provinces.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -82,9 +83,9 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] text-muted-foreground">شهر</label>
+          <label className="block w-full text-[11px] text-muted-foreground">شهر</label>
           <Select value={cityId || "all"} onValueChange={(v) => set({ cityId: v === "all" ? "" : v, cityName: province?.cities.find((c) => c.id === v)?.name ?? "" })} disabled={!provinceId}>
-            <SelectTrigger size="sm" aria-label="انتخاب شهر"><SelectValue placeholder={provinceId ? "همه شهرها" : "ابتدا استان"} /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-full" aria-label="انتخاب شهر"><SelectValue placeholder={provinceId ? "همه شهرها" : "ابتدا استان"} /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">همه شهرها</SelectItem>
               {province?.cities.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -93,9 +94,9 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] text-muted-foreground">نوع ملک</label>
+          <label className="block w-full text-[11px] text-muted-foreground">نوع ملک</label>
           <Select value={typeId || "all"} onValueChange={(v) => set({ typeId: v === "all" ? "" : v })}>
-            <SelectTrigger size="sm" aria-label="انتخاب نوع ملک"><SelectValue placeholder="همه" /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-full" aria-label="انتخاب نوع ملک"><SelectValue placeholder="همه" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">همه</SelectItem>
               {lookups?.types.map((t) => <SelectItem key={t.key} value={t.key}>{t.name}</SelectItem>)}
@@ -104,12 +105,14 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[11px] text-muted-foreground">جستجو</label>
+          <label className="block w-full text-[11px] text-muted-foreground">جستجو</label>
           <div className="flex gap-1.5">
             <Input
               placeholder="عنوان، کد آگهی…" value={q}
               onChange={(e) => set({ q: e.target.value })}
-              onKeyDown={(e) => { if (e.key === "Enter") go(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) go();
+              }}
               aria-label="عبارت جستجو"
             />
             <Button size="sm" className="px-3 shrink-0" onClick={go} aria-label="جستجو">

@@ -32,6 +32,7 @@ export function RegionCombobox({
   value,
   onChange,
   placeholder = "انتخاب منطقه…",
+  ariaLabel,
   className,
   disabled,
   allowUnverified = true,
@@ -46,6 +47,7 @@ export function RegionCombobox({
   value: RegionOption | null;
   onChange: (r: RegionOption | null) => void;
   placeholder?: string;
+  ariaLabel?: string;
   className?: string;
   disabled?: boolean;
   /** when false, regions with UNVERIFIED position are visually muted and rejected */
@@ -104,6 +106,7 @@ export function RegionCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={ariaLabel}
           disabled={disabled}
           size={triggerSize}
           className={cn("w-full justify-between font-normal h-9", className)}

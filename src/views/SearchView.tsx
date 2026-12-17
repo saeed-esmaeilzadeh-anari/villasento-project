@@ -168,7 +168,13 @@ export function SearchView() {
 
   const queryString = useMemo(() => filtersToQuery(filters, bboxActive ? bbox : undefined), [filters, bbox, bboxActive]);
 
-  const { data, isLoading, isFetching } = useQuery({
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["search", queryString],
     queryFn: () => api.get<SearchResponseT>(`/api/properties${queryString}`),
     placeholderData: keepPreviousData,
@@ -271,7 +277,11 @@ export function SearchView() {
         <div>
           <h1 className="text-lg font-black">جستجوی املاک</h1>
           <p className="text-xs text-muted-foreground mt-1">
-            {data ? `${faNum(data.total)} ملک یافت شد` : "در حال جستجو…"}
+            {data
+              ? `${faNum(data.total)} ملک یافت شد`
+              : isError
+                ? "دریافت نتایج ناموفق بود"
+                : "در حال جستجو…"}
             {isFetching && !isLoading && <span className="mr-2 text-primary">در حال به‌روزرسانی…</span>}
           </p>
         </div>
@@ -287,9 +297,11 @@ export function SearchView() {
               <SelectItem value="MOST_VIEWED">پربازدیدترین</SelectItem>
             </SelectContent>
           </Select>
-          {/* ذخیره جست‌وجو (شکارچی ملک) */}
+          {/* ذخیرهٔ جست‌وجو (شکارچی ملک) */}
           <Button variant="outline" size="sm" className="min-w-0 flex-1 sm:flex-none" onClick={() => saveOpenCheck()}>
-            <BookmarkPlus className="h-4 w-4" /> ذخیره جست‌وجو
+            <BookmarkPlus className="h-4 w-4" />
+            <span className="sm:hidden">ذخیره</span>
+            <span className="hidden sm:inline">ذخیرهٔ جست‌وجو</span>
           </Button>
           {/* mobile filter */}
           <Sheet>
@@ -316,14 +328,22 @@ export function SearchView() {
       <div className="flex min-w-0 gap-4 lg:gap-5">
         {/* sidebar filters (desktop) */}
         <aside className="hidden lg:block w-72 shrink-0">
-          <div className="sticky top-20 rounded-2xl border bg-card p-4 max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin">
+          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-sm scrollbar-thin">
+
             <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} selectedRegionOptions={selectedRegionOptions} />
           </div>
         </aside>
 
         {/* results */}
         <div className="min-w-0 flex-1">
-          {view === "map" ? (
+          {isError && !data ? (
+            <EmptyState
+              icon={<Search className="h-12 w-12" />}
+              title="آگهی‌ها بارگیری نشدند"
+              desc="امکان دریافت آگهی‌ها در این لحظه وجود ندارد. دوباره تلاش کنید."
+              action={<Button variant="outline" onClick={() => { void refetch(); }}>تلاش دوباره</Button>}
+            />
+          ) : view === "map" ? (
             <div className="space-y-3">
               {/* map-scoped quick filters (synced with the main search filters) */}
               <div className="flex flex-wrap items-center gap-1.5">

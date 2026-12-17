@@ -95,7 +95,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#2d7b95",
+  themeColor: "#173f35",
   width: "device-width",
   initialScale: 1,
 };
@@ -130,7 +130,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fa" dir="rtl" suppressHydrationWarning>
+    <html lang="fa" dir="rtl" className="bg-background" suppressHydrationWarning>
       <head>
         <SiteJsonLd />
         {HAS_VALID_GOOGLE_ANALYTICS_ID && GOOGLE_ANALYTICS_ID ? (

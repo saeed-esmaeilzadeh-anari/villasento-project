@@ -89,9 +89,9 @@
    sets these attributes BEFORE first paint from localStorage.
    ════════════════════════════════════════════════════════════════ */
 :root {
-  --user-primary: #14532d; /* VillaSento deep forest green (default palette) */
+  --user-primary: #173f35;
 }
-[data-palette="brand"]  { --user-primary: #14532d; }
+[data-palette="brand"]  { --user-primary: #173f35; }
 [data-palette="blue"]   { --user-primary: #2563eb; }
 [data-palette="green"]  { --user-primary: #16a34a; }
 [data-palette="purple"] { --user-primary: #7c3aed; }
@@ -116,12 +116,12 @@
    Background: warm white & subtle cream · Text: dark charcoal
    ══════════════════════════════════════════════════════════════ */
 :root {
-  --gold: #8f6a1f;        /* muted gold — readable accent text on light surfaces */
-  --gold-bg: #b98a2f;     /* muted gold — buttons, badges, borders */
-  --gold-bright: #d9b45c; /* gold for dark forest surfaces */
-  --gold-soft: #f7f1de;   /* soft gold tint background */
-  --forest: #14532d;
-  --forest-deep: #0f3d21;
+  --gold: #8a6a2f;
+  --gold-bg: #a9813d;
+  --gold-bright: #d8b96f;
+  --gold-soft: #f6f1e5;
+  --forest: #173f35;
+  --forest-deep: #102f29;
 }
 .dark {
   --gold: #d9b45c;
@@ -154,10 +154,10 @@ html[data-radius="l"] { --radius: 1.1rem; }
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.981 0.008 95);
-  --foreground: oklch(0.2 0.01 150);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.01 150);
+  --background: #faf9f5;
+  --foreground: #202924;
+  --card: #ffffff;
+  --card-foreground: #202924;
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2 0.01 150);
   --primary: var(--user-primary);

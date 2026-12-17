@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Image from "next/image";
 import { api } from "@/lib/api";
 import type { PropertyCardT } from "@/lib/api";
 import { SearchBox } from "@/components/site/SearchBox";
@@ -84,32 +85,36 @@ export function HomeView() {
       <section className="relative overflow-hidden">
         {/* background photo (decorative, fixed asset in /public) */}
         <div className="absolute inset-0" aria-hidden>
-          <img
+          <Image
             src="/images/home/hero-villa.jpg"
             alt=""
-            fetchPriority="high"
-            decoding="async"
-            className="h-full w-full object-cover"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover"
           />
           <div className="absolute inset-0 vs-veil" />
           <div className="absolute inset-x-0 top-0 h-24 vs-veil-top" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 pt-14 pb-12 md:pt-20 md:pb-16 text-center">
+        <div className="relative mx-auto max-w-7xl px-4 pt-10 pb-10 text-center md:pt-16 md:pb-12">
           <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs md:text-sm font-bold text-white">
             <Sparkles className="h-4 w-4 text-gold-bright" />
             سامانه تخصصی املاک تفریحی و مسکونی
           </span>
 
-          <h1 className="mt-5 text-[26px] leading-[1.5] md:text-5xl md:leading-[1.4] font-black text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)]">
-            ویلای رویایی شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
+          <h1 className="mt-5 text-balance text-[26px] font-black leading-[1.5] text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)] md:text-5xl md:leading-[1.4]">
+            انتخاب مطمئن ملک، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
           </h1>
-          <p className="mt-4 text-sm md:text-lg text-white/90 max-w-2xl mx-auto leading-8 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)]">
-            خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا در ویلاسنتو؛ انتخابی مطمئن برای تصمیمی ارزشمند.
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-white/90 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)] md:text-lg">
+            خرید، فروش، رهن و اجاره باغ، ویلا و خانه؛ با اطلاعات روشن و آگهی‌های بررسی‌شده.
           </p>
 
-          {/* two primary actions */}
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div id="home-search" className="mx-auto mt-7 max-w-6xl">
+            <SearchBox />
+          </div>
+
+          <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               to="/new-listing"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-gold px-7 py-3.5 text-sm md:text-base font-black text-white shadow-lg hover:brightness-95 hover:-translate-y-0.5 transition-all"
@@ -126,11 +131,6 @@ export function HomeView() {
             </Link>
           </div>
 
-          {/* smart search panel */}
-          <div id="home-search" className="mt-8 max-w-4xl mx-auto">
-            <SearchBox />
-          </div>
-
           {/* quick categories — glass tiles over the photo */}
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 max-w-4xl mx-auto">
             {(data?.byType?.length ? data.byType : Object.keys(TYPE_META).map((t) => ({ type: t, count: 0 }))).slice(0, 6).map(({ type }) => {
@@ -140,10 +140,10 @@ export function HomeView() {
                 <Link
                   key={type}
                   to={`/search?types=${type}`}
-                  className="group flex flex-col items-center gap-1.5 rounded-2xl vs-glass p-3 text-white hover:bg-white/25 transition-all"
+                  className="group flex flex-col items-center gap-1.5 rounded-2xl border border-white/20 bg-black/20 p-3 text-white transition-colors hover:bg-black/35"
                   title={meta.desc}
                 >
-                  <span className="rounded-xl bg-white/15 text-gold-bright p-2.5 group-hover:bg-white group-hover:text-[var(--forest)] transition-colors">
+                  <span className="rounded-xl bg-white/10 p-2.5 text-gold-bright transition-colors group-hover:bg-white group-hover:text-[var(--forest)]">
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className="text-xs font-bold">{PROPERTY_TYPE_LABELS[type] ?? type}</span>
@@ -182,7 +182,6 @@ export function HomeView() {
                   href={`/region/${r.slug}`}
                   className="group relative overflow-hidden rounded-2xl border bg-card p-4 hover:border-gold/60 hover:shadow-md transition-all"
                 >
-                  <span className="absolute -left-6 -top-6 h-16 w-16 rounded-full bg-gold/10 group-hover:scale-150 transition-transform duration-500" aria-hidden />
                   <div className="relative">
                     <div className="flex items-center justify-between">
                       <h3 className="font-black text-sm">املاک {r.name}</h3>

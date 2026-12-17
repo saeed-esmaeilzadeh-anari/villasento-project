@@ -4,7 +4,8 @@ import { api, type Me } from "@/lib/api";
 import { useAuth, useCompare } from "@/lib/store";
 import { ThemeSettingsPanel } from "@/components/theme/ThemeSettingsPanel";
 import { Palette as PaletteIcon } from "lucide-react";
-import { Link, navigate } from "@/lib/router";
+import { Link, navigate, useRoute } from "@/lib/router";
+import { usePathname } from "next/navigation";
 import { resolveNotificationRoute } from "@/lib/notificationLinks";
 import { faNum, ROLE_LABELS, BRAND } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
@@ -54,27 +55,27 @@ function openNotificationDestination(link: string | null | undefined) {
 }
 
 export const DEFAULT_MENU: MenuItem[] = [
-  { label: "صفحه اصلی", to: "/" },
-  { label: "اقامتگاه‌ها", to: "/stay" }, // مسیر تمیز سرور (App Router) — با <a> رندر می‌شود
-  { label: "جستجوی املاک", to: "/search" },
-  { label: "فروش", to: "/search?tt=SALE" },
+  { label: "خرید ملک", to: "/search?tt=SALE" },
   { label: "رهن و اجاره", to: "/search?tt=RAHN_RENT" },
+  { label: "باغ‌ویلا", to: "/search?types=GARDEN_VILLA" },
+  { label: "زمین", to: "/search?types=LAND" },
+  { label: "اقامتگاه‌ها", to: "/stay" },
   { label: "مقالات", to: "/articles" },
 ];
 
 /** مسیرهای تمیز سرور که نباید به hash-SPA بروند */
 const CLEAN_ROUTE_TOS = ["/stay"];
 
-function NavLink({ item, className, onClick }: { item: MenuItem; className?: string; onClick?: () => void }) {
+function NavLink({ item, className, onClick, active = false }: { item: MenuItem; className?: string; onClick?: () => void; active?: boolean }) {
   if (CLEAN_ROUTE_TOS.some((t) => item.to === t || item.to.startsWith(t + "?"))) {
     return (
-      <a href={item.to} className={className} onClick={onClick}>
+      <a href={item.to} className={className} onClick={onClick} aria-current={active ? "page" : undefined}>
         {item.label}
       </a>
     );
   }
   return (
-    <Link to={item.to} className={className} onClick={onClick}>
+    <Link to={item.to} className={className} onClick={onClick} aria-current={active ? "page" : undefined}>
       {item.label}
     </Link>
   );
@@ -101,6 +102,15 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const links = DEFAULT_MENU;
+  const route = useRoute();
+  const pathname = usePathname() ?? "/";
+  const currentPath = pathname === "/" ? route.path : pathname;
+  const isMenuItemActive = (item: MenuItem) => {
+    const [targetPath, query = ""] = item.to.split("?");
+    const pathMatches = currentPath === targetPath || (targetPath === "/articles" && currentPath.startsWith("/articles/"));
+    if (!pathMatches) return false;
+    return [...new URLSearchParams(query).entries()].every(([key, value]) => route.params.getAll(key).includes(value));
+  };
 
   const canPanel = me && me.role !== "CUSTOMER";
   const isAdmin = me && (me.role === "ADMIN" || me.role === "SUPER_ADMIN");
@@ -166,10 +176,13 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
               </SheetTrigger>
               <SheetContent side="right" className="w-[min(88vw,20rem)] max-w-[88vw] p-4">
                 <div className="font-black text-lg mb-4 text-primary">{BRAND}</div>
-                <nav className="flex flex-col gap-1">
-                  {links.map((l) => (
-                    <NavLink key={l.to} item={l} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)} />
-                  ))}
+                <nav aria-label="ناوبری اصلی موبایل" className="flex flex-col gap-1">
+                  {links.map((l) => {
+                    const active = isMenuItemActive(l);
+                    return (
+                      <NavLink key={l.to} item={l} active={active} className={cn("flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted", active && "bg-primary/5 font-bold text-primary")} onClick={() => setMobileOpen(false)} />
+                    );
+                  })}
                   <Link to="/new-listing" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5" onClick={() => setMobileOpen(false)}>
                     <PlusCircle className="h-4 w-4" /> ثبت آگهی رایگان
                   </Link>
@@ -225,10 +238,13 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
               <span className="text-xl font-black text-primary hidden sm:block">{BRAND}</span>
             </Link>
 
-            <nav className="hidden lg:flex items-center gap-1 mr-4">
-              {links.map((l) => (
-                <NavLink key={l.to} item={l} className="px-3 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors" />
-              ))}
+            <nav aria-label="ناوبری اصلی" className="hidden lg:flex items-center gap-1 mr-4">
+              {links.map((l) => {
+                const active = isMenuItemActive(l);
+                return (
+                  <NavLink key={l.to} item={l} active={active} className={cn("px-3 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors", active && "bg-primary/5 font-bold text-primary")} />
+                );
+              })}
             </nav>
           </div>
 

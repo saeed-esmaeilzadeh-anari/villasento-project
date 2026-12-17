@@ -27,14 +27,15 @@ import { toast } from "sonner";
 import {
   Heart, Share2, Phone, MessageSquare, CalendarClock, Flag, MapPin, Ruler,
   BedDouble, Bath, Building2, TreePine, CalendarDays, Eye, BadgeCheck,
-  FileCheck2, Landmark, Star, ChevronLeft, Handshake, UserRound,
+  FileCheck2, Landmark, Star, GitCompareArrows, ChevronLeft, Handshake, UserRound,
 } from "lucide-react";
 
 export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOverride?: string; initialData?: PropertyDetailT; suppressJsonLd?: boolean }) {
   const id = idOverride ?? (typeof window !== "undefined" ? window.location.hash.split("/")[2]?.split("?")[0] : "");
   const { me, openAuth } = useAuth();
   const qc = useQueryClient();
-  const compare = useCompare();
+  const compareIds = useCompare((s) => s.ids);
+  const toggleCompareItem = useCompare((s) => s.toggle);
   const pushHistory = useHistory((s) => s.push);
 
   const [visitOpen, setVisitOpen] = useState(false);
@@ -98,7 +99,8 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 pb-28 lg:pb-6">
+
         <div className="h-72 rounded-2xl bg-muted animate-pulse" />
         <div className="mt-4 space-y-3">
           <div className="h-6 w-2/3 rounded bg-muted animate-pulse" />
@@ -148,7 +150,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border font-bold bg-primary/10 text-primary border-primary/20">{TRANSACTION_TYPE_LABELS[p.transactionType]}</Badge>
             <Badge variant="outline">{p.typeLabel}</Badge>
-            {p.isFeatured && <Badge className="bg-amber-500 text-white border-amber-500">⭐ ویژه</Badge>}
+            {p.isFeatured && <Badge className="gap-1 border-gold bg-gold text-white"><Star className="h-3.5 w-3.5 fill-current" /> ویژه</Badge>}
             {p.status !== "PUBLISHED" && <PropertyStatusBadge status={p.status} />}
           </div>
           <h1 className="text-xl md:text-2xl font-black mt-2.5 leading-relaxed">{p.title}</h1>
@@ -176,18 +178,21 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
             <Heart className={p.favorited ? "h-4 w-4 fill-current" : "h-4 w-4"} />
           </Button>
           <Button
-            variant={compare.ids.includes(p.id) ? "default" : "outline"}
+            variant={compareIds.includes(p.id) ? "default" : "outline"}
             size="icon"
-            aria-label="افزودن به مقایسه"
+            aria-label={compareIds.includes(p.id) ? "حذف از مقایسه" : "افزودن به مقایسه"}
+            aria-pressed={compareIds.includes(p.id)}
             onClick={() => {
-              const r = compare.toggle({ id: p.id, title: p.title, image: p.image });
-              if (r.added) toast.success("به لیست مقایسه اضافه شد (حداکثر ۴ ملک)");
-              else if (compare.ids.includes(p.id)) toast.info("از لیست مقایسه حذف شد");
-              else toast.warning("حداکثر ۴ ملک قابل مقایسه است");
+              const wasCompared = compareIds.includes(p.id);
+              const result = toggleCompareItem({ id: p.id, title: p.title, image: p.image });
+              if (result.added) toast.success("به لیست مقایسه اضافه شد (حداکثر ۴ ملک)");
+              else if (wasCompared) toast.info("از لیست مقایسه حذف شد");
+              else toast.warning("حداکثر ۴ ملک را می‌توانید مقایسه کنید");
             }}
           >
-            <Star className={compare.ids.includes(p.id) ? "h-4 w-4 fill-current" : "h-4 w-4"} />
+            <GitCompareArrows className="h-4 w-4" />
           </Button>
+
           <Button
             variant="outline" size="icon" aria-label="اشتراک‌گذاری"
             onClick={async () => {
@@ -404,6 +409,57 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
             </div>
           )}
         </aside>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 p-3 shadow-lg backdrop-blur lg:hidden" dir="rtl">
+        <div className="mx-auto flex max-w-7xl items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <span className="block text-[10px] leading-4 text-muted-foreground">قیمت ملک</span>
+            <span className="block truncate text-xs font-black leading-5 text-primary">
+              {priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}
+            </span>
+          </div>
+          {p.contactPreference !== "MESSAGE" && (
+            <Button
+              size="sm"
+              className="min-h-11 shrink-0 px-3 text-xs"
+              onClick={() => {
+                if (!phoneRevealed) {
+                  setPhoneRevealed(true);
+                  api.post("/api/track", { propertyId: p.id, kind: "CONTACT" }).catch(() => {});
+                  return;
+                }
+                window.location.href = `tel:${p.owner.phone}`;
+              }}
+            >
+              <Phone className="h-4 w-4" />
+              <span className="max-w-24 truncate">{phoneRevealed ? faNum(p.owner.phone) : "تماس"}</span>
+            </Button>
+          )}
+          {p.contactPreference !== "CALL" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11 shrink-0 px-3 text-xs"
+              onClick={() => {
+                if (!me) { openAuth("برای ارسال پیام وارد حساب شوید"); return; }
+                api.post("/api/track", { propertyId: p.id, kind: "CONTACT" }).catch(() => {});
+                setMsgOpen(true);
+              }}
+            >
+              <MessageSquare className="h-4 w-4" /> پیام
+            </Button>
+          )}
+          <Button
+            size="icon"
+            variant="secondary"
+            className="size-11 shrink-0"
+            aria-label="درخواست بازدید ملک"
+            onClick={() => (!me ? openAuth("برای ثبت درخواست بازدید وارد حساب شوید") : setVisitOpen(true))}
+          >
+            <CalendarClock className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       {/* visit request dialog */}

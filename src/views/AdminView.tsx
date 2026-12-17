@@ -70,7 +70,7 @@ export function AdminView({ section }: { section?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="mx-auto max-w-[88rem] px-4 py-6 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-black flex items-center gap-2">
@@ -85,8 +85,8 @@ export function AdminView({ section }: { section?: string }) {
 
       <div className="flex flex-col lg:flex-row gap-5">
         {/* sidebar */}
-        <aside className="lg:w-60 shrink-0">
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0" aria-label="بخش‌های مدیریت">
+        <aside className="lg:sticky lg:top-20 lg:w-60 lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:border lg:bg-card lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
             {visibleSections.map((s) => (
               <button
                 key={s.key}
@@ -136,7 +136,7 @@ type Overview = {
   };
 };
 
-const CHART_COLORS = ["#2d7b95", "#1a8f6e", "#3fbf98", "#d4a017", "#c0392b", "#7f8c8d", "#2c3e50", "#8e44ad"];
+const CHART_COLORS = ["var(--primary)", "var(--gold-bg)", "var(--chart-2)", "var(--destructive)", "var(--muted-foreground)"];
 
 function Dashboard() {
   const overview = useQuery({
@@ -198,23 +198,23 @@ function Dashboard() {
               <AreaChart data={charts.data?.series ?? []}>
                 <defs>
                   <linearGradient id="gv" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0d5c46" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#0d5c46" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
                   </linearGradient>
                   <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#d4a017" stopOpacity={0.3} />
-                    <stop offset="100%" stopColor="#d4a017" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="var(--gold-bg)" stopOpacity={0.3} />
+                    <stop offset="100%" stopColor="var(--gold-bg)" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="date" tick={{ fontSize: 9 }} tickFormatter={(v: string) => v.slice(5)} />
                 <YAxis tick={{ fontSize: 10 }} width={32} />
                 <Tooltip contentStyle={{ direction: "rtl", fontSize: 12, borderRadius: 12 }} />
                 <Legend wrapperStyle={{ fontSize: 11, direction: "rtl" }} />
-                <Area type="monotone" dataKey="views" name="بازدید" stroke="#0d5c46" fill="url(#gv)" strokeWidth={2} />
-                <Area type="monotone" dataKey="listings" name="آگهی جدید" stroke="#d4a017" fill="url(#gl)" strokeWidth={2} />
-                <Area type="monotone" dataKey="users" name="کاربر جدید" stroke="#3fbf98" fillOpacity={0.06} fill="#3fbf98" strokeWidth={2} />
-                <Area type="monotone" dataKey="contactClicks" name="کلیک تماس" stroke="#c0392b" fillOpacity={0.05} fill="#c0392b" strokeWidth={2} />
+                <Area type="monotone" dataKey="views" name="بازدید" stroke="var(--primary)" fill="url(#gv)" strokeWidth={2} />
+                <Area type="monotone" dataKey="listings" name="آگهی جدید" stroke="var(--gold-bg)" fill="url(#gl)" strokeWidth={2} />
+                <Area type="monotone" dataKey="users" name="کاربر جدید" stroke="var(--chart-2)" fillOpacity={0.06} fill="var(--chart-2)" strokeWidth={2} />
+                <Area type="monotone" dataKey="contactClicks" name="کلیک تماس" stroke="var(--destructive)" fillOpacity={0.05} fill="var(--destructive)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

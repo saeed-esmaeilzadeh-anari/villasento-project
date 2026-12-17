@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/store";
+import { useAuth, useCompare } from "@/lib/store";
 import { useFavoriteItems } from "@/lib/favorites";
 import { faNum, priceLine, TRANSACTION_TYPE_LABELS, TRANSACTION_TYPE_COLORS } from "@/lib/fa";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   Landmark, BedDouble, Ruler, Eye, Star, Building, TreePine, Home, MapPin,
-  Heart, Share2, ChevronLeft,
+  Heart, Share2, ChevronLeft, GitCompareArrows,
 } from "lucide-react";
 import type { PropertyCardT } from "@/lib/api";
 
@@ -29,6 +29,9 @@ const TYPE_ICONS: Record<string, typeof Home> = {
 export function PropertyCard({ p, className }: { p: PropertyCardT; className?: string }) {
   const TypeIcon = TYPE_ICONS[p.type] ?? Home;
   const { me, openAuth } = useAuth();
+  const compareIds = useCompare((s) => s.ids);
+  const toggleCompareItem = useCompare((s) => s.toggle);
+  const isCompared = compareIds.includes(p.id);
   const qc = useQueryClient();
   const favoritesQuery = useFavoriteItems();
   const [fav, setFav] = useState<boolean | null>(null);
@@ -53,6 +56,19 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
       toast.error((err as Error).message);
     } finally {
       setFavBusy(false);
+    }
+  };
+
+  const toggleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const { added } = toggleCompareItem({ id: p.id, title: p.title, image: p.image });
+    if (isCompared) {
+      toast.success("از فهرست مقایسه حذف شد", { duration: 1500 });
+    } else if (added) {
+      toast.success("به فهرست مقایسه اضافه شد", { duration: 1500 });
+    } else {
+      toast.error("حداکثر چهار ملک را می‌توانید مقایسه کنید");
     }
   };
 
@@ -128,6 +144,17 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
             )}
           >
             <Heart className={cn("h-4 w-4", isFav && "fill-current")} />
+          </button>
+          <button
+            onClick={toggleCompare}
+            aria-label={isCompared ? "حذف از مقایسه" : "افزودن به مقایسه"}
+            aria-pressed={isCompared}
+            className={cn(
+              "rounded-full p-2 shadow-sm backdrop-blur transition-all active:scale-90",
+              isCompared ? "bg-primary text-primary-foreground" : "bg-white/90 text-foreground hover:bg-white"
+            )}
+          >
+            <GitCompareArrows className="h-4 w-4" />
           </button>
           <button
             onClick={share}

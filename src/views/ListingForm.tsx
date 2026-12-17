@@ -782,7 +782,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       </div>
 
       {/* stepper */}
-      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex min-w-0 items-center gap-1 overflow-x-auto pb-2 mb-4 text-xs sm:text-sm scrollbar-none" aria-label="مراحل ثبت آگهی">
+      <div className="mb-4 rounded-2xl border bg-muted/30 p-2 sm:p-3"><div className="flex items-center justify-between gap-2 px-1 pb-2"><span className="text-xs font-black">مرحله {faNum(step + 1)} از {faNum(STEPS.length)}</span><span className="text-[10px] text-muted-foreground">{STEPS[step]}</span></div><div role="progressbar" aria-label="پیشرفت مراحل ثبت آگهی" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-valuetext={`مرحله ${faNum(step + 1)} از ${faNum(STEPS.length)}: ${STEPS[step]}`} className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div></div><ol className="flex min-w-0 items-center gap-1 overflow-x-auto pb-2 mb-4 text-xs sm:text-sm scrollbar-none" aria-label="مراحل ثبت آگهی">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-1 shrink-0">
             <button

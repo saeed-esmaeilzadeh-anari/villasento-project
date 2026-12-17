@@ -75,7 +75,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-black">پنل کاربری {BRAND}</h1>
@@ -93,24 +93,26 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl">
-        <TabsList className="w-full justify-start overflow-x-auto h-auto flex-wrap gap-1 bg-transparent p-0">
+      <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl" className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+        <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl border bg-card p-2 lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible">
           {TABS.map((t) => (
-            <TabsTrigger key={t.key} value={t.key} className="gap-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg border">
-              <t.icon className="h-4 w-4" /> <span className="text-xs font-bold">{t.label}</span>
+            <TabsTrigger key={t.key} value={t.key} className="w-full min-w-max justify-start gap-2 rounded-lg border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground lg:min-w-0">
+              <t.icon className="h-4 w-4 shrink-0" /> <span className="text-xs font-bold">{t.label}</span>
             </TabsTrigger>
           ))}
         </TabsList>
 
-        <TabsContent value="overview" className="mt-5"><OverviewTab me={me} onGo={setTab} /></TabsContent>
-        <TabsContent value="bookings" className="mt-5"><BookingsTab /></TabsContent>
-        <TabsContent value="listings" className="mt-5"><ListingsTab /></TabsContent>
-        <TabsContent value="visits" className="mt-5"><VisitsTab /></TabsContent>
-        <TabsContent value="messages" className="mt-5"><MessagesTab /></TabsContent>
-        <TabsContent value="favorites" className="mt-5"><FavoritesTab /></TabsContent>
-        <TabsContent value="hunter" className="mt-5"><HunterTab me={me} /></TabsContent>
-        <TabsContent value="activity" className="mt-5"><ActivityTab /></TabsContent>
-        <TabsContent value="profile" className="mt-5"><ProfileTab me={me} /></TabsContent>
+        <div className="min-w-0">
+          <TabsContent value="overview" className="mt-0"><OverviewTab me={me} onGo={setTab} /></TabsContent>
+          <TabsContent value="bookings" className="mt-0"><BookingsTab /></TabsContent>
+          <TabsContent value="listings" className="mt-0"><ListingsTab /></TabsContent>
+          <TabsContent value="visits" className="mt-0"><VisitsTab /></TabsContent>
+          <TabsContent value="messages" className="mt-0"><MessagesTab /></TabsContent>
+          <TabsContent value="favorites" className="mt-0"><FavoritesTab /></TabsContent>
+          <TabsContent value="hunter" className="mt-0"><HunterTab me={me} /></TabsContent>
+          <TabsContent value="activity" className="mt-0"><ActivityTab /></TabsContent>
+          <TabsContent value="profile" className="mt-0"><ProfileTab me={me} /></TabsContent>
+        </div>
       </Tabs>
     </div>
   );

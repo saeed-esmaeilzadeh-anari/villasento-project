@@ -145,7 +145,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
         <span className="text-foreground">{p.city ?? p.region?.name ?? p.typeLabel}</span>
       </nav>
 
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-border/70 bg-card p-4 shadow-sm md:p-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border font-bold bg-primary/10 text-primary border-primary/20">{TRANSACTION_TYPE_LABELS[p.transactionType]}</Badge>
@@ -252,7 +252,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           )}
 
           {/* price card */}
-          <div className="rounded-2xl border bg-card p-5">
+          <div className="rounded-2xl border border-primary/15 bg-primary/[0.035] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-xs text-muted-foreground mb-1">
@@ -268,8 +268,8 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           </div>
 
           {/* specs grid */}
-          <div className="rounded-2xl border bg-card p-5">
-            <h2 className="font-black text-sm mb-4">مشخصات ملک</h2>
+          <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
+            <h2 className="mb-4 text-sm font-black">مشخصات ملک</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
               <Spec icon={<Ruler className="h-4 w-4" />} label="متراژ زمین" value={p.landArea ? `${faNum(p.landArea)} متر` : "—"} />
               <Spec icon={<Building2 className="h-4 w-4" />} label="متراژ بنا" value={p.buildArea ? `${faNum(p.buildArea)} متر` : "—"} />
@@ -327,7 +327,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
         {/* sidebar */}
         <aside className="space-y-4">
           {/* owner card */}
-          <div className="rounded-2xl border bg-card p-5 lg:sticky lg:top-20">
+          <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-md lg:sticky lg:top-20">
             <div className="flex items-center gap-3">
               <span className="w-12 h-12 rounded-full bg-primary/10 text-primary grid place-items-center font-black overflow-hidden shrink-0">
                 {p.owner.photo

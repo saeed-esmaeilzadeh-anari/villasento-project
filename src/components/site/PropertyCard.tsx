@@ -86,7 +86,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
   return (
     <article
       className={cn(
-        "group relative rounded-2xl border bg-card overflow-hidden hover:shadow-lg hover:border-primary/30 hover:-translate-y-0.5 transition-all duration-300 flex flex-col",
+        "group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg",
         className
       )}
       aria-label={`آگهی ${p.title}`}
@@ -192,7 +192,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
         </div>
 
         {/* hover CTA */}
-        <span className="hidden md:flex items-center justify-center gap-1 text-xs font-bold text-primary opacity-0 group-hover:opacity-100 transition-opacity h-0 group-hover:h-6 overflow-hidden">
+        <span className="hidden h-6 items-center justify-center gap-1 overflow-hidden text-xs font-bold text-primary opacity-0 transition-opacity group-hover:opacity-100 md:flex">
           مشاهده جزئیات آگهی <ChevronLeft className="h-3.5 w-3.5" />
         </span>
       </div>

@@ -37,9 +37,9 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <div className={cn("rounded-2xl border bg-card/95 backdrop-blur shadow-xl", compact ? "p-3" : "p-4 md:p-5")} dir="rtl">
+    <div className={cn("rounded-2xl border border-border/80 bg-card/95 shadow-xl backdrop-blur", compact ? "p-3" : "p-3.5 md:p-4")} dir="rtl">
       {/* transaction type */}
-      <div className="flex flex-wrap gap-1.5 mb-3" role="tablist" aria-label="نوع معامله">
+      <div className="mb-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 scrollbar-thin" role="tablist" aria-label="نوع معامله">
         {TTS.map((t) => (
           <button
             key={t}
@@ -47,8 +47,8 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
             aria-selected={tt === t}
             onClick={() => set({ tt: tt === t ? "" : t })}
             className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
-              tt === t ? "bg-primary text-primary-foreground shadow" : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              tt === t ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             {TRANSACTION_TYPE_LABELS[t]}
@@ -56,8 +56,8 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
         ))}
       </div>
 
-      <div className={cn("grid gap-3", compact ? "grid-cols-2 md:grid-cols-5" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-5")}>
-        <div className={cn("space-y-1.5", !compact && "sm:col-span-2 lg:col-span-1")}>
+      <div className={cn("grid min-w-0 gap-3", compact ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-5")}>
+        <div className={cn("min-w-0 space-y-1.5", !compact && "col-span-2 lg:col-span-1")}>
           <label className="block w-full text-[11px] text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> منطقه / روستا</label>
           <RegionCombobox
             value={regionSlug ? { id: regionSlug, name: regionName, nameEn: regionSlug, typeLabel: "", path: "", lat: null, lng: null, geoStatus: "VERIFIED" } : null}

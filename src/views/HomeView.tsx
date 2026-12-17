@@ -110,7 +110,7 @@ export function HomeView() {
             خرید، فروش، رهن و اجاره باغ، ویلا و خانه؛ با اطلاعات روشن و آگهی‌های بررسی‌شده.
           </p>
 
-          <div id="home-search" className="mx-auto mt-7 max-w-4xl">
+          <div id="home-search" className="mx-auto mt-7 max-w-6xl">
             <SearchBox />
           </div>
 

@@ -328,7 +328,8 @@ export function SearchView() {
       <div className="flex min-w-0 gap-4 lg:gap-5">
         {/* sidebar filters (desktop) */}
         <aside className="hidden lg:block w-72 shrink-0">
-          <div className="sticky top-20 rounded-2xl border bg-card p-4 max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin">
+          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-sm scrollbar-thin">
+
             <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} selectedRegionOptions={selectedRegionOptions} />
           </div>
         </aside>

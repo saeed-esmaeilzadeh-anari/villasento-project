@@ -8,7 +8,7 @@ import { SearchBox } from "@/components/site/SearchBox";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import VilasentoFreeAdBanner from "@/components/site/VilasentoFreeAdBanner";
 import { useSeo, organizationJsonLd, faqJsonLd } from "@/lib/seo";
-import { faNum, BRAND, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS } from "@/lib/fa";
+import { faNum, BRAND, TRANSACTION_TYPE_LABELS } from "@/lib/fa";
 import { cityNameToSlug } from "@/lib/placeSlug";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +19,7 @@ import {
   Accordion, AccordionContent, AccordionItem, AccordionTrigger,
 } from "@/components/ui/accordion";
 import {
-  TreePine, Building, Home as HomeIcon, ShieldCheck, FileCheck, Users, Search,
+  TreePine, Building, Home as HomeIcon, FileCheck, Users, Search, GitCompareArrows, KeyRound,
   Phone, ArrowLeft, Star, MapPin, Landmark, Newspaper, BadgeCheck, ChevronLeft,
   PlusCircle, Sparkles,
 } from "lucide-react";
@@ -37,25 +37,23 @@ type HomeData = {
   cities?: { name: string; count: number }[];
   mainRegions?: { id: string; name: string; slug: string; typeLabel: string; count: number; lat: number | null; lng: number | null; geoStatus: string }[];
   demoMode?: boolean;
-  stats: Record<string, number>;
   social: { label: string; url: string }[];
   site: { name: string; tagline: string; supportPhone: string; email: string; address: string };
 };
 
-const TYPE_META: Record<string, { icon: typeof HomeIcon; desc: string }> = {
-  GARDEN: { icon: TreePine, desc: "باغ‌های تفریحی و کشاورزی با سند معتبر" },
-  VILLA: { icon: HomeIcon, desc: "ویلاهای مدرن و سنتی در بهترین مناطق" },
-  GARDEN_VILLA: { icon: Building, desc: "ترکیب باغ و ویلا برای زندگی و سرمایه‌گذاری" },
-  HOUSE: { icon: HomeIcon, desc: "خانه‌های ویلایی مسکونی" },
-  APARTMENT: { icon: Building, desc: "آپارتمان‌های مسکونی رهن و اجاره" },
-  LAND: { icon: Landmark, desc: "زمین و کلنگی با پتانسیل ساخت" },
-};
-
 const SERVICES = [
-  { icon: ShieldCheck, title: "آگهی‌های تأییدشده", desc: "هر آگهی پیش از انتشار توسط کارشناسان بررسی می‌شود تا اطلاعات تماس، تصاویر و قیمت واقعی باشند." },
-  { icon: FileCheck, title: "شفافیت سند", desc: "نوع سند، متراژ و سال ساخت در هر آگهی به‌صورت استاندارد درج می‌شود تا با خیال راحت مقایسه کنید." },
-  { icon: Users, title: "مشاوران معتمد", desc: "مشاوران املاک دارای پروانه فعال با سابقه تأییدشده؛ درخواست بازدید شما به کارشناس مربوطه تخصیص می‌یابد." },
-  { icon: Search, title: "جستجوی هوشمند", desc: "فیلترهای دقیق نوع معامله، قیمت، متراژ و امکانات — همه فیلترها سمت سرور اعمال می‌شوند." },
+  { icon: Search, title: "جستجوی دقیق", desc: "نوع معامله، محدوده، قیمت و متراژ را مشخص کنید تا گزینه‌ها را متناسب با نیازتان پیدا کنید." },
+  { icon: FileCheck, title: "جزئیات قابل مقایسه", desc: "مشخصات ثبت‌شده هر ملک را کنار هم ببینید و انتخاب آگاهانه‌تری داشته باشید." },
+  { icon: GitCompareArrows, title: "مقایسه ملک‌ها", desc: "چند گزینه را به فهرست مقایسه اضافه کنید و تفاوت مشخصاتشان را یکجا بررسی کنید." },
+  { icon: Users, title: "درخواست بازدید", desc: "برای پیگیری ملک موردنظرتان، درخواست بازدید را از صفحه همان آگهی ثبت کنید." },
+];
+
+const HOME_CATEGORIES = [
+  { title: "خرید ویلا", description: "ویلاهای مسکونی و تفریحی", icon: HomeIcon, href: "/search?tt=SALE&types=VILLA" },
+  { title: "خرید باغ‌ویلا", description: "باغ‌ویلا برای زندگی یا تفریح", icon: Building, href: "/search?tt=SALE&types=GARDEN_VILLA" },
+  { title: "اجاره ویلا", description: "گزینه‌های اجاره ویلا", icon: HomeIcon, href: "/search?tt=RENT&types=VILLA" },
+  { title: "رهن و اجاره", description: "ملک‌های رهن و اجاره", icon: KeyRound, href: "/search?tt=RAHN_RENT&types=VILLA" },
+  { title: "خرید زمین", description: "زمین‌های ثبت‌شده در آگهی‌ها", icon: Landmark, href: "/search?tt=SALE&types=LAND" },
 ];
 
 export function HomeView() {
@@ -67,22 +65,21 @@ export function HomeView() {
 
   useSeo({
     title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
-    description: "مرجع تخصصی املاک تفریحی و مسکونی؛ آگهی‌های تأییدشده فروش، رهن کامل، رهن و اجاره باغ، ویلا و باغ‌ویلا با مشاوران معتمد و درخواست بازدید آنلاین.",
+    description: "مرجع جستجوی املاک تفریحی و مسکونی؛ خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا با فیلترهای کاربردی و امکان درخواست بازدید آنلاین.",
     path: "/",
-    jsonLd: organizationJsonLd(data?.site.supportPhone ?? "09356966365", data?.site.address ?? "تهران"),
+    jsonLd: organizationJsonLd(data?.site.supportPhone, data?.site.address),
     jsonLdExtra: data?.faqs?.length
       ? [{ id: "vs-jsonld-faq", data: faqJsonLd(data.faqs.map((f) => ({ question: f.question, answer: f.answer }))) }]
       : [],
   });
 
   const banners = (position: string) => data?.banners.filter((b) => b.position === position) ?? [];
-  const typeCount = (t: string) => data?.byType.find((x) => x.type === t)?.count ?? 0;
   const topBanner = banners("HOME_TOP")[0];
 
   return (
     <div className="min-h-0">
       {/* ═══════════ Hero — cinematic garden villa ═══════════ */}
-      <section className="relative overflow-hidden">
+      <section className="relative isolate min-h-[27rem] overflow-hidden bg-[var(--forest-deep)] md:min-h-[34rem]">
         {/* background photo (decorative, fixed asset in /public) */}
         <div className="absolute inset-0" aria-hidden>
           <Image
@@ -97,63 +94,69 @@ export function HomeView() {
           <div className="absolute inset-x-0 top-0 h-24 vs-veil-top" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 pt-10 pb-10 text-center md:pt-16 md:pb-12">
-          <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs md:text-sm font-bold text-white">
-            <Sparkles className="h-4 w-4 text-gold-bright" />
-            سامانه تخصصی املاک تفریحی و مسکونی
-          </span>
+        <div className="relative mx-auto flex min-h-[27rem] max-w-7xl items-center px-4 py-12 md:min-h-[34rem] md:py-16">
+          <div className="max-w-3xl text-right">
+            <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-white md:text-sm">
+              <Sparkles className="h-4 w-4 text-gold-bright" />
+              خانه‌ای برای انتخاب‌های بهتر
+            </span>
 
-          <h1 className="mt-5 text-balance text-[26px] font-black leading-[1.5] text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)] md:text-5xl md:leading-[1.4]">
-            انتخاب مطمئن ملک، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-white/90 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)] md:text-lg">
-            خرید، فروش، رهن و اجاره باغ، ویلا و خانه؛ با اطلاعات روشن و آگهی‌های بررسی‌شده.
-          </p>
+            <h1 className="mt-5 max-w-2xl text-balance text-[30px] font-black leading-[1.55] text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)] md:text-5xl md:leading-[1.45]">
+              مقصد آرامش شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-sm leading-8 text-white/90 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)] md:text-lg">
+              برای خرید، اجاره یا تجربه اقامتی متفاوت، باغ‌ها و ویلاهای ویلاسنتو را جستجو کنید.
+            </p>
 
-          <div id="home-search" className="mx-auto mt-7 max-w-6xl">
-            <SearchBox />
-          </div>
-
-          <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              to="/new-listing"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-gold px-7 py-3.5 text-sm md:text-base font-black text-white shadow-lg hover:brightness-95 hover:-translate-y-0.5 transition-all"
-            >
-              <PlusCircle className="h-5 w-5" />
-              ثبت آگهی رایگان
-            </Link>
-            <Link
-              to="/search"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl vs-glass px-7 py-3.5 text-sm md:text-base font-black text-white hover:bg-white/25 transition-colors"
-            >
-              <Search className="h-5 w-5" />
-              جستجوی املاک
-            </Link>
-          </div>
-
-          {/* quick categories — glass tiles over the photo */}
-          <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 max-w-4xl mx-auto">
-            {(data?.byType?.length ? data.byType : Object.keys(TYPE_META).map((t) => ({ type: t, count: 0 }))).slice(0, 6).map(({ type }) => {
-              const meta = TYPE_META[type] ?? TYPE_META.VILLA;
-              const Icon = meta.icon;
-              return (
-                <Link
-                  key={type}
-                  to={`/search?types=${type}`}
-                  className="group flex flex-col items-center gap-1.5 rounded-2xl border border-white/20 bg-black/20 p-3 text-white transition-colors hover:bg-black/35"
-                  title={meta.desc}
-                >
-                  <span className="rounded-xl bg-white/10 p-2.5 text-gold-bright transition-colors group-hover:bg-white group-hover:text-[var(--forest)]">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="text-xs font-bold">{PROPERTY_TYPE_LABELS[type] ?? type}</span>
-                  {data && <span className="text-[10px] text-white/75">{faNum(typeCount(type))} آگهی</span>}
-                </Link>
-              );
-            })}
+            <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+              <Link
+                to="/new-listing"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gold px-6 py-3 text-sm font-black text-white shadow-lg transition-all hover:-translate-y-0.5 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--forest-deep)] md:text-base"
+              >
+                <PlusCircle className="h-5 w-5" />
+                ثبت آگهی رایگان
+              </Link>
+              <Link
+                to="/search"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-6 py-3 text-sm font-black text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:text-base"
+              >
+                <Search className="h-5 w-5" />
+                مشاهده همه ملک‌ها
+              </Link>
+            </div>
           </div>
         </div>
       </section>
+
+      <div id="home-search" className="relative z-10 mx-auto -mt-6 max-w-7xl px-4 md:-mt-8">
+        <SearchBox />
+      </div>
+
+      <div className="mx-auto max-w-7xl px-4 pt-10">
+        <section>
+          <SectionTitle title="از کجا شروع کنیم؟" desc="مسیر جستجو را با نوع معامله موردنظرتان انتخاب کنید" />
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {HOME_CATEGORIES.map(({ title, description, icon: Icon, href }) => (
+              <Link
+                key={href}
+                to={href}
+                className="group flex min-h-36 items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-bold text-sm text-foreground">{title}</span>
+                  <span className="mt-1 block text-xs leading-6 text-muted-foreground">{description}</span>
+                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary">
+                    جستجو <ChevronLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
 
       {/* ── top banner (CMS-managed — unchanged) ── */}
       {topBanner && (
@@ -210,8 +213,8 @@ export function HomeView() {
               </div>
               <h2 className="text-lg md:text-xl font-black mt-2.5 leading-relaxed">اقامتگاه‌های قابل رزرو ویلاسنتو</h2>
               <p className="text-xs md:text-sm text-muted-foreground leading-7 mt-1.5 max-w-2xl">
-                ویلا و باغ‌ویلا با قیمت واقعی هر شب، انتخاب تاریخ ورود/خروج با تقویم شمسی، انتخاب نفرات،
-                نقشه نشان با مختصات تأییدشده و رزرو تضمینی — تجربه‌ای حرفه‌ای برای اجاره روزانه.
+                ویلا و باغ‌ویلا با قیمت هر شب، انتخاب تاریخ ورود و خروج با تقویم شمسی، انتخاب نفرات،
+                نقشه نشان و جزئیات اقامتگاه برای برنامه‌ریزی اجاره روزانه.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2 shrink-0">
@@ -259,28 +262,6 @@ export function HomeView() {
           isLoading={isLoading}
         />
 
-        {/* ── quick transaction landings (internal linking) ── */}
-        <section>
-          <SectionTitle title="دسترسی سریع بر اساس نوع معامله" desc="صفحات تخصصی خرید، فروش، رهن و اجاره" />
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 mt-5">
-            {[
-              { label: "خرید ویلا", href: "/l/buy-villa" },
-              { label: "فروش ویلا", href: "/l/sell-villa" },
-              { label: "رهن و اجاره ویلا", href: "/l/rent-villa" },
-              { label: "خرید باغ", href: "/l/buy-garden" },
-              { label: "خرید خانه و آپارتمان", href: "/l/buy-house" },
-              { label: "رهن و اجاره خانه", href: "/l/rent-house" },
-              { label: "خرید زمین و کلنگی", href: "/l/buy-land" },
-              { label: "ویلا شمال", href: "/l/villas-north" },
-            ].map((x) => (
-              <a key={x.href} href={x.href} className="group flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-sm font-bold hover:border-gold/60 hover:text-gold transition-colors">
-                {x.label}
-                <ArrowLeft className="h-4 w-4 text-muted-foreground group-hover:text-gold transition-colors" />
-              </a>
-            ))}
-          </div>
-        </section>
-
         {/* ── cities (internal linking + local SEO) ── */}
         {!!data?.cities?.length && (
           <section>
@@ -297,7 +278,7 @@ export function HomeView() {
 
         {/* ── Services ── */}
         <section>
-          <SectionTitle title="خدمات ویلاسنتو" desc="چرا معامله در ویلاسنتو مطمئن‌تر است؟" />
+          <SectionTitle title="ابزارهای انتخاب و پیگیری" desc="امکاناتی برای پیدا کردن و بررسی ملک موردنظرتان" />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-5">
             {SERVICES.map((s) => (
               <Card key={s.title} className="border hover:border-gold/50 transition-colors">
@@ -337,22 +318,25 @@ export function HomeView() {
           </div>
         </section>
 
-        {/* ── Stats — deep forest panel with gold numerals ── */}
-        <section className="vs-stats rounded-3xl text-white p-8 md:p-10 shadow-lg">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            {[
-              { label: "آگهی فعال", value: data?.stats.listings },
-              { label: "مشاور و کارشناس", value: data?.stats.agents },
-              { label: "شهر تحت پوشش", value: data?.stats.cities },
-              { label: "معامله موفق", value: data?.stats.deals },
-            ].map((s) => (
-              <div key={s.label}>
-                <div className="text-2xl md:text-3xl font-black text-gold-bright">{s.value != null ? `${faNum(Number(s.value) > 1000 ? Number(s.value).toLocaleString("en-US") : s.value).replace(/,/g, "٬")}+` : "—"}</div>
-                <div className="text-xs opacity-85 mt-1">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </section>
+        {data?.byTransactionType.some((item) => item.count > 0) && (
+          <section className="rounded-3xl bg-[var(--forest-deep)] p-6 text-white shadow-lg md:p-9">
+            <div className="[&_h2]:text-white [&_p]:text-white/70">
+              <SectionTitle title="آگهی‌های منتشرشده بر اساس معامله" desc="تعداد آگهی‌های فعال بر اساس اطلاعات ثبت‌شده در ویلاسنتو" />
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {data.byTransactionType.filter((item) => item.count > 0).map((item) => (
+                <Link
+                  key={item.tt}
+                  to={`/search?tt=${encodeURIComponent(item.tt)}`}
+                  className="rounded-2xl border border-white/15 bg-white/5 p-4 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright"
+                >
+                  <span className="block text-2xl font-black text-gold-bright">{faNum(item.count)}</span>
+                  <span className="mt-1 block text-xs font-bold text-white/85">{TRANSACTION_TYPE_LABELS[item.tt] ?? item.tt}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── About (real content) ── */}
         <section className="max-w-4xl">
@@ -362,7 +346,7 @@ export function HomeView() {
               ویلاسنتو (VillaSento) پلتفرم آنلاین املاک تفریحی و مسکونی برای خرید و فروش، رهن کامل و رهن و اجاره باغ، ویلا، باغ‌ویلا، خانه ویلایی و آپارتمان است؛ با تمرکز تخصصی بر محدوده جاده سنتو (جاده قدیم قوچان)، رضویه، ناظریه، چهارفصل و روستاهای اطراف مشهد. هدف ما ساده‌تر و مطمئن‌تر کردن مسیر معامله ملک است؛ از جستجوی دقیق با فیلترهای قیمت، متراژ و امکانات تا تماس مستقیم با مالک یا مشاور و ثبت درخواست بازدید آنلاین.
             </p>
             <p>
-              هر آگهی پیش از انتشار توسط کارشناسان بررسی می‌شود و مشخصات کلیدی مانند متراژ زمین و بنا، تعداد اتاق، سال ساخت و وضعیت سند به‌صورت استاندارد درج می‌شود. اگر مالک هستید، آگهی خود را رایگان ثبت کنید؛ اگر خریدار یا مستأجر هستید، از صفحات تخصصی <a className="text-primary hover:underline" href="/l/buy-villa">خرید ویلا</a>، <a className="text-primary hover:underline" href="/l/rent-villa">رهن و اجاره ویلا</a> و <a className="text-primary hover:underline" href="/l/buy-garden">خرید باغ</a> شروع کنید.
+              جزئیات هر آگهی را بررسی کنید و گزینه‌ها را با توجه به متراژ، تعداد اتاق، سال ساخت و وضعیت سند (در صورت ثبت‌شدن) بسنجید. اگر مالک هستید، آگهی خود را رایگان ثبت کنید؛ اگر خریدار یا مستأجر هستید، از صفحات تخصصی <a className="text-primary hover:underline" href="/l/buy-villa">خرید ویلا</a>، <a className="text-primary hover:underline" href="/l/rent-villa">رهن و اجاره ویلا</a> و <a className="text-primary hover:underline" href="/l/buy-garden">خرید باغ</a> شروع کنید.
             </p>
           </div>
         </section>
@@ -387,15 +371,17 @@ export function HomeView() {
           <div>
             <h3 className="font-black text-lg">مشاوره رایگان معامله</h3>
             <p className="text-sm text-muted-foreground mt-1.5 leading-6">
-              کارشناسان ویلاسنتو برای خرید، فروش، رهن و اجاره همراه شما هستند — شنبه تا پنجشنبه ۹ تا ۱۸
+              برای پرسش درباره خرید، فروش، رهن و اجاره، با ویلاسنتو در ارتباط باشید.
             </p>
           </div>
           <div className="flex gap-2">
-            <Button size="lg" asChild>
-              <a href={`tel:${(data?.site.supportPhone ?? "09356966365").replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`}>
-                <Phone className="h-4 w-4" /> {data?.site.supportPhone ? faNum(data.site.supportPhone) : "۰۹۳۵۶۹۶۶۳۶۵"}
-              </a>
-            </Button>
+            {data?.site.supportPhone && (
+              <Button size="lg" asChild>
+                <a href={`tel:${data.site.supportPhone.replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`}>
+                  <Phone className="h-4 w-4" /> {faNum(data.site.supportPhone)}
+                </a>
+              </Button>
+            )}
             <Button size="lg" variant="outline" asChild>
               <Link to="/page/contact">تماس با ما</Link>
             </Button>
@@ -466,7 +452,7 @@ function AgentsSection() {
   if (!data?.items.length) return null;
   return (
     <section>
-      <SectionTitle title="مشاوران املاک ویلاسنتو" desc="با کارشناسان دارای پروانه فعال" icon={<Users className="h-5 w-5 text-primary" />} />
+      <SectionTitle title="مشاوران املاک ویلاسنتو" desc="اطلاعات و آگهی‌های مشاوران حاضر در ویلاسنتو" icon={<Users className="h-5 w-5 text-primary" />} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-5">
         {data.items.slice(0, 3).map((a) => (
           <Card key={a.id} className="hover:border-gold/50 transition-colors">

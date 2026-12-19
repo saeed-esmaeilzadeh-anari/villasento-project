@@ -123,7 +123,7 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
       </div>
       {!compact && (
         <p className="text-[11px] text-muted-foreground mt-2.5">
-          جستجوی تخصصی محدوده جاده سنتو، رضویه، ناظریه و چهارفصل · آگهی‌های تأییدشده {BRAND}
+          جستجو در محدوده جاده سنتو، رضویه، ناظریه و چهارفصل · آگهی‌های ثبت‌شده در {BRAND}
         </p>
       )}
     </div>

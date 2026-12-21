@@ -29,12 +29,13 @@ export const MAP_DEFAULT_LIGHT_STYLE: string = OPENFREEMAP_STYLE_URLS.positron;
 export const MAP_DEFAULT_DARK_STYLE: string = OPENFREEMAP_STYLE_URLS.dark;
 
 /**
- * RTL text shaping plugin (Persian/Arabic labels). MapLibre needs an external
- * plugin for correct glyph shaping; jsdelivr is used because it is reachable
- * from Iranian networks, and the URL stays overridable per deployment.
+ * RTL text shaping plugin (Persian/Arabic labels). MapLibre 5.x pairs with
+ * rtl-text 0.3.0 (maplibre-gl@5.24 setRTLTextPlugin(url, lazy)). jsdelivr is
+ * used because it is reachable from Iranian networks, and the URL stays
+ * overridable per deployment via MAP_RTL_PLUGIN_URL.
  */
 export const MAP_DEFAULT_RTL_PLUGIN_URL =
-  "https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js";
+  "https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js";
 
 export const MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles data from OpenStreetMap contributors";
 

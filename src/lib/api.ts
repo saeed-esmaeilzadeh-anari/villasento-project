@@ -193,6 +193,10 @@ export type PropertyDetailT = PropertyCardT & {
   images: string[];
   /** Per-image Persian alt texts (AI Growth Engine); optional for older cached payloads. */
   imageAlts?: string[];
+  /** Approximate user-drawn boundary (GeoJSON Polygon JSON) — display-only sketch, never cadastral. */
+  boundaryGeoJson?: string | null;
+  /** Server-computed geodesic area (m²) of the boundary at save time. */
+  boundaryAreaM2?: number | null;
   /** Present only for ADMIN/SUPER_ADMIN edit sessions; never exposed to public visitors. */
   adminEditableContactName?: string | null;
   adminEditableContactPhone?: string | null;

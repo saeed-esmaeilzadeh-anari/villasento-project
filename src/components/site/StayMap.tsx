@@ -6,7 +6,7 @@
  * - مارکرهای قیمت DOM برای اقامتگاه‌های تکی (سبک جاباما)
  * - همگام‌سازی دوطرفه با لیست: hover/کلیک کارت ⇄ مارکر
  * - «جستجوی این ناحیه» با bbox واقعی viewport
- * - بدون مختصات/بدون کلید API هرگز نمی‌شکند (fallback OSM)
+ * - بدون مختصات/بدون کلید API هرگز نمی‌شکند (fallback رستری امن)
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,6 +23,7 @@ export type StayMapPin = {
   title: string;
   price: number; // nightly base price (toman)
   image: string | null;
+  slug?: string | null; // used for the popup detail link (/stay/{slug})
 };
 
 export type MapBBox = { minLat: number; maxLat: number; minLng: number; maxLng: number };
@@ -78,6 +79,7 @@ export function StayMap({
 }) {
   const apiRef = useRef<MapLibreApi | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
+  const popupRef = useRef<MLPopup | null>(null);
   const fittedRef = useRef(false);
   const lastDataSig = useRef("");
   const [ready, setReady] = useState(false);
@@ -97,16 +99,90 @@ export function StayMap({
     onSearchBoundsRef.current = onSearchBounds;
   }, [pins, selectedId, onSelectPin, onHoverPin, onSearchBounds]);
 
+  const makeStayPopupContent = useCallback((pin: StayMapPin, href: string): HTMLDivElement => {
+    const root = document.createElement("div");
+    root.dir = "rtl";
+    root.style.minWidth = "180px";
+    root.style.maxWidth = "240px";
+    root.style.fontFamily = "inherit";
+
+    if (pin.image && (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))) {
+      const image = document.createElement("img");
+      image.src = pin.image;
+      image.alt = "تصویر " + pin.title;
+      image.loading = "lazy";
+      image.style.width = "100%";
+      image.style.height = "110px";
+      image.style.objectFit = "cover";
+      image.style.borderRadius = "9px";
+      image.style.marginBottom = "7px";
+      root.appendChild(image);
+    }
+
+    const title = document.createElement("a");
+    title.href = href;
+    title.textContent = pin.title?.trim() || "اقامتگاه";
+    title.style.display = "block";
+    title.style.color = "#17232a";
+    title.style.fontWeight = "900";
+    title.style.fontSize = "13px";
+    title.style.lineHeight = "1.8";
+    title.style.textDecoration = "none";
+    root.appendChild(title);
+
+    if (pin.price > 0) {
+      const price = document.createElement("div");
+      price.textContent = `${faNum(pin.price.toLocaleString("en-US").replace(/,/g, "٬"))} تومان / شب`;
+      price.style.color = "#226f87";
+      price.style.fontSize = "12px";
+      price.style.fontWeight = "900";
+      price.style.marginTop = "5px";
+      root.appendChild(price);
+    }
+
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "مشاهده اقامتگاه";
+    link.style.display = "inline-block";
+    link.style.marginTop = "8px";
+    link.style.padding = "4px 10px";
+    link.style.border = "1px solid #226f87";
+    link.style.borderRadius = "8px";
+    link.style.color = "#226f87";
+    link.style.fontWeight = "800";
+    link.style.fontSize = "11px";
+    link.style.textDecoration = "none";
+    root.appendChild(link);
+    return root;
+  }, []);
+
+  const openStayPopup = useCallback((pin: StayMapPin) => {
+    const api = apiRef.current;
+    if (!api) return;
+    popupRef.current?.remove();
+    popupRef.current = null;
+    const href = `/stay/${encodeURIComponent(pin.slug || pin.id)}`;
+    popupRef.current = new api.lib.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "250px",
+      offset: 12,
+    })
+      .setLngLat([pin.lng, pin.lat])
+      .setDOMContent(makeStayPopupContent(pin, href))
+      .addTo(api.map);
+  }, [makeStayPopupContent]);
+
   const makePinEl = useCallback((pin: StayMapPin): HTMLDivElement => {
     const el = document.createElement("div");
     el.className = "vs-pill";
     el.innerHTML = `<span>${compactFaPrice(pin.price)}</span>`;
     el.title = pin.title;
-    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); openStayPopup(pin); });
     el.addEventListener("mouseenter", () => onHoverRef.current?.(pin.id));
     el.addEventListener("mouseleave", () => onHoverRef.current?.(null));
     return el;
-  }, []);
+  }, [openStayPopup]);
 
   const makeClusterEl = useCallback((count: number): HTMLDivElement => {
     const el = document.createElement("div");

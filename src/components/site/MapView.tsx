@@ -19,7 +19,18 @@ export type MapPin = {
   href?: string;
 };
 
-export type MapBBox = { minLat: number; maxLat: number; minLng: number; maxLng: number };
+export type MapBBox = {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+};
+
+/** Approximate property boundary overlay (GeoJSON ring or {ring, areaM2}). */
+export type MapBoundary =
+  | { ring: LngLatRing; areaM2?: number | null }
+  | LngLatRing
+  | null;
 
 export const SANTOO_FALLBACK_BBOX: MapBBox = {
   minLat: 36.4665,
@@ -56,10 +67,16 @@ function getBounds(map: MapLibreApi["map"]): MapBBox {
 
 function getPropertyHref(pin: MapPin): string {
   const legacy = pin.href?.startsWith("#/") ? pin.href.slice(1) : pin.href;
-  return legacy?.startsWith("/property/") ? legacy : "/property/" + encodeURIComponent(pin.id);
+  return legacy?.startsWith("/property/")
+    ? legacy
+    : "/property/" + encodeURIComponent(pin.id);
 }
 
-function makeMarkerElement(label: string, color: string, className = "vs-map-pin"): HTMLButtonElement {
+function makeMarkerElement(
+  label: string,
+  color: string,
+  className = "vs-map-pin"
+): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
   element.className = className;
@@ -78,7 +95,10 @@ function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
   root.style.maxWidth = "260px";
   root.style.fontFamily = "inherit";
 
-  if (pin.image && (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))) {
+  if (
+    pin.image &&
+    (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))
+  ) {
     const image = document.createElement("img");
     image.src = pin.image;
     image.alt = pin.title ? "تصویر " + pin.title : "تصویر آگهی ملک";
@@ -158,6 +178,8 @@ export function MapView({
   initialBounds,
   enableRegionSearch = true,
   focus,
+  boundary = null,
+  onPickClear,
 }: {
   pins?: MapPin[];
   center?: [number, number];
@@ -174,6 +196,10 @@ export function MapView({
   initialBounds?: MapBBox | null;
   enableRegionSearch?: boolean;
   focus?: { lat: number; lng: number; zoom?: number } | null;
+  /** approximate property boundary (GeoJSON polygon ring) to overlay */
+  boundary?: MapBoundary;
+  /** picker mode: clears the selected position (clear button rendered when provided) */
+  onPickClear?: () => void;
 }) {
   const apiRef = useRef<MapLibreApi | null>(null);
   const markerEntriesRef = useRef<MarkerEntry[]>([]);
@@ -200,14 +226,28 @@ export function MapView({
     pinsRef.current = pins ?? [];
     pickedRef.current = picked ?? null;
     selectedRef.current = selectedId ?? null;
+    boundaryRef.current = boundary;
     onPickRef.current = onPick;
     onSelectRef.current = onSelect;
     onBoundsChangeRef.current = onBoundsChange;
     onSearchAreaRef.current = onSearchArea;
-  }, [pins, picked, selectedId, onPick, onSelect, onBoundsChange, onSearchArea]);
+  }, [
+    pins,
+    picked,
+    selectedId,
+    boundary,
+    onPick,
+    onSelect,
+    onBoundsChange,
+    onSearchArea,
+  ]);
 
   const removePickedMarker = useCallback(() => {
-    try { pickedMarkerRef.current?.remove(); } catch { /* map already disposed */ }
+    try {
+      pickedMarkerRef.current?.remove();
+    } catch {
+      /* map already disposed */
+    }
     pickedMarkerRef.current = null;
   }, []);
 
@@ -230,114 +270,220 @@ export function MapView({
     selectedOverlayRef.current?.remove();
     selectedOverlayRef.current = null;
 
-    if (picker || !list.length) return;
+      if (picker || !list.length) return;
 
-    const map = api.map;
-    const cell = Math.max(360 / Math.pow(2, map.getZoom() + 2), 0.0008);
-    const buckets = new Map<string, MapPin[]>();
-    for (const pin of list) {
-      if (!Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) continue;
-      const key = String(Math.round(pin.lat / cell)) + ":" + String(Math.round(pin.lng / cell));
-      const bucket = buckets.get(key) ?? [];
-      bucket.push(pin);
-      buckets.set(key, bucket);
-    }
+      const map = api.map;
+      const cell = Math.max(360 / Math.pow(2, map.getZoom() + 2), 0.0008);
+      const buckets = new Map<string, MapPin[]>();
+      for (const pin of list) {
+        if (!Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) continue;
+        const key =
+          String(Math.round(pin.lat / cell)) +
+          ":" +
+          String(Math.round(pin.lng / cell));
+        const bucket = buckets.get(key) ?? [];
+        bucket.push(pin);
+        buckets.set(key, bucket);
+      }
 
-    for (const bucket of buckets.values()) {
-      if (bucket.length > 1) {
-        const lat = bucket.reduce((sum, pin) => sum + pin.lat, 0) / bucket.length;
-        const lng = bucket.reduce((sum, pin) => sum + pin.lng, 0) / bucket.length;
-        const element = makeMarkerElement(faNum(bucket.length), "#2d7b95", "vs-map-cluster");
-        const marker = new api.lib.Marker({ element, anchor: "center" })
-          .setLngLat([lng, lat])
+      for (const bucket of buckets.values()) {
+        if (bucket.length > 1) {
+          const lat =
+            bucket.reduce((sum, pin) => sum + pin.lat, 0) / bucket.length;
+          const lng =
+            bucket.reduce((sum, pin) => sum + pin.lng, 0) / bucket.length;
+          const element = makeMarkerElement(
+            faNum(bucket.length),
+            "#2d7b95",
+            "vs-map-cluster"
+          );
+          const marker = new api.lib.Marker({ element, anchor: "center" })
+            .setLngLat([lng, lat])
+            .addTo(map);
+          element.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const lats = bucket.map((pin) => pin.lat);
+            const lngs = bucket.map((pin) => pin.lng);
+            map.fitBounds(
+              [
+                [Math.min(...lngs), Math.min(...lats)],
+                [Math.max(...lngs), Math.max(...lats)],
+              ],
+              {
+                padding: { top: 45, right: 45, bottom: 45, left: 45 },
+                maxZoom: 16,
+                duration: 450,
+              }
+            );
+          });
+          markerEntriesRef.current.push({ marker, element, id: null });
+          continue;
+        }
+
+        const pin = bucket[0];
+        const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
+        const label = pin.price?.trim() || style.label;
+        const element = makeMarkerElement(label, style.color);
+        const marker = new api.lib.Marker({
+          element,
+          anchor: "bottom",
+          offset: [0, -4],
+        })
+          .setLngLat([pin.lng, pin.lat])
           .addTo(map);
         element.addEventListener("click", (event) => {
           event.stopPropagation();
-          const lats = bucket.map((pin) => pin.lat);
-          const lngs = bucket.map((pin) => pin.lng);
-          map.fitBounds(
-            [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-            { padding: { top: 45, right: 45, bottom: 45, left: 45 }, maxZoom: 16, duration: 450 }
-          );
+          selectedRef.current = pin.id;
+          onSelectRef.current?.(pin.id);
+          popupRef.current?.remove();
+          popupRef.current = new api.lib.Popup({
+            closeButton: true,
+            closeOnClick: true,
+            maxWidth: "270px",
+            offset: 15,
+          })
+            .setLngLat([pin.lng, pin.lat])
+            .setDOMContent(makePopupContent(pin, style.color))
+            .addTo(map);
         });
-        markerEntriesRef.current.push({ marker, element, id: null });
-        continue;
+        if (selectedRef.current === pin.id) element.classList.add("selected");
+        markerEntriesRef.current.push({ marker, element, id: pin.id });
       }
 
-      const pin = bucket[0];
-      const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
-      const label = pin.price?.trim() || style.label;
-      const element = makeMarkerElement(label, style.color);
-      const marker = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
-        .setLngLat([pin.lng, pin.lat])
-        .addTo(map);
-      element.addEventListener("click", (event) => {
-        event.stopPropagation();
-        selectedRef.current = pin.id;
-        onSelectRef.current?.(pin.id);
-        popupRef.current?.remove();
-        popupRef.current = new api.lib.Popup({
-          closeButton: true,
-          closeOnClick: true,
-          maxWidth: "270px",
-          offset: 15,
+      // A selected listing can be hidden inside a nearby cluster. Draw a dedicated
+      // selected marker above that cluster without rebuilding the complete map.
+      const activePin = list.find((pin) => pin.id === selectedRef.current);
+      const activeMarkerVisible =
+        activePin &&
+        markerEntriesRef.current.some((entry) => entry.id === activePin.id);
+      if (activePin && !activeMarkerVisible) {
+        const activeStyle = TYPE_STYLE[activePin.ptype ?? ""] ?? DEFAULT_STYLE;
+        const element = makeMarkerElement(
+          activePin.price?.trim() || activeStyle.label,
+          activeStyle.color,
+          "vs-map-pin selected"
+        );
+        selectedOverlayRef.current = new api.lib.Marker({
+          element,
+          anchor: "bottom",
+          offset: [0, -4],
         })
-          .setLngLat([pin.lng, pin.lat])
-          .setDOMContent(makePopupContent(pin, style.color))
+          .setLngLat([activePin.lng, activePin.lat])
           .addTo(map);
-      });
-      if (selectedRef.current === pin.id) element.classList.add("selected");
-      markerEntriesRef.current.push({ marker, element, id: pin.id });
-    }
+      }
+    },
+    [picker]
+  );
 
-    // A selected listing can be hidden inside a nearby cluster. Draw a dedicated
-    // selected marker above that cluster without rebuilding the complete map.
-    const activePin = list.find((pin) => pin.id === selectedRef.current);
-    const activeMarkerVisible = activePin && markerEntriesRef.current.some((entry) => entry.id === activePin.id);
-    if (activePin && !activeMarkerVisible) {
-      const activeStyle = TYPE_STYLE[activePin.ptype ?? ""] ?? DEFAULT_STYLE;
-      const element = makeMarkerElement(activePin.price?.trim() || activeStyle.label, activeStyle.color, "vs-map-pin selected");
-      selectedOverlayRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
-        .setLngLat([activePin.lng, activePin.lat])
-        .addTo(map);
-    }
-  }, [picker]);
+  const drawBoundary = useCallback(
+    (api: MapLibreApi, boundary: MapBoundary) => {
+      const { map } = api;
+      const sourceId = "vs-property-boundary";
+      const ring = Array.isArray(boundary) ? boundary : boundary?.ring;
+      const clear = () => {
+        try {
+          if (map.getLayer("vs-boundary-fill"))
+            map.removeLayer("vs-boundary-fill");
+          if (map.getLayer("vs-boundary-line"))
+            map.removeLayer("vs-boundary-line");
+          if (map.getSource(sourceId)) map.removeSource(sourceId);
+        } catch {
+          /* map already disposed */
+        }
+      };
+      if (!ring || ring.length < 3) {
+        clear();
+        return;
+      }
+      const data = {
+        type: "FeatureCollection" as const,
+        features: [
+          {
+            type: "Feature" as const,
+            properties: {},
+            geometry: { type: "Polygon" as const, coordinates: [ring] },
+          },
+        ],
+      };
+      try {
+        const source = map.getSource(sourceId) as GeoJSONSource | undefined;
+        if (source) {
+          source.setData(data as never);
+          return;
+        }
+        map.addSource(sourceId, { type: "geojson", data: data as never });
+        map.addLayer({
+          id: "vs-boundary-fill",
+          type: "fill",
+          source: sourceId,
+          paint: { "fill-color": "#226f87", "fill-opacity": 0.14 },
+        });
+        map.addLayer({
+          id: "vs-boundary-line",
+          type: "line",
+          source: sourceId,
+          paint: { "line-color": "#226f87", "line-width": 2.5 },
+        });
+      } catch {
+        /* style not ready yet — retried by the boundary effect */
+      }
+    },
+    []
+  );
 
   const handleReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
     setProvider(api.provider);
     setReady(true);
 
-    const map = api.map;
-    const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
-    if (!center) {
-      map.fitBounds(
-        [[bounds.minLng, bounds.minLat], [bounds.maxLng, bounds.maxLat]],
-        { padding: { top: 42, right: 42, bottom: 42, left: 42 }, maxZoom: Math.max(zoom, 12), duration: 0 }
-      );
-    }
+      const map = api.map;
+      const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
+      if (!center) {
+        map.fitBounds(
+          [
+            [bounds.minLng, bounds.minLat],
+            [bounds.maxLng, bounds.maxLat],
+          ],
+          {
+            padding: { top: 42, right: 42, bottom: 42, left: 42 },
+            maxZoom: Math.max(zoom, 12),
+            duration: 0,
+          }
+        );
+      }
 
-    if (picker) {
-      map.on("click", (event) => {
-        const position = { lat: event.lngLat.lat, lng: event.lngLat.lng };
-        drawPickedMarker(api, position);
-        onPickRef.current?.(position);
+      if (picker) {
+        map.on("click", (event) => {
+          const position = { lat: event.lngLat.lat, lng: event.lngLat.lng };
+          drawPickedMarker(api, position);
+          onPickRef.current?.(position);
+        });
+        drawPickedMarker(api, pickedRef.current);
+      }
+
+      const emitBounds = () => {
+        onBoundsChangeRef.current?.(getBounds(map));
+      };
+      map.on("moveend", emitBounds);
+      map.on("zoomend", () => {
+        drawPins(api, pinsRef.current);
+        emitBounds();
       });
-      drawPickedMarker(api, pickedRef.current);
-    }
 
-    const emitBounds = () => {
-      onBoundsChangeRef.current?.(getBounds(map));
-    };
-    map.on("moveend", emitBounds);
-    map.on("zoomend", () => {
       drawPins(api, pinsRef.current);
+      drawBoundary(api, boundaryRef.current);
       emitBounds();
-    });
-
-    drawPins(api, pinsRef.current);
-    emitBounds();
-  }, [center, drawPickedMarker, drawPins, initialBounds, picker, zoom]);
+    },
+    [
+      center,
+      drawPickedMarker,
+      drawPins,
+      drawBoundary,
+      initialBounds,
+      picker,
+      zoom,
+    ]
+  );
 
   useEffect(() => {
     if (!ready || !apiRef.current || picker) return;
@@ -349,15 +495,16 @@ export function MapView({
 
   useEffect(() => {
     if (!ready || !apiRef.current || !picker) return;
-    const position = pickedLat == null || pickedLng == null
-      ? null
-      : { lat: pickedLat, lng: pickedLng };
+    const position =
+      pickedLat == null || pickedLng == null
+        ? null
+        : { lat: pickedLat, lng: pickedLng };
     drawPickedMarker(apiRef.current, position);
     if (position) {
       apiRef.current.map.easeTo({
         center: [position.lng, position.lat],
         zoom: Math.max(14, apiRef.current.map.getZoom()),
-        duration: 350
+        duration: 350,
       });
     }
   }, [pickedLat, pickedLng, picker, ready, drawPickedMarker]);
@@ -395,8 +542,15 @@ export function MapView({
     if (!ready || !apiRef.current || center) return;
     const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
     apiRef.current.map.fitBounds(
-      [[bounds.minLng, bounds.minLat], [bounds.maxLng, bounds.maxLat]],
-      { padding: { top: 42, right: 42, bottom: 42, left: 42 }, maxZoom: Math.max(zoom, 12), duration: 250 }
+      [
+        [bounds.minLng, bounds.minLat],
+        [bounds.maxLng, bounds.maxLat],
+      ],
+      {
+        padding: { top: 42, right: 42, bottom: 42, left: 42 },
+        maxZoom: Math.max(zoom, 12),
+        duration: 250,
+      }
     );
   }, [ready, initialBounds, center, zoom]);
 
@@ -413,7 +567,8 @@ export function MapView({
   useEffect(() => {
     if (!ready || !apiRef.current) return;
     for (const entry of markerEntriesRef.current) {
-      if (entry.id) entry.element.classList.toggle("selected", entry.id === selectedId);
+      if (entry.id)
+        entry.element.classList.toggle("selected", entry.id === selectedId);
     }
     if (!selectedId) {
       selectedOverlayRef.current?.remove();
@@ -430,21 +585,33 @@ export function MapView({
       popupRef.current = null;
       return;
     }
-    const markerVisible = markerEntriesRef.current.some((entry) => entry.id === selectedId);
+    const markerVisible = markerEntriesRef.current.some(
+      (entry) => entry.id === selectedId
+    );
     selectedOverlayRef.current?.remove();
     selectedOverlayRef.current = null;
     if (!markerVisible) {
       const selectedStyle = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
-      const element = makeMarkerElement(pin.price?.trim() || selectedStyle.label, selectedStyle.color, "vs-map-pin selected");
-      selectedOverlayRef.current = new apiRef.current.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
+      const element = makeMarkerElement(
+        pin.price?.trim() || selectedStyle.label,
+        selectedStyle.color,
+        "vs-map-pin selected"
+      );
+      selectedOverlayRef.current = new apiRef.current.lib.Marker({
+        element,
+        anchor: "bottom",
+        offset: [0, -4],
+      })
         .setLngLat([pin.lng, pin.lat])
         .addTo(apiRef.current.map);
     }
     const map = apiRef.current.map;
     const bounds = map.getBounds();
     if (
-      pin.lng < bounds.getWest() || pin.lng > bounds.getEast() ||
-      pin.lat < bounds.getSouth() || pin.lat > bounds.getNorth()
+      pin.lng < bounds.getWest() ||
+      pin.lng > bounds.getEast() ||
+      pin.lat < bounds.getSouth() ||
+      pin.lat > bounds.getNorth()
     ) {
       map.easeTo({ center: [pin.lng, pin.lat], duration: 450 });
     }
@@ -516,11 +683,12 @@ export function MapView({
     const map = apiRef.current?.map;
     if (!map || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
-      (position) => map.easeTo({
-        center: [position.coords.longitude, position.coords.latitude],
-        zoom: 15,
-        duration: 600,
-      }),
+      (position) =>
+        map.easeTo({
+          center: [position.coords.longitude, position.coords.latitude],
+          zoom: 15,
+          duration: 600,
+        }),
       () => undefined,
       { timeout: 5000, maximumAge: 30000 }
     );
@@ -531,8 +699,15 @@ export function MapView({
     if (!map) return;
     const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
     map.fitBounds(
-      [[bounds.minLng, bounds.minLat], [bounds.maxLng, bounds.maxLat]],
-      { padding: { top: 42, right: 42, bottom: 42, left: 42 }, maxZoom: 14, duration: 450 }
+      [
+        [bounds.minLng, bounds.minLat],
+        [bounds.maxLng, bounds.maxLat],
+      ],
+      {
+        padding: { top: 42, right: 42, bottom: 42, left: 42 },
+        maxZoom: 14,
+        duration: 450,
+      }
     );
   };
 
@@ -555,34 +730,65 @@ export function MapView({
       {!ready && (
         <div className="absolute inset-0 z-[20] grid place-items-center bg-muted">
           <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" /> در حال بارگذاری نقشه…
+            <Loader2 className="h-4 w-4 animate-spin text-primary" /> در حال
+            بارگذاری نقشه…
           </div>
         </div>
       )}
 
       <div className="absolute left-2 top-2 z-[500] flex flex-col gap-1.5">
         {showSearchArea && !picker && (
-          <Button size="sm" variant="secondary" className="h-8 text-[11px] font-bold shadow-md" onClick={searchHere}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 text-[11px] font-bold shadow-md"
+            onClick={searchHere}
+          >
             <Search className="h-3.5 w-3.5" /> جستجو در این محدوده
           </Button>
         )}
-        <Button size="icon" variant="secondary" className="h-8 w-8 shadow-md" onClick={locateMe} aria-label="موقعیت من">
+        <Button
+          size="icon"
+          variant="secondary"
+          className="h-8 w-8 shadow-md"
+          onClick={locateMe}
+          aria-label="موقعیت من"
+        >
           <Crosshair className="h-4 w-4" />
         </Button>
-        <Button size="icon" variant="secondary" className="h-9 w-9 shadow-md" onClick={() => apiRef.current?.map.zoomIn()} aria-label="بزرگ‌نمایی نقشه">
+        <Button
+          size="icon"
+          variant="secondary"
+          className="h-9 w-9 shadow-md"
+          onClick={() => apiRef.current?.map.zoomIn()}
+          aria-label="بزرگ‌نمایی نقشه"
+        >
           <Plus className="h-4 w-4" />
         </Button>
-        <Button size="icon" variant="secondary" className="h-9 w-9 shadow-md" onClick={() => apiRef.current?.map.zoomOut()} aria-label="کوچک‌نمایی نقشه">
+        <Button
+          size="icon"
+          variant="secondary"
+          className="h-9 w-9 shadow-md"
+          onClick={() => apiRef.current?.map.zoomOut()}
+          aria-label="کوچک‌نمایی نقشه"
+        >
           <Minus className="h-4 w-4" />
         </Button>
         {!picker && (
-          <Button size="icon" variant="secondary" className="h-8 w-8 shadow-md" onClick={backToProjectArea} aria-label="بازگشت به محدوده ویلاسنتو" title="بازگشت به محدوده جاده سنتو">
+          <Button
+            size="icon"
+            variant="secondary"
+            className="h-8 w-8 shadow-md"
+            onClick={backToProjectArea}
+            aria-label="بازگشت به محدوده ویلاسنتو"
+            title="بازگشت به محدوده جاده سنتو"
+          >
             <LocateFixed className="h-4 w-4" />
           </Button>
         )}
       </div>
 
-      {enableRegionSearch && !picker && (
+      {enableRegionSearch && (
         <div className="absolute right-2 top-2 z-[500] w-[min(16rem,calc(100%-5.5rem))] sm:w-64">
           <MapSearchBox onSelect={handleSearchPick} getBias={getBias} getBbox={getBbox} />
         </div>
@@ -609,6 +815,19 @@ export function MapView({
           نقشه در حالت جایگزین
         </span>
       )}
+
+      <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-col items-start gap-1">
+        {ready && provider === "osm-raster" && (
+          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+            نقشه در حالت جایگزین
+          </span>
+        )}
+        {ready && boundary && (
+          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+            مرز ملک تقریبی است؛ سند رسمی نیست
+          </span>
+        )}
+      </div>
     </div>
   );
 }

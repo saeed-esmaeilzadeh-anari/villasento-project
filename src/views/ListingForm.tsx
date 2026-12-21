@@ -11,6 +11,14 @@ import { useSeo } from "@/lib/seo";
 import { setSupportContext, clearSupportContext } from "@/lib/support-context";
 import { faNum, currentJalaliYear, BRAND, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, priceLine, shortMoney } from "@/lib/fa";
 import { MapView } from "@/components/site/MapView";
+import dynamic from "next/dynamic";
+import { latLngListToPolygonJson, parsePolygonJsonToPoints, formatAreaFa } from "@/lib/geo/geojson";
+
+// Boundary sketch editor is heavy (extra map instance) — client-only, lazy.
+const MapBoundaryEditor = dynamic(
+  () => import("@/components/site/MapBoundaryEditor").then((m) => m.MapBoundaryEditor),
+  { ssr: false, loading: () => <div className="h-[320px] w-full animate-pulse rounded-2xl bg-muted" /> },
+);
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
 import { CurrencyInput } from "@/components/site/CurrencyInput";
 import { Button } from "@/components/ui/button";
@@ -29,7 +37,7 @@ import { EmptyState } from "@/components/site/misc";
 import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, Check, Save, Send, Loader2, ImagePlus,
-  Star, Trash2, ArrowUp, ArrowDown, MapPin, CheckCircle2,
+  Star, Trash2, ArrowUp, ArrowDown, MapPin, CheckCircle2, LandPlot,
   Film, UploadCloud, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,6 +64,8 @@ type FormState = {
   provinceId: string; cityRegionId: string; cityId: string; areaId: string;
   regionId: string; regionName: string; regionSlug: string; regionLat: number | null; regionLng: number | null;
   address: string; lat: number | null; lng: number | null;
+  /** Approximate boundary sketch (GeoJSON Polygon JSON) — optional, validated server-side */
+  boundaryGeoJson: string | null; boundaryAreaM2: number | null;
   images: string[]; mainImage: number; videos: PropertyVideo[]; tourUrl: string;
   contactName: string; contactPhone: string; contactPreference: string;
 };
@@ -78,6 +88,7 @@ const initialForm: FormState = {
   provinceId: "", cityRegionId: "", cityId: "", areaId: "",
   regionId: "", regionName: "", regionSlug: "", regionLat: null, regionLng: null,
   address: "", lat: null, lng: null,
+  boundaryGeoJson: null, boundaryAreaM2: null,
   images: [], mainImage: 0, videos: [], tourUrl: "",
   contactName: "", contactPhone: "", contactPreference: "BOTH",
 };
@@ -355,7 +366,10 @@ export function ListingForm({ editId }: { editId?: string }) {
       regionId: p.region?.id ?? "", regionName: p.region?.name ?? "", regionSlug: p.region?.nameEn ?? "",
       regionLat: p.region?.lat ?? null, regionLng: p.region?.lng ?? null,
       address: p.address ?? "",
-      lat: p.lat, lng: p.lng, images: p.images, mainImage: 0,
+      lat: p.lat, lng: p.lng,
+      boundaryGeoJson: p.boundaryGeoJson ?? null,
+      boundaryAreaM2: p.boundaryAreaM2 ?? null,
+      images: p.images, mainImage: 0,
       videos: p.videos?.length
         ? p.videos
         : parseStoredPropertyVideos(p.videoUrl, p.videoPosterUrl),
@@ -535,6 +549,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         address: form.address,
         lat: form.lat,
         lng: form.lng,
+        boundaryGeoJson: form.boundaryGeoJson ?? null,
         landArea: form.landArea ? Number(form.landArea) : undefined,
         buildArea: form.buildArea ? Number(form.buildArea) : undefined,
         bedrooms: form.bedrooms ? Number(form.bedrooms) : 0,
@@ -932,6 +947,7 @@ export function ListingForm({ editId }: { editId?: string }) {
 
         {/* STEP 3 — location (hierarchical region system, real DB data) */}
         {step === 3 && (
+          <>
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:gap-4">
               <Field label="استان" required>
@@ -1018,6 +1034,32 @@ export function ListingForm({ editId }: { editId?: string }) {
               )}
             </div>
           </div>
+
+          {form.type === "LAND" || form.type === "GARDEN" || form.type === "GARDEN_VILLA" ? (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <Label className="text-sm font-bold flex items-center gap-1.5">
+                  <LandPlot className="h-4 w-4 text-primary" /> حدود تقریبی ملک روی نقشه (اختیاری)
+                </Label>
+                <span className="text-[10px] text-muted-foreground">مرز نمایش‌داده‌شده تقریبی است و سند رسمی نیست</span>
+              </div>
+              <MapBoundaryEditor
+                value={parsePolygonJsonToPoints(form.boundaryGeoJson)}
+                onChange={(points, area) => setForm((f) => ({
+                  ...f,
+                  boundaryGeoJson: points ? latLngListToPolygonJson(points) : null,
+                  boundaryAreaM2: area,
+                }))}
+                center={form.lat != null && form.lng != null ? [form.lat, form.lng] : undefined}
+              />
+              {form.boundaryAreaM2 != null && (
+                <p className="text-xs text-muted-foreground mt-2">
+                  مساحت تقریبی ثبت‌شده: <b>{formatAreaFa(form.boundaryAreaM2, faNum)}</b>
+                </p>
+              )}
+            </div>
+          ) : null}
+          </>
         )}
 
         {/* STEP 4 — media */}

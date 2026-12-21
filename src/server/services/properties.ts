@@ -11,6 +11,7 @@ import { regionWithDescendantsIds } from "./regions";
 import { parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { notifyEvent } from "@/server/bots/events";
 import { computeListingScore } from "@/lib/listingScore";
+import { validateBoundaryPolygon } from "@/lib/geo/geojson";
 import { trustSummary, VERIFICATION_KINDS } from "./verification";
 
 export { cityNameToSlug, citySlugToName };
@@ -459,6 +460,10 @@ export async function propertyDetail(
     // Persian alt texts (AI Growth Engine suggestions, admin approved);
     // empty strings fall back to the title-based alt in ImageGallery.
     imageAlts: prop.images.map((i) => (i as { alt?: string }).alt ?? ""),
+    // Approximate boundary (map platform): a user-drawn sketch, public display
+    // is fine — it is explicitly NOT a cadastral/official boundary.
+    boundaryGeoJson: (prop as unknown as { boundaryGeoJson?: string | null }).boundaryGeoJson ?? null,
+    boundaryAreaM2: (prop as unknown as { boundaryAreaM2?: number | null }).boundaryAreaM2 ?? null,
     // Trust panel: real verification rows only (expired badges are reported as expired)
     trust: await trustSummary(prop.id),
     // Raw contact fields are returned only to admins so admin edits never replace
@@ -518,6 +523,8 @@ export type ListingInput = {
   address?: string;
   lat?: number | null;
   lng?: number | null;
+  /** serialized GeoJSON Polygon — approximate boundary; validated server-side */
+  boundaryGeoJson?: string | null;
   landArea?: number;
   buildArea?: number;
   bedrooms?: number;
@@ -686,6 +693,17 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
   // submitted listings then go live immediately
   const autoPublish = forSubmit && (await getSetting("listing.requireApproval")) === "false";
   const location = await resolveLocation(input);
+  // Approximate boundary (optional): validate + normalize + compute the
+  // geodesic area SERVER-SIDE; the client-provided area is never trusted.
+  let boundaryFields: { boundaryGeoJson: string | null; boundaryAreaM2: number | null } = { boundaryGeoJson: null, boundaryAreaM2: null };
+  if (input.boundaryGeoJson != null && input.boundaryGeoJson !== "") {
+    const boundaryResult = validateBoundaryPolygon(input.boundaryGeoJson);
+    if (!boundaryResult.ok) throw badRequest(boundaryResult.error);
+    boundaryFields = {
+      boundaryGeoJson: JSON.stringify({ type: "Polygon", coordinates: [boundaryResult.polygon.ring, ...boundaryResult.polygon.holes] }),
+      boundaryAreaM2: boundaryResult.polygon.areaM2,
+    };
+  }
   const storedVideoFields = input.videos !== undefined
     ? serializePropertyVideos(input.videos)
     : { videoUrl: input.videoUrl ?? null, videoPosterUrl: input.videoPosterUrl ?? null };
@@ -705,6 +723,7 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
       regionId: location.regionId,
       address: input.address ?? "",
       lat: input.lat ?? null, lng: input.lng ?? null,
+      ...boundaryFields,
       landArea: input.landArea, buildArea: input.buildArea,
       bedrooms: input.bedrooms ?? 0,
       bathrooms: input.bathrooms ?? 1,
@@ -827,6 +846,17 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
   if (input.lat !== undefined || input.lng !== undefined) {
     data.lat = nextLat;
     data.lng = nextLng;
+  }
+  if (input.boundaryGeoJson !== undefined) {
+    if (input.boundaryGeoJson === null || input.boundaryGeoJson === "") {
+      data.boundaryGeoJson = null;
+      data.boundaryAreaM2 = null;
+    } else {
+      const boundaryResult = validateBoundaryPolygon(input.boundaryGeoJson);
+      if (!boundaryResult.ok) throw badRequest(boundaryResult.error);
+      data.boundaryGeoJson = JSON.stringify({ type: "Polygon", coordinates: [boundaryResult.polygon.ring, ...boundaryResult.polygon.holes] });
+      data.boundaryAreaM2 = boundaryResult.polygon.areaM2;
+    }
   }
   if (input.negotiable != null) data.negotiable = input.negotiable;
   // location update: server-side validation for region/city (IDOR-safe)

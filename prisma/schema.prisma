@@ -122,6 +122,13 @@ model Property {
   address           String            @default("")
   lat               Float?
   lng               Float?
+  /// Optional user-drawn APPROXIMATE boundary (GeoJSON Polygon as JSON text).
+  /// Additive column; never touches lat/lng. Explicitly NOT an official
+  /// cadastral boundary — validated (ranges, closure, self-intersection, size)
+  /// by src/lib/geo/geojson.ts before persistence.
+  boundaryGeoJson   String?
+  /// Server-computed geodesic area (m²) of boundaryGeoJson at save time.
+  boundaryAreaM2    Float?
   landArea          Int?
   buildArea         Int?
   bedrooms          Int               @default(2)

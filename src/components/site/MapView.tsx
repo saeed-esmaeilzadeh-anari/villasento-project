@@ -4,19 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
 import { faNum } from "@/lib/fa";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { geocodeSearchFa, reverseGeocodeFa, type GeocodeHit } from "@/lib/maps/geocoding";
 import type { MapProviderId } from "@/lib/maps/map-provider";
 import type { LngLatRing } from "@/lib/geo/geojson";
-import type { GeoJSONSource } from "maplibre-gl";
-
-export type MapPin = {
-  id: string;
-  lat: number;
-  lng: number;
   title?: string;
   image?: string | null;
   price?: string;
@@ -516,6 +508,48 @@ export function MapView({
       .setDOMContent(makePopupContent(pin, style.color))
       .addTo(map);
   }, [selectedId, pins, ready]);
+
+  // Bias + viewport for the geocoder are read at QUERY time — value props
+  // would force a re-render on every map movement.
+  const getBias = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const center = map.getCenter();
+    return { lat: center.lat, lng: center.lng, zoom: Math.round(map.getZoom()) };
+  }, []);
+
+  const getBbox = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const bounds = getBounds(map);
+    return `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
+  }, []);
+
+  const handleSearchPick = useCallback((hit: GeocodeHit) => {
+    const map = apiRef.current?.map;
+    if (!map) return;
+    map.flyTo({ center: [hit.lng, hit.lat], zoom: Math.max(14, map.getZoom()), duration: 650 });
+  }, []);
+
+  // Picker-mode search: bias/viewport read from the live map at query time;
+  // picking a search result flows through the same onPick contract as a click.
+  const getPickerBias = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const center = map.getCenter();
+    return { lat: center.lat, lng: center.lng, zoom: Math.round(map.getZoom()) };
+  }, []);
+
+  const getPickerBbox = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const bounds = getBounds(map);
+    return `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
+  }, []);
+
+  const handlePickerSearchPick = useCallback((hit: GeocodeHit) => {
+    onPickRef.current?.({ lat: hit.lat, lng: hit.lng });
+  }, []);
 
   const searchHere = () => {
     const map = apiRef.current?.map;

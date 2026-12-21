@@ -43,6 +43,18 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // ── Appearance / theme ──
   "appearance.defaultMode": "auto", // auto | light | dark (per-user override still wins)
 
+  // ── Map / provider ──
+  // The map engine stays provider-independent: an administrator can pin the
+  // tile vendor from the dashboard (Settings → نقشه) or leave "auto".
+  "map.provider": "auto", // auto | openfreemap | neshan | osm-raster
+  "map.neshanKey": "", // Neshan Web key — public browser key by design, optional
+  "map.lightStyleUrl": "", // empty → engine default (OpenFreeMap positron)
+  "map.darkStyleUrl": "", // empty → engine default (OpenFreeMap dark)
+  "map.rtlPluginUrl": "", // empty → engine default (jsdelivr RTL plugin)
+  "map.centerLat": "36.5214", // default viewport when a map has no anchor of its own
+  "map.centerLng": "59.3925",
+  "map.zoom": "12",
+
   // ── Notifications ──
   "notify.adminNewListing": "true", // notify admins when a listing is submitted
   "notify.listingStatus": "true", // notify owner on status change

@@ -15,6 +15,23 @@
 
 export type MapProviderId = "openfreemap" | "neshan" | "osm-raster";
 
+/**
+ * Administrator-selectable provider preference (SystemSetting "map.provider").
+ * "auto" keeps the documented default order (OpenFreeMap → Neshan → OSM raster);
+ * any explicit value moves that provider to the FRONT of the chain while every
+ * other provider stays available as an automatic fallback — the map must never
+ * die just because the preferred vendor has an outage.
+ */
+export const MAP_PROVIDER_PREFERENCES = ["auto", "openfreemap", "neshan", "osm-raster"] as const;
+export type MapProviderPreference = (typeof MAP_PROVIDER_PREFERENCES)[number];
+
+export function normalizeProviderPreference(value: unknown): MapProviderPreference {
+  const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return (MAP_PROVIDER_PREFERENCES as readonly string[]).includes(v)
+    ? (v as MapProviderPreference)
+    : "auto";
+}
+
 /** Documented OpenFreeMap styles (no API key, public instance). */
 export const OPENFREEMAP_STYLE_URLS = {
   positron: "https://tiles.openfreemap.org/styles/positron",
@@ -72,15 +89,20 @@ export type MapStyleCandidate =
   | { kind: "inline"; provider: "osm-raster"; style: typeof OSM_RASTER_STYLE };
 
 /**
- * Ordered candidate chain: OpenFreeMap first, Neshan only when a Web key is
- * configured, OSM raster as the final safety net. The engine tries each
- * candidate at most once — no infinite fallback loops by construction.
+ * Ordered candidate chain. Default order: OpenFreeMap first, Neshan only when
+ * a Web key is configured, OSM raster as the final safety net. When a
+ * `preferredProvider` is given (admin setting "map.provider") that provider is
+ * moved to the front — when it is "neshan" without a configured Web key the
+ * Neshan candidate is simply absent, so the chain never contains a candidate
+ * that cannot authenticate. The engine tries each candidate at most once — no
+ * infinite fallback loops by construction.
  */
 export function buildProviderChain(options: {
   theme: MapTheme;
   lightStyleUrl?: string | null;
   darkStyleUrl?: string | null;
   neshanMapKey?: string | null;
+  preferredProvider?: MapProviderPreference;
 }): MapStyleCandidate[] {
   const chain: MapStyleCandidate[] = [
     { kind: "url", provider: "openfreemap", styleUrl: resolveStyleForTheme(options.theme, options) },
@@ -96,5 +118,11 @@ export function buildProviderChain(options: {
     });
   }
   chain.push({ kind: "inline", provider: "osm-raster", style: OSM_RASTER_STYLE });
+
+  const preferred = normalizeProviderPreference(options.preferredProvider);
+  if (preferred !== "auto") {
+    const index = chain.findIndex((candidate) => candidate.provider === preferred);
+    if (index > 0) chain.unshift(...chain.splice(index, 1));
+  }
   return chain;
 }

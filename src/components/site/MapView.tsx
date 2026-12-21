@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { faNum } from "@/lib/fa";
-import { NeshanMap, type NeshanApi } from "@/components/site/NeshanMap";
+import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
 
 export type MapPin = {
   id: string;
@@ -45,7 +45,7 @@ type MarkerEntry = {
   id: string | null;
 };
 
-function getBounds(map: NeshanApi["map"]): MapBBox {
+function getBounds(map: MapLibreApi["map"]): MapBBox {
   const bounds = map.getBounds();
   return {
     minLat: bounds.getSouth(),
@@ -130,9 +130,10 @@ function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
 }
 
 /**
- * Shared Neshan/MapLibre map for search, listing location selection and
- * property details. Neshan is used when NEXT_PUBLIC_NESHAN_MAP_KEY is set;
- * NeshanMap retains its safe OSM fallback for development environments.
+ * Shared provider-independent map for search, listing location selection and
+ * property details. Renders keyless via OpenFreeMap by default; Neshan vector
+ * tiles activate only when a Web key is configured, and a safe OSM raster
+ * remains the loop-free last resort for broken environments.
  */
 export function MapView({
   pins,
@@ -167,7 +168,7 @@ export function MapView({
   enableRegionSearch?: boolean;
   focus?: { lat: number; lng: number; zoom?: number } | null;
 }) {
-  const apiRef = useRef<NeshanApi | null>(null);
+  const apiRef = useRef<MapLibreApi | null>(null);
   const markerEntriesRef = useRef<MarkerEntry[]>([]);
   const pickedMarkerRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
@@ -182,7 +183,7 @@ export function MapView({
   const onSearchAreaRef = useRef(onSearchArea);
 
   const [ready, setReady] = useState(false);
-  const [provider, setProvider] = useState<"neshan" | "osm" | null>(null);
+  const [provider, setProvider] = useState<MapLibreProvider | null>(null);
   const [regionQ, setRegionQ] = useState("");
   const [regionOpen, setRegionOpen] = useState(false);
 
@@ -213,7 +214,7 @@ export function MapView({
     pickedMarkerRef.current = null;
   }, []);
 
-  const drawPickedMarker = useCallback((api: NeshanApi, position: { lat: number; lng: number } | null) => {
+  const drawPickedMarker = useCallback((api: MapLibreApi, position: { lat: number; lng: number } | null) => {
     removePickedMarker();
     if (!position) return;
     const element = makeMarkerElement("موقعیت انتخاب‌شده", "#2d7b95", "vs-map-pin selected");
@@ -222,7 +223,7 @@ export function MapView({
       .addTo(api.map);
   }, [removePickedMarker]);
 
-  const drawPins = useCallback((api: NeshanApi, list: MapPin[]) => {
+  const drawPins = useCallback((api: MapLibreApi, list: MapPin[]) => {
     for (const entry of markerEntriesRef.current) {
       try { entry.marker.remove(); } catch { /* noop */ }
     }
@@ -305,7 +306,7 @@ export function MapView({
     }
   }, [picker]);
 
-  const handleReady = useCallback((api: NeshanApi) => {
+  const handleReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
     setProvider(api.provider);
     setReady(true);
@@ -486,13 +487,13 @@ export function MapView({
       data-map-ready={ready}
       data-map-provider={provider ?? "loading"}
     >
-      <NeshanMap
+      <MapLibreMap
         center={center}
         zoom={zoom}
         scrollZoom={false}
         onReady={handleReady}
         className="absolute inset-0"
-        ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه نشان" : "نقشه املاک ویلاسنتو"}
+        ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه" : "نقشه املاک ویلاسنتو"}
       />
 
       {!ready && (
@@ -565,7 +566,7 @@ export function MapView({
         </div>
       )}
 
-      {ready && provider === "osm" && (
+      {ready && provider === "osm-raster" && (
         <span className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
           نقشه در حالت جایگزین
         </span>

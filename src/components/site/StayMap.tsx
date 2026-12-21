@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * نقشه نتایج اقامتگاه‌ها — MapLibre GL با کاشی‌های برداری نشان.
+ * نقشه نتایج اقامتگاه‌ها — MapLibre GL با کاشی‌های برداری بدون کلید.
  * - خوشه‌بندی داخلی MapLibre (GeoJSON source با cluster) + حباب‌های تعداد فارسی
  * - مارکرهای قیمت DOM برای اقامتگاه‌های تکی (سبک جاباما)
  * - همگام‌سازی دوطرفه با لیست: hover/کلیک کارت ⇄ مارکر
@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, LngLatBounds } from "maplibre-gl";
-import { NeshanMap, type NeshanApi } from "@/components/site/NeshanMap";
+import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
 import { Loader2, Crosshair, LocateFixed, Search, Plus, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ export function StayMap({
   height?: number | string;
   className?: string;
 }) {
-  const apiRef = useRef<NeshanApi | null>(null);
+  const apiRef = useRef<MapLibreApi | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
   const fittedRef = useRef(false);
   const lastDataSig = useRef("");
@@ -220,7 +220,7 @@ export function StayMap({
     }
   }, [redraw, initialBounds]);
 
-  const onMapReady = useCallback((api: NeshanApi) => {
+  const onMapReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
     const { map } = api;
     map.addSource(SRC, {
@@ -302,7 +302,7 @@ export function StayMap({
 
   return (
     <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready}>
-      <NeshanMap
+      <MapLibreMap
         onReady={onMapReady}
         zoom={12}
         minZoom={5}
@@ -373,8 +373,8 @@ export function StayLocationMap({
   height?: number | string;
   className?: string;
 }) {
-  const mapRef = useRef<NeshanApi["map"] | null>(null);
-  const onReady = useCallback((api: NeshanApi) => {
+  const mapRef = useRef<MapLibreApi["map"] | null>(null);
+  const onReady = useCallback((api: MapLibreApi) => {
     mapRef.current = api.map;
     const el = document.createElement("div");
     el.className = "vs-pill sel";
@@ -386,7 +386,7 @@ export function StayLocationMap({
 
   return (
     <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }}>
-      <NeshanMap
+      <MapLibreMap
         center={[lat, lng]}
         zoom={14}
         scrollZoom={false}

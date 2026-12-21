@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
 import { faNum } from "@/lib/fa";
 import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
+import { MapSearchBox } from "@/components/site/MapSearchBox";
+import type { GeocodeHit } from "@/lib/maps/geocoding";
 
 export type MapPin = {
   id: string;
@@ -184,8 +183,6 @@ export function MapView({
 
   const [ready, setReady] = useState(false);
   const [provider, setProvider] = useState<MapLibreProvider | null>(null);
-  const [regionQ, setRegionQ] = useState("");
-  const [regionOpen, setRegionOpen] = useState(false);
 
   useEffect(() => {
     pinsRef.current = pins ?? [];
@@ -196,18 +193,6 @@ export function MapView({
     onBoundsChangeRef.current = onBoundsChange;
     onSearchAreaRef.current = onSearchArea;
   }, [pins, picked, selectedId, onPick, onSelect, onBoundsChange, onSearchArea]);
-
-  const { data: regionHits, isFetching: regionFetching } = useQuery({
-    queryKey: ["regions-map-search", regionQ],
-    queryFn: () => api.get<{ items: { id: string; name: string; nameEn: string; typeLabel: string; path: string; lat: number | null; lng: number | null; geoStatus: string }[] }>("/api/regions?q=" + encodeURIComponent(regionQ)),
-    enabled: enableRegionSearch && !picker && regionOpen && regionQ.trim().length >= 2,
-    staleTime: 60 * 1000,
-  });
-
-  const hits = useMemo(
-    () => regionQ.trim().length >= 2 ? (regionHits?.items ?? []) : [],
-    [regionHits, regionQ]
-  );
 
   const removePickedMarker = useCallback(() => {
     try { pickedMarkerRef.current?.remove(); } catch { /* map already disposed */ }
@@ -436,6 +421,28 @@ export function MapView({
       .addTo(map);
   }, [selectedId, pins, ready]);
 
+  // Bias + viewport for the geocoder are read at QUERY time — value props
+  // would force a re-render on every map movement.
+  const getBias = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const center = map.getCenter();
+    return { lat: center.lat, lng: center.lng, zoom: Math.round(map.getZoom()) };
+  }, []);
+
+  const getBbox = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const bounds = getBounds(map);
+    return `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
+  }, []);
+
+  const handleSearchPick = useCallback((hit: GeocodeHit) => {
+    const map = apiRef.current?.map;
+    if (!map) return;
+    map.flyTo({ center: [hit.lng, hit.lat], zoom: Math.max(14, map.getZoom()), duration: 650 });
+  }, []);
+
   const searchHere = () => {
     const map = apiRef.current?.map;
     if (!map) return;
@@ -466,18 +473,6 @@ export function MapView({
       [[bounds.minLng, bounds.minLat], [bounds.maxLng, bounds.maxLat]],
       { padding: { top: 42, right: 42, bottom: 42, left: 42 }, maxZoom: 14, duration: 450 }
     );
-  };
-
-  const pickRegion = (region: { name: string; lat: number | null; lng: number | null; geoStatus: string }) => {
-    const map = apiRef.current?.map;
-    if (region.lat == null || region.lng == null) {
-      setRegionOpen(false);
-      setRegionQ("");
-      return;
-    }
-    map?.flyTo({ center: [region.lng, region.lat], zoom: 14, duration: 650 });
-    setRegionOpen(false);
-    setRegionQ(region.name);
   };
 
   return (
@@ -528,35 +523,7 @@ export function MapView({
 
       {enableRegionSearch && !picker && (
         <div className="absolute right-2 top-2 z-[500] w-[min(16rem,calc(100%-5.5rem))] sm:w-64">
-          <Input
-            value={regionQ}
-            onChange={(event) => { setRegionQ(event.target.value); setRegionOpen(true); }}
-            onFocus={() => setRegionOpen(true)}
-            onBlur={() => setTimeout(() => setRegionOpen(false), 180)}
-            placeholder="جستجوی شهر یا منطقه…"
-            className="h-9 bg-background/95 text-xs shadow-md"
-            aria-label="جستجوی شهر یا منطقه روی نقشه"
-          />
-          {regionOpen && regionQ.trim().length >= 2 && (
-            <div className="absolute inset-x-0 top-full z-[520] mt-1 max-h-56 overflow-y-auto rounded-xl border bg-popover shadow-lg">
-              {regionFetching && <div className="px-3 py-2 text-[11px] text-muted-foreground">در حال جستجو…</div>}
-              {!regionFetching && hits.length === 0 && <div className="px-3 py-2 text-[11px] text-muted-foreground">منطقه‌ای یافت نشد</div>}
-              {hits.map((region) => (
-                <button
-                  key={region.id}
-                  type="button"
-                  onMouseDown={(event) => { event.preventDefault(); pickRegion(region); }}
-                  className="w-full border-b px-3 py-2 text-right transition-colors last:border-0 hover:bg-muted"
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-bold">
-                    {region.name}
-                    <span className="text-[10px] font-medium text-muted-foreground">{region.typeLabel}</span>
-                  </span>
-                  {region.path && <span className="block truncate text-[10px] text-muted-foreground">{region.path}</span>}
-                </button>
-              ))}
-            </div>
-          )}
+          <MapSearchBox onSelect={handleSearchPick} getBias={getBias} getBbox={getBbox} />
         </div>
       )}
 

@@ -2,12 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search } from "lucide-react";
+import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { faNum } from "@/lib/fa";
-import { NeshanMap, type NeshanApi } from "@/components/site/NeshanMap";
+import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
+import { geocodeSearchFa, reverseGeocodeFa, type GeocodeHit } from "@/lib/maps/geocoding";
+import type { MapProviderId } from "@/lib/maps/map-provider";
+import type { LngLatRing } from "@/lib/geo/geojson";
+import type { GeoJSONSource } from "maplibre-gl";
 
 export type MapPin = {
   id: string;
@@ -21,6 +25,9 @@ export type MapPin = {
 };
 
 export type MapBBox = { minLat: number; maxLat: number; minLng: number; maxLng: number };
+
+/** Approximate property boundary overlay (GeoJSON ring or {ring, areaM2}). */
+export type MapBoundary = { ring: LngLatRing; areaM2?: number | null } | LngLatRing | null;
 
 export const SANTOO_FALLBACK_BBOX: MapBBox = {
   minLat: 36.4665,
@@ -45,7 +52,7 @@ type MarkerEntry = {
   id: string | null;
 };
 
-function getBounds(map: NeshanApi["map"]): MapBBox {
+function getBounds(map: MapLibreApi["map"]): MapBBox {
   const bounds = map.getBounds();
   return {
     minLat: bounds.getSouth(),
@@ -130,9 +137,10 @@ function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
 }
 
 /**
- * Shared Neshan/MapLibre map for search, listing location selection and
- * property details. Neshan is used when NEXT_PUBLIC_NESHAN_MAP_KEY is set;
- * NeshanMap retains its safe OSM fallback for development environments.
+ * Shared property map for search, listing location selection and property
+ * details. Renders through the provider-independent MapLibre engine
+ * (OpenFreeMap primary, keyless); a safe raster fallback keeps development
+ * environments working when no vector provider is reachable.
  */
 export function MapView({
   pins,
@@ -150,6 +158,8 @@ export function MapView({
   initialBounds,
   enableRegionSearch = true,
   focus,
+  boundary = null,
+  onPickClear,
 }: {
   pins?: MapPin[];
   center?: [number, number];
@@ -166,8 +176,13 @@ export function MapView({
   initialBounds?: MapBBox | null;
   enableRegionSearch?: boolean;
   focus?: { lat: number; lng: number; zoom?: number } | null;
+  /** approximate property boundary (GeoJSON polygon ring) to overlay */
+  boundary?: MapBoundary;
+  /** picker mode: clears the selected position (clear button rendered when provided) */
+  onPickClear?: () => void;
 }) {
-  const apiRef = useRef<NeshanApi | null>(null);
+  const apiRef = useRef<MapLibreApi | null>(null);
+  const boundaryRef = useRef<MapBoundary>(boundary);
   const markerEntriesRef = useRef<MarkerEntry[]>([]);
   const pickedMarkerRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
@@ -182,24 +197,27 @@ export function MapView({
   const onSearchAreaRef = useRef(onSearchArea);
 
   const [ready, setReady] = useState(false);
-  const [provider, setProvider] = useState<"neshan" | "osm" | null>(null);
+  const [provider, setProvider] = useState<MapProviderId | null>(null);
   const [regionQ, setRegionQ] = useState("");
   const [regionOpen, setRegionOpen] = useState(false);
+  const [pickedAddress, setPickedAddress] = useState<string | null>(null);
+  const [photonHits, setPhotonHits] = useState<GeocodeHit[]>([]);
 
   useEffect(() => {
     pinsRef.current = pins ?? [];
     pickedRef.current = picked ?? null;
     selectedRef.current = selectedId ?? null;
+    boundaryRef.current = boundary;
     onPickRef.current = onPick;
     onSelectRef.current = onSelect;
     onBoundsChangeRef.current = onBoundsChange;
     onSearchAreaRef.current = onSearchArea;
-  }, [pins, picked, selectedId, onPick, onSelect, onBoundsChange, onSearchArea]);
+  }, [pins, picked, selectedId, boundary, onPick, onSelect, onBoundsChange, onSearchArea]);
 
   const { data: regionHits, isFetching: regionFetching } = useQuery({
     queryKey: ["regions-map-search", regionQ],
     queryFn: () => api.get<{ items: { id: string; name: string; nameEn: string; typeLabel: string; path: string; lat: number | null; lng: number | null; geoStatus: string }[] }>("/api/regions?q=" + encodeURIComponent(regionQ)),
-    enabled: enableRegionSearch && !picker && regionOpen && regionQ.trim().length >= 2,
+    enabled: enableRegionSearch && regionOpen && regionQ.trim().length >= 2,
     staleTime: 60 * 1000,
   });
 
@@ -213,16 +231,26 @@ export function MapView({
     pickedMarkerRef.current = null;
   }, []);
 
-  const drawPickedMarker = useCallback((api: NeshanApi, position: { lat: number; lng: number } | null) => {
+  const drawPickedMarker = useCallback((api: MapLibreApi, position: { lat: number; lng: number } | null) => {
     removePickedMarker();
     if (!position) return;
-    const element = makeMarkerElement("موقعیت انتخاب‌شده", "#2d7b95", "vs-map-pin selected");
-    pickedMarkerRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
+    const element = makeMarkerElement("موقعیت انتخاب‌شده — قابل جابه‌جایی", "#2d7b95", "vs-map-pin selected");
+    const marker = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4], draggable: true })
       .setLngLat([position.lng, position.lat])
       .addTo(api.map);
+    // drag-to-refine: the picked coordinate updates live (reverse address follows)
+    marker.on("dragend", () => {
+      const pos = marker.getLngLat();
+      const next = { lat: pos.lat, lng: pos.lng };
+      onPickRef.current?.(next);
+      reverseGeocodeFa(next.lat, next.lng)
+        .then((label) => setPickedAddress(label))
+        .catch(() => undefined);
+    });
+    pickedMarkerRef.current = marker;
   }, [removePickedMarker]);
 
-  const drawPins = useCallback((api: NeshanApi, list: MapPin[]) => {
+  const drawPins = useCallback((api: MapLibreApi, list: MapPin[]) => {
     for (const entry of markerEntriesRef.current) {
       try { entry.marker.remove(); } catch { /* noop */ }
     }
@@ -305,7 +333,42 @@ export function MapView({
     }
   }, [picker]);
 
-  const handleReady = useCallback((api: NeshanApi) => {
+  const drawBoundary = useCallback((api: MapLibreApi, boundary: MapBoundary) => {
+    const { map } = api;
+    const sourceId = "vs-property-boundary";
+    const ring = Array.isArray(boundary) ? boundary : boundary?.ring;
+    const clear = () => {
+      try {
+        if (map.getLayer("vs-boundary-fill")) map.removeLayer("vs-boundary-fill");
+        if (map.getLayer("vs-boundary-line")) map.removeLayer("vs-boundary-line");
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+      } catch { /* map already disposed */ }
+    };
+    if (!ring || ring.length < 3) { clear(); return; }
+    const data = {
+      type: "FeatureCollection" as const,
+      features: [{
+        type: "Feature" as const,
+        properties: {},
+        geometry: { type: "Polygon" as const, coordinates: [ring] },
+      }],
+    };
+    try {
+      const source = map.getSource(sourceId) as GeoJSONSource | undefined;
+      if (source) { source.setData(data as never); return; }
+      map.addSource(sourceId, { type: "geojson", data: data as never });
+      map.addLayer({
+        id: "vs-boundary-fill", type: "fill", source: sourceId,
+        paint: { "fill-color": "#226f87", "fill-opacity": 0.14 },
+      });
+      map.addLayer({
+        id: "vs-boundary-line", type: "line", source: sourceId,
+        paint: { "line-color": "#226f87", "line-width": 2.5 },
+      });
+    } catch { /* style not ready yet — retried by the boundary effect */ }
+  }, []);
+
+  const handleReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
     setProvider(api.provider);
     setReady(true);
@@ -338,8 +401,9 @@ export function MapView({
     });
 
     drawPins(api, pinsRef.current);
+    drawBoundary(api, boundaryRef.current);
     emitBounds();
-  }, [center, drawPickedMarker, drawPins, initialBounds, picker, zoom]);
+  }, [center, drawPickedMarker, drawPins, drawBoundary, initialBounds, picker, zoom]);
 
   useEffect(() => {
     if (!ready || !apiRef.current || picker) return;
@@ -363,6 +427,24 @@ export function MapView({
       });
     }
   }, [pickedLat, pickedLng, picker, ready, drawPickedMarker]);
+
+  // reverse-geocoded address for the picked position (debounced, cancellable)
+  useEffect(() => {
+    if (!picker || pickedLat == null || pickedLng == null) { setPickedAddress(null); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      reverseGeocodeFa(pickedLat, pickedLng, controller.signal)
+        .then((label) => { if (!controller.signal.aborted) setPickedAddress(label); })
+        .catch(() => undefined);
+    }, 600);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [picker, pickedLat, pickedLng]);
+
+  // approximate boundary overlay reacts to prop changes
+  useEffect(() => {
+    if (!ready || !apiRef.current) return;
+    drawBoundary(apiRef.current, boundary);
+  }, [ready, boundary, drawBoundary]);
 
   useEffect(() => {
     if (!ready || !apiRef.current || center) return;
@@ -467,17 +549,49 @@ export function MapView({
     );
   };
 
+  const applyPickedPosition = useCallback((position: { lat: number; lng: number }) => {
+    const api = apiRef.current;
+    if (!api) return;
+    drawPickedMarker(api, position);
+    api.map.easeTo({ center: [position.lng, position.lat], zoom: Math.max(14, api.map.getZoom()), duration: 350 });
+    onPickRef.current?.(position);
+  }, [drawPickedMarker]);
+
   const pickRegion = (region: { name: string; lat: number | null; lng: number | null; geoStatus: string }) => {
-    const map = apiRef.current?.map;
     if (region.lat == null || region.lng == null) {
       setRegionOpen(false);
       setRegionQ("");
       return;
     }
-    map?.flyTo({ center: [region.lng, region.lat], zoom: 14, duration: 650 });
+    apiRef.current?.map.flyTo({ center: [region.lng, region.lat], zoom: 14, duration: 650 });
+    // in picker mode a selected region also seeds the draggable location marker
+    if (picker) applyPickedPosition({ lat: region.lat, lng: region.lng });
     setRegionOpen(false);
     setRegionQ(region.name);
   };
+
+  const pickPhotonHit = (hit: GeocodeHit) => {
+    apiRef.current?.map.flyTo({ center: [hit.lng, hit.lat], zoom: 14, duration: 650 });
+    if (picker) applyPickedPosition({ lat: hit.lat, lng: hit.lng });
+    setRegionOpen(false);
+    setRegionQ(hit.label);
+  };
+
+  // optional worldwide/Persian address search (Photon proxy) — secondary to the
+  // curated Region database; debounced, cancellable, empty-safe
+  useEffect(() => {
+    if (!enableRegionSearch || !regionOpen || regionQ.trim().length < 2) {
+      setPhotonHits([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      geocodeSearchFa(regionQ, { signal: controller.signal, limit: 5 })
+        .then((items) => { if (!controller.signal.aborted) setPhotonHits(items); })
+        .catch(() => undefined);
+    }, 500);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [regionQ, regionOpen, enableRegionSearch]);
 
   return (
     <div
@@ -486,13 +600,13 @@ export function MapView({
       data-map-ready={ready}
       data-map-provider={provider ?? "loading"}
     >
-      <NeshanMap
+      <MapLibreMap
         center={center}
         zoom={zoom}
         scrollZoom={false}
         onReady={handleReady}
         className="absolute inset-0"
-        ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه نشان" : "نقشه املاک ویلاسنتو"}
+        ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه" : "نقشه املاک ویلاسنتو"}
       />
 
       {!ready && (
@@ -525,7 +639,7 @@ export function MapView({
         )}
       </div>
 
-      {enableRegionSearch && !picker && (
+      {enableRegionSearch && (
         <div className="absolute right-2 top-2 z-[500] w-[min(16rem,calc(100%-5.5rem))] sm:w-64">
           <Input
             value={regionQ}
@@ -554,22 +668,63 @@ export function MapView({
                   {region.path && <span className="block truncate text-[10px] text-muted-foreground">{region.path}</span>}
                 </button>
               ))}
+              {photonHits.length > 0 && (
+                <div className="border-b bg-muted/50 px-3 py-1 text-[10px] font-bold text-muted-foreground">
+                  نتایج جستجوی نشانی
+                </div>
+              )}
+              {photonHits.map((hit) => (
+                <button
+                  key={"geo:" + hit.lat.toFixed(6) + ":" + hit.lng.toFixed(6)}
+                  type="button"
+                  onMouseDown={(event) => { event.preventDefault(); pickPhotonHit(hit); }}
+                  className="w-full border-b px-3 py-2 text-right transition-colors last:border-0 hover:bg-muted"
+                >
+                  <span className="block truncate text-xs font-bold">{hit.label}</span>
+                  <span className="block text-[10px] text-muted-foreground" dir="ltr">{hit.lat.toFixed(5)}, {hit.lng.toFixed(5)}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
       )}
 
       {picker && (
-        <div className="pointer-events-none absolute inset-x-2 bottom-2 z-[500] rounded-lg bg-black/60 px-3 py-1.5 text-center text-[11px] text-white backdrop-blur">
-          برای تعیین موقعیت دقیق ملک، روی نقطه موردنظر نقشه کلیک کنید
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 z-[500] flex flex-col items-center gap-1">
+          {pickedAddress && (
+            <span className="max-w-full truncate rounded-full bg-black/70 px-3 py-1 text-[10px] font-bold text-white backdrop-blur" dir="rtl">
+              {pickedAddress}
+            </span>
+          )}
+          <span className="rounded-lg bg-black/60 px-3 py-1.5 text-center text-[11px] text-white backdrop-blur">
+            روی نقطهٔ موردنظر کلیک کنید یا نشانگر را بکشید
+          </span>
         </div>
       )}
 
-      {ready && provider === "osm" && (
-        <span className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
-          نقشه در حالت جایگزین
-        </span>
+      {picker && onPickClear && pickedLat != null && pickedLng != null && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="absolute bottom-14 right-2 z-[500] h-8 text-[11px] font-bold shadow-md"
+          onClick={() => { setPickedAddress(null); onPickClear(); }}
+        >
+          <X className="h-3.5 w-3.5" /> حذف نشانگر
+        </Button>
       )}
+
+      <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-col items-start gap-1">
+        {ready && provider === "osm-raster" && (
+          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+            نقشه در حالت جایگزین
+          </span>
+        )}
+        {ready && boundary && (
+          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+            مرز ملک تقریبی است؛ سند رسمی نیست
+          </span>
+        )}
+      </div>
     </div>
   );
 }

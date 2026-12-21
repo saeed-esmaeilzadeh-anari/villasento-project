@@ -14,6 +14,7 @@ import { SmartImage } from "@/components/site/SmartImage";
 import { TrustPanel } from "@/components/site/TrustPanel";
 import { PriceInsightCard } from "@/components/site/PriceInsightCard";
 import { MapView } from "@/components/site/MapView";
+import { parsePolygonJsonToRing } from "@/lib/geo/geojson";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -317,6 +318,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
                 center={[p.lat, p.lng]}
                 height={320}
                 zoom={14}
+                boundary={parsePolygonJsonToRing(p.boundaryGeoJson)}
               />
             ) : (
               <div className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">موقعیت نقشه‌ای برای این ملک ثبت نشده است</div>

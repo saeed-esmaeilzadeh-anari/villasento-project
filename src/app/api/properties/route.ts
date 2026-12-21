@@ -78,6 +78,7 @@ const createSchema = z.object({
   address: z.string().optional(),
   lat: z.number().finite().min(-90).max(90).nullable().optional(),
   lng: z.number().finite().min(-180).max(180).nullable().optional(),
+  boundaryGeoJson: z.string().max(8000).nullable().optional(),
   landArea: z.number().optional(),
   buildArea: z.number().optional(),
   bedrooms: z.number().int().min(0).max(30).optional(),

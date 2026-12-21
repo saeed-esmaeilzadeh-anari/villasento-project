@@ -4,16 +4,20 @@
  * Provider-independent MapLibre engine (MapLibre GL JS 5 — pinned, never upgraded).
  *
  * Provider chain (each candidate tried AT MOST once — loop-free by construction):
- * 1. OpenFreeMap vector styles — keyless, ZERO configuration, always first.
- * 2. Neshan vector styles — only when a Web key is configured; authenticated
- *    through the official SDK constructor option (`apiKey`, per
- *    platform.neshan.org docs), because plain maplibre-gl has no apiKey option.
+ * 1. The administrator-selected provider (SystemSetting map.provider, delivered
+ *    through /api/config/maps) when it is NOT "auto" — نشان / OpenFreeMap /
+ *    OSM raster can be pinned from Settings → نقشه at any time.
+ * 2. "auto" (default): OpenFreeMap vector styles first — keyless, ZERO
+ *    configuration — then Neshan vector styles when a Web key is configured
+ *    (authenticated through the official SDK constructor option `apiKey`, per
+ *    platform.neshan.org docs, because plain maplibre-gl has no apiKey option).
  * 3. OSM raster inline style — final safety net so a broken provider chain can
  *    never leave the page without a usable map.
  *
- * /api/config/maps is OPTIONAL: a bounded fetch (900ms) only tunes style
- * overrides and the legacy Neshan secondary. Default keyless OpenFreeMap
- * rendering starts even when the endpoint is slow, missing or broken.
+ * /api/config/maps is OPTIONAL: a bounded fetch (900ms) only tunes the
+ * provider preference, style overrides and the default viewport. Default
+ * keyless OpenFreeMap rendering starts even when the endpoint is slow,
+ * missing or broken.
  *
  * The library is loaded client-side via dynamic import (SSR-safe), exactly
  * like the legacy NeshanMap engine.
@@ -27,7 +31,7 @@ import {
   type MapStyleCandidate,
   type MapTheme,
 } from "@/lib/maps/map-provider";
-import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
+import { fetchMapRuntimeConfig, resolveConfiguredCenter } from "@/lib/maps/map-config";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type MapLibreLib = typeof import("maplibre-gl");
@@ -197,12 +201,16 @@ export function MapLibreMap({
       ]);
       if (cancelled || !ref.current) return;
 
-      const centerLatLng = center ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
+      // Default viewport from the admin settings (Settings → نقشه); when a map
+      // has no anchor of its own the configured center wins over built-ins.
+      const configuredCenter = resolveConfiguredCenter(config);
+      const centerLatLng = center ?? configuredCenter ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
       const chain = buildProviderChain({
         theme,
         lightStyleUrl: config.lightStyleUrl,
         darkStyleUrl: config.darkStyleUrl,
         neshanMapKey: config.neshanMapKey,
+        preferredProvider: config.provider,
       });
 
       let api: MapLibreApi | null = null;

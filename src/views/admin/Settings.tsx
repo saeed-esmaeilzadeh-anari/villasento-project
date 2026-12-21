@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Save, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 type SettingsMap = Record<string, string>;
 
-const GROUPS: { title: string; keys: { key: string; label: string; type?: "text" | "textarea" | "number" | "bool"; ltr?: boolean; hint?: string }[] }[] = [
+const GROUPS: { title: string; keys: { key: string; label: string; type?: "text" | "textarea" | "number" | "bool" | "select"; ltr?: boolean; hint?: string; options?: { value: string; label: string }[] }[] }[] = [
   {
     title: "عمومی و هویت برند",
     keys: [
@@ -58,6 +59,22 @@ const GROUPS: { title: string; keys: { key: string; label: string; type?: "text"
   {
     title: "نقشه",
     keys: [
+      {
+        key: "map.provider",
+        label: "سرویس‌دهنده نقشه",
+        type: "select",
+        hint: "اولویت تلاش برای بارگذاری کاشی‌های نقشه؛ در صورت خطا به‌صورت خودکار به گزینه بعدی برمی‌گردد و نقشه هرگز خاموش نمی‌ماند",
+        options: [
+          { value: "auto", label: "خودکار: OpenFreeMap، سپس نشان، سپس OSM" },
+          { value: "openfreemap", label: "OpenFreeMap — بدون کلید، پیش‌فرض" },
+          { value: "neshan", label: "نشان — نیاز به کلید وب در ردیف بعدی" },
+          { value: "osm-raster", label: "OSM رستری — مناسب توسعه" },
+        ],
+      },
+      { key: "map.neshanKey", label: "کلید وب نشان (Neshan Web Key) — اختیاری", ltr: true, hint: "فقط وقتی سرویس‌دهنده نشان است لازم است؛ کلید وب نشان کلید عمومی مرورگر است و در باندل ساختی جاسازی نمی‌شود" },
+      { key: "map.lightStyleUrl", label: "استایل روشن (URL — خالی = پیش‌فرض OpenFreeMap)", ltr: true },
+      { key: "map.darkStyleUrl", label: "استایل تیره (URL — خالی = پیش‌فرض OpenFreeMap)", ltr: true },
+      { key: "map.rtlPluginUrl", label: "پلاگین RTL (URL — خالی = پیش‌فرض jsdelivr)", ltr: true },
       { key: "map.centerLat", label: "عرض جغرافیایی مرکز نقشه", ltr: true },
       { key: "map.centerLng", label: "طول جغرافیایی مرکز نقشه", ltr: true },
       { key: "map.zoom", label: "زوم پیش‌فرض", type: "number", ltr: true },
@@ -142,6 +159,22 @@ export function SettingsSection() {
                     value={current[k.key] ?? ""}
                     onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
                   />
+                ) : k.type === "select" ? (
+                  <Select
+                    value={current[k.key] || "auto"}
+                    onValueChange={(val) => setValues((v) => ({ ...v, [k.key]: val }))}
+                  >
+                    <SelectTrigger id={`st-${k.key}`} className="text-xs w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(k.options ?? []).map((o) => (
+                        <SelectItem key={o.value} value={o.value} className="text-xs">
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <Input
                     id={`st-${k.key}`} className="text-xs"

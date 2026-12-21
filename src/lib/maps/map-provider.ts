@@ -72,29 +72,54 @@ export type MapStyleCandidate =
   | { kind: "inline"; provider: "osm-raster"; style: typeof OSM_RASTER_STYLE };
 
 /**
- * Ordered candidate chain: OpenFreeMap first, Neshan only when a Web key is
- * configured, OSM raster as the final safety net. The engine tries each
- * candidate at most once — no infinite fallback loops by construction.
+ * Engine-level choice persisted in system settings (Admin → Settings → Maps).
+ * "maplibre" keeps the keyless OpenFreeMap-first order; "neshan" promotes the
+ * Neshan SDK engine to the first candidate when a Web key exists. This only
+ * reorders the chain — the safety net itself (every candidate tried at most
+ * once, OSM raster last) is invariant and can never be disabled.
+ */
+export type PreferredMapProvider = "maplibre" | "neshan";
+
+const NESHAN_STYLE_URLS = {
+  light: "https://static.neshan.org/sdk/maplibre/styles/light.json",
+  dark: "https://static.neshan.org/sdk/maplibre/styles/dark.json",
+} as const;
+
+/**
+ * Ordered candidate chain, reordered by the admin-selected provider:
+ * - preferred "neshan" + Web key → Neshan first, then OpenFreeMap, then OSM raster.
+ * - otherwise (default) → OpenFreeMap first, Neshan only when a Web key is
+ *   configured, OSM raster as the final safety net.
+ * The engine tries each candidate at most once — no infinite fallback loops
+ * by construction.
  */
 export function buildProviderChain(options: {
   theme: MapTheme;
   lightStyleUrl?: string | null;
   darkStyleUrl?: string | null;
   neshanMapKey?: string | null;
+  preferredProvider?: PreferredMapProvider | null;
 }): MapStyleCandidate[] {
-  const chain: MapStyleCandidate[] = [
-    { kind: "url", provider: "openfreemap", styleUrl: resolveStyleForTheme(options.theme, options) },
-  ];
+  const openfreemap: MapStyleCandidate = {
+    kind: "url",
+    provider: "openfreemap",
+    styleUrl: resolveStyleForTheme(options.theme, options),
+  };
   const neshanKey = (options.neshanMapKey ?? "").trim();
-  if (neshanKey) {
-    chain.push({
-      kind: "url",
-      provider: "neshan",
-      styleUrl: options.theme === "dark"
-        ? "https://static.neshan.org/sdk/maplibre/styles/dark.json"
-        : "https://static.neshan.org/sdk/maplibre/styles/light.json",
-    });
+  const neshan: MapStyleCandidate | null = neshanKey
+    ? {
+        kind: "url",
+        provider: "neshan",
+        styleUrl: options.theme === "dark" ? NESHAN_STYLE_URLS.dark : NESHAN_STYLE_URLS.light,
+      }
+    : null;
+  const osmRaster: MapStyleCandidate = { kind: "inline", provider: "osm-raster", style: OSM_RASTER_STYLE };
+
+  if (options.preferredProvider === "neshan" && neshan) {
+    return [neshan, openfreemap, osmRaster];
   }
-  chain.push({ kind: "inline", provider: "osm-raster", style: OSM_RASTER_STYLE });
+  const chain: MapStyleCandidate[] = [openfreemap];
+  if (neshan) chain.push(neshan);
+  chain.push(osmRaster);
   return chain;
 }

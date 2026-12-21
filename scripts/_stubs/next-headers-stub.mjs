@@ -12,4 +12,5 @@ export function cookies() {
 export function headers() {
   return new Headers();
 }
-export default { cookies, headers };
+const nextHeadersStub = { cookies, headers };
+export default nextHeadersStub;

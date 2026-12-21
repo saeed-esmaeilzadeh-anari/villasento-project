@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic";
  * columns), that section degrades to "no URLs" with a logged reason, while
  * every other section stays complete. The full set of URLs returns
  * automatically once the database schema is brought up to date
- * (scripts/production-bootstrap.cjs adds the missing columns additively, with
+ * (production-bootstrap.cjs at the project root adds the missing columns additively, with
  * a safety backup, and never rewrites rows).
  */
 async function safe<T>(query: Promise<T>, section: string, fallback: T): Promise<T> {
@@ -35,7 +35,7 @@ async function safe<T>(query: Promise<T>, section: string, fallback: T): Promise
     return await query;
   } catch (error) {
     console.error(
-      `[sitemap] section "${section}" degraded to empty — database schema may be behind; run scripts/production-bootstrap.cjs. Reason:`,
+      `[sitemap] section "${section}" degraded to empty — database schema may be behind; run node production-bootstrap.cjs. Reason:`,
       error instanceof Error ? error.message : error
     );
     return fallback;

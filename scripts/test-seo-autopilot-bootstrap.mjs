@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { PrismaClient } from "@prisma/client";
 
 const require = createRequire(import.meta.url);
-const { ensureSeoAutopilotSchema } = require("./production-bootstrap.cjs");
+const { ensureSeoAutopilotSchema } = require("../production-bootstrap.cjs");
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "villasento-seo-autopilot-"));
 const databasePath = path.join(tempRoot, "seo.db");
 const databaseUrl = "file:" + databasePath.replace(/\\/g, "/");

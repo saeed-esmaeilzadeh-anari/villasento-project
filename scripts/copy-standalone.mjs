@@ -12,7 +12,7 @@ const staticDir = path.join(projectRoot, ".next", "static");
 const publicDir = path.join(projectRoot, "public");
 const prismaClientDir = path.join(projectRoot, "node_modules", "@prisma", "client");
 const generatedPrismaDir = path.join(projectRoot, "node_modules", ".prisma", "client");
-const bootstrapSource = path.join(projectRoot, "scripts", "production-bootstrap.cjs");
+const bootstrapSource = path.join(projectRoot, "production-bootstrap.cjs");
 const growthBootstrapSource = path.join(projectRoot, "growth-bootstrap.cjs");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
@@ -110,6 +110,10 @@ async function main() {
   // Preserve Next's generated server under a distinct name; server.js becomes
   // the preflight entry point that migrates SQLite before Next accepts traffic.
   await fs.copyFile(generatedServer, path.join(standaloneDir, "server-next.js"));
+  // The ROOT production-bootstrap.cjs is the single source of truth (it carries
+  // the newest additive migrations, e.g. Property/Region boundary columns).
+  // Copying the scripts/ variant instead once regressed the root file on every
+  // build and silently dropped those migrations from fresh deployments.
   await fs.copyFile(bootstrapSource, path.join(standaloneDir, "production-bootstrap.cjs"));
   await fs.copyFile(growthBootstrapSource, path.join(standaloneDir, "growth-bootstrap.cjs"));
   await fs.writeFile(generatedServer, SERVER_WRAPPER, "utf8");

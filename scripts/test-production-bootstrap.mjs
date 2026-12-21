@@ -12,7 +12,7 @@ const {
   migrateSupportSchema,
   createSafetyBackup,
   ensurePropertyImageSchema,
-} = require("./production-bootstrap.cjs");
+} = require("../production-bootstrap.cjs");
 
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "villasento-support-migration-"));
 const databasePath = path.join(tempRoot, "legacy.db");
@@ -47,7 +47,7 @@ try {
   );
   await client.$executeRawUnsafe(
     'INSERT INTO "Faq" ("id", "question", "answer") VALUES (?, ?, ?)',
-    "faq-1", "سؤال آزمایشی", "پاسخ آزمایشی"
+    "faq-1", "سوال آزمایشی", "پاسخ آزمایشی"
   );
   await client.$disconnect();
   client = null;

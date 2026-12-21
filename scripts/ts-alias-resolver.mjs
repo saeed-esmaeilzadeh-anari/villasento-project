@@ -42,5 +42,17 @@ export async function resolve(specifier, context, nextResolve) {
     }
     // Fall through to the default resolver so the failure message stays clear.
   }
+  if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL) {
+    // Extensionless relative TypeScript imports (e.g. `./supportPrismaGuard`
+    // inside src/lib/db.ts) — plain-node ESM requires an extension, so try the
+    // same TAIL_CANDIDATES that the "@/ branch" uses. Purely additive: relative
+    // specifiers that already resolve (with extension, or in .mjs files) hit
+    // their existing candidates first and behave exactly as before.
+    const parentDir = path.dirname(fileURLToPath(context.parentURL));
+    const resolvedPath = firstExisting(path.resolve(parentDir, specifier));
+    if (resolvedPath) {
+      return { url: pathToFileURL(resolvedPath).href, shortCircuit: true };
+    }
+  }
   return nextResolve(specifier, context);
 }

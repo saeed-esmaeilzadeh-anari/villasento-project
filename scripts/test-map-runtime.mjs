@@ -48,7 +48,7 @@ assert.equal(getNeshanMapKey({ NESHAN_MAP_WEB_KEY: "  web.runtime-key  " }), "we
 assert.equal(getNeshanMapKey({ NEXT_PUBLIC_NESHAN_MAP_KEY: "web.legacy-key" }), "web.legacy-key");
 assert.equal(getNeshanMapKey({}), "");
 
-// ── Provider configuration: documented OpenFreeMap styles ─────────────────
+// ── Provider configuration: documented OpenFreeMap styles ─────────────
 assert.deepEqual(Object.values(OPENFREEMAP_STYLE_URLS).sort(), [
   "https://tiles.openfreemap.org/styles/bright",
   "https://tiles.openfreemap.org/styles/dark",
@@ -63,7 +63,7 @@ assert.equal(resolveStyleForTheme("dark"), MAP_DEFAULT_DARK_STYLE);
 assert.equal(resolveStyleForTheme("light", { lightStyleUrl: " https://self-hosted/style.json " }), "https://self-hosted/style.json");
 assert.equal(resolveStyleForTheme("dark", { darkStyleUrl: "" }), MAP_DEFAULT_DARK_STYLE);
 
-// ── Provider chain: keyless by construction, no fallback loops ────────────
+// ── Provider chain: keyless by construction, no fallback loops ────────
 const keylessChain = buildProviderChain({ theme: "light", neshanMapKey: "" });
 assert.equal(keylessChain.length, 2);
 assert.equal(keylessChain[0].provider, "openfreemap");
@@ -81,7 +81,7 @@ for (const chain of [keylessChain, legacyChain]) {
   assert.equal(new Set(ids).size, ids.length, "provider chain must not repeat a provider");
 }
 
-// ── GeoJSON validation ────────────────────────────────────────────────────
+// ── GeoJSON validation ────────────────────────────────────────────
 const okSquare = {
   type: "Polygon",
   coordinates: [[[59.3925, 36.5214], [59.3935, 36.5214], [59.3935, 36.5224], [59.3925, 36.5224], [59.3925, 36.5214]]],
@@ -133,7 +133,7 @@ assert.ok(okResult.polygon.areaM2 > 8000 && okResult.polygon.areaM2 < 13000, "va
 assert.match(formatAreaFa(5000, (n) => String(n)), /5٬000 متر مربع$/);
 assert.match(formatAreaFa(25000, (n) => String(n)), /متر مربع \(2\.5 هکتار\)$/);
 
-// ── Source-level wiring guards (CI without a browser) ─────────────────────
+// ── Source-level wiring guards (CI without a browser) ─────────────────
 const mapView = read("../src/components/site/MapView.tsx");
 const stayMap = read("../src/components/site/StayMap.tsx");
 const engine = read("../src/components/site/MapLibreMap.tsx");
@@ -152,15 +152,21 @@ assert.match(propertyView, /boundary=\{parsePolygonJsonToRing\(p\.boundaryGeoJso
 assert.match(listingForm, /MapBoundaryEditor/);
 assert.match(listingForm, /boundaryGeoJson: form\.boundaryGeoJson \?\? null/);
 
-// the engine must work with zero configuration: style candidates are probed,
-// and an inline raster candidate always terminates the chain
+// the engine must work with zero configuration: style candidates are probed
+// (attemptCandidate — each tried at most once), the settings-driven provider
+// order flows into buildProviderChain, and an inline raster candidate always
+// terminates the chain
 assert.match(engine, /fetchMapRuntimeConfig/);
-assert.match(engine, /selectStyleCandidate/);
+assert.match(engine, /attemptCandidate/);
+assert.match(engine, /preferredProvider: config\.activeProvider/);
 assert.match(engine, /setRTLTextPlugin/);
 assert.doesNotMatch(engine, /required|NESHAN_MAP_WEB_KEY/);
 
-// /api/config/maps stays informational: provider default + optional overrides
-assert.match(configRoute, /provider: "openfreemap"/);
+// /api/config/maps stays informational: settings-driven active provider (with
+// env default), settings-sourced Neshan key and optional style overrides
+assert.match(configRoute, /activeProvider: resolveActiveProvider/);
+assert.match(configRoute, /getStoredSetting\("map\.activeProvider"\)/);
+assert.match(configRoute, /MAP_ACTIVE_PROVIDER/);
 assert.match(configRoute, /MAP_STYLE_LIGHT_URL/);
 assert.match(configRoute, /MAP_STYLE_DARK_URL/);
 
@@ -170,8 +176,10 @@ assert.match(schema, /boundaryAreaM2\s+Float\?/);
 assert.match(bootstrap, /ensurePropertyBoundarySchema/);
 assert.match(bootstrap, /ADD COLUMN "boundaryGeoJson" TEXT/);
 
-// no mandatory paid dependency remains; MapLibre stays the only map engine
-assert.equal(packageJson.dependencies["@neshan-maps-platform/maplibre-sdk"], undefined);
+// dual-engine setup: maplibre-gl stays the keyless default engine; the Neshan
+// SDK package (free) backs the settings-selectable Neshan engine via dynamic
+// import — without a configured Web key the engine never touches it
+assert.ok(packageJson.dependencies["@neshan-maps-platform/maplibre-sdk"]);
 assert.equal(packageJson.dependencies.leaflet, undefined);
 assert.equal(packageJson.dependencies["react-leaflet"], undefined);
 assert.ok(packageJson.dependencies["maplibre-gl"]);

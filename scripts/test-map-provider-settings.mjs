@@ -28,7 +28,7 @@ const { db } = await import("../src/lib/db.ts");
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const providersOf = (chain) => chain.map((c) => c.provider);
 
-// ── 1. normalizeProviderPreference ──────────────────────────────────────
+// ── 1. normalizeProviderPreference ──────────────────────────────────────────
 assert.deepEqual([...MAP_PROVIDER_PREFERENCES], ["auto", "openfreemap", "neshan", "osm-raster"]);
 for (const value of MAP_PROVIDER_PREFERENCES) assert.equal(normalizeProviderPreference(value), value);
 assert.equal(normalizeProviderPreference("  NESHAN  "), "neshan");
@@ -40,7 +40,7 @@ assert.equal(normalizeProviderPreference(undefined), "auto");
 assert.equal(normalizeProviderPreference(42), "auto");
 assert.equal(normalizeProviderPreference({ provider: "neshan" }), "auto");
 
-// ── 2. buildProviderChain — ordering ────────────────────────────────
+// ── 2. buildProviderChain — ordering ────────────────────────────────────────
 const base = { theme: "light" };
 
 // auto, no key → OpenFreeMap first, OSM raster last, no Neshan candidate
@@ -99,7 +99,7 @@ assert.equal(darkChain[0].provider, "neshan");
 const overridden = buildProviderChain({ ...base, lightStyleUrl: "https://example.com/style.json" });
 assert.equal(overridden[0].styleUrl, "https://example.com/style.json");
 
-// ── 3. SETTING_DEFAULTS wiring (Admin.updateSettings only persists these) ──
+// ── 3. SETTING_DEFAULTS wiring (Admin.updateSettings only persists these) ───
 const settingsSource = read("../src/server/settings.ts");
 for (const key of ["map.provider", "map.neshanKey", "map.lightStyleUrl", "map.darkStyleUrl", "map.rtlPluginUrl", "map.centerLat", "map.centerLng", "map.zoom"]) {
   assert.match(settingsSource, new RegExp(`"${key.replace(/\./g, "\\.")}"\\s*:`), `SETTING_DEFAULTS declares ${key}`);

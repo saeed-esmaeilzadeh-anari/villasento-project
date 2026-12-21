@@ -53,6 +53,7 @@
     "test:support-unread-read": "node scripts/test-support-unread-read.mjs",
     "test:support-role-separation": "node --experimental-strip-types --experimental-default-type=module scripts/test-support-role-separation.mjs",
     "test:forms-location-map": "node scripts/run-ts-test.mjs scripts/test-forms-location-map-ux.mjs",
+    "test:map-provider-config": "node scripts/run-ts-test.mjs scripts/test-map-provider-config.mjs",
     "test:article-stays-regressions": "node scripts/test-article-stays-regressions.mjs",
     "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs"
   },
@@ -62,6 +63,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^5.1.1",
     "@mdxeditor/editor": "^3.39.1",
+    "@neshan-maps-platform/maplibre-sdk": "^5.24.4",
     "@prisma/client": "6.19.3",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",

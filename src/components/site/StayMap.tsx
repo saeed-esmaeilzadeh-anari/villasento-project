@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, LngLatBounds } from "maplibre-gl";
+import type { GeoJSONSource, LngLatBounds, Popup as MLPopup } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
 import { Loader2, Crosshair, LocateFixed, Search, Plus, Minus } from "lucide-react";

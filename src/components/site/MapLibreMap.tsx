@@ -1,90 +1,151 @@
 "use client";
 
 /**
- * VilaSento map engine — provider-independent MapLibre GL JS runtime.
+ * Provider-independent MapLibre engine (MapLibre GL JS 5 — pinned, never upgraded).
  *
- * Replaces the old Neshan-only component:
- * - Primary provider: OpenFreeMap vector styles (keyless, configurable).
- * - Style URLs resolve at request time from /api/config/maps (per-deployment
- *   override possible) — switching providers never rewrites map components.
- * - Every URL candidate is probed at most once, then a safe inline raster
- *   style guarantees the page can never be left without a map.
- * - Persian/Arabic label shaping via the RTL text plugin (URL configurable).
- * - Dynamic client-side import (SSR-safe), explicit cleanup, theme-aware.
+ * Provider chain (each candidate tried AT MOST once — loop-free by construction):
+ * 1. OpenFreeMap vector styles — keyless, ZERO configuration, always first.
+ * 2. Neshan vector styles — only when a Web key is configured; authenticated
+ *    through the official SDK constructor option (`apiKey`, per
+ *    platform.neshan.org docs), because plain maplibre-gl has no apiKey option.
+ * 3. OSM raster inline style — final safety net so a broken provider chain can
+ *    never leave the page without a usable map.
+ *
+ * /api/config/maps is OPTIONAL: a bounded fetch (900ms) only tunes style
+ * overrides and the legacy Neshan secondary. Default keyless OpenFreeMap
+ * rendering starts even when the endpoint is slow, missing or broken.
+ *
+ * The library is loaded client-side via dynamic import (SSR-safe), exactly
+ * like the legacy NeshanMap engine.
  */
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import { resolveMapLibreRuntime } from "@/lib/maps/maplibre-runtime";
-import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
 import {
   buildProviderChain,
-  OSM_RASTER_STYLE,
-  type MapProviderId,
   type MapStyleCandidate,
+  type MapTheme,
 } from "@/lib/maps/map-provider";
+import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type MapLibreLib = typeof import("maplibre-gl");
-export type MapLibreApi = { map: MLMap; lib: MapLibreLib; provider: MapProviderId };
+export type MapLibreProvider = "openfreemap" | "neshan" | "osm-raster";
+export type MapLibreApi = { map: MLMap; lib: MapLibreLib; provider: MapLibreProvider };
 
-function currentTheme(): "light" | "dark" {
-  return typeof document !== "undefined" && document.documentElement.classList.contains("dark")
-    ? "dark"
-    : "light";
-}
-
-/** Small TTL cache so navigations never re-probe a healthy (or broken) style. */
-const probeCache = new Map<string, { ok: boolean; at: number }>();
-const PROBE_TTL_MS = 60_000;
-
-async function probeStyleUrl(url: string): Promise<boolean> {
-  const cached = probeCache.get(url);
-  if (cached && Date.now() - cached.at < PROBE_TTL_MS) return cached.ok;
-  let ok = false;
+/** maplibre-gl@5.24: setRTLTextPlugin(pluginURL, lazy) → Promise (no callback). */
+let rtlPluginRequested = false;
+function ensureRtlTextPlugin(maplibregl: MapLibreLib, pluginUrl: string): void {
+  if (rtlPluginRequested) return;
+  rtlPluginRequested = true;
   try {
-    const response = await fetch(url, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(7000),
-      headers: { Accept: "application/json" },
+    maplibregl.setRTLTextPlugin(pluginUrl, false).catch(() => {
+      // Plugin load failure degrades to unshaped Persian glyphs — never breaks the map.
     });
-    ok = response.ok;
   } catch {
-    ok = false;
-  }
-  probeCache.set(url, { ok, at: Date.now() });
-  return ok;
-}
-
-let rtlPluginApplied: string | null = null;
-
-function applyRtlTextPlugin(lib: MapLibreLib, pluginUrl: string): void {
-  if (rtlPluginApplied === pluginUrl) return;
-  const runtime = lib as unknown as {
-    setRTLTextPlugin?: (url: string, callback: (error: Error | null) => void, force?: boolean) => void;
-  };
-  if (typeof runtime.setRTLTextPlugin !== "function") return;
-  try {
-    runtime.setRTLTextPlugin(pluginUrl, (error) => {
-      if (error) console.warn("[MapLibreMap] RTL text plugin failed to load; labels may lack Persian shaping.", error);
-    }, true);
-    rtlPluginApplied = pluginUrl;
-  } catch {
-    // already set in this session — safe to ignore
+    // A second registration in the same page throws synchronously — already handled.
   }
 }
 
-/** Pick the first healthy candidate; the inline raster candidate always wins as last resort. */
-async function selectStyleCandidate(
-  candidates: MapStyleCandidate[],
-): Promise<{ candidate: MapStyleCandidate }> {
-  for (const candidate of candidates) {
-    if (candidate.kind === "inline") return { candidate };
-    if (await probeStyleUrl(candidate.styleUrl)) return { candidate };
-  }
-  // buildProviderChain always ends with the inline raster candidate
-  const fallback = candidates[candidates.length - 1];
-  return { candidate: fallback.kind === "inline" ? fallback : { kind: "inline", provider: "osm-raster", style: OSM_RASTER_STYLE } };
+type MapCandidateOptions = {
+  container: HTMLElement;
+  centerArr: [number, number]; // [lng, lat] — MapLibre order
+  zoom: number;
+  minZoom?: number;
+  maxZoom?: number;
+  interactive: boolean;
+  scrollZoom: boolean;
+  rtlPluginUrl: string;
+  neshanKey: string;
+};
+
+/**
+ * Create one map for one style candidate. Resolves null when the style fails
+ * before "load" (fast) or hangs (bounded timeout) so the caller can move to
+ * the next candidate. A failed attempt's map instance is always removed.
+ */
+function attemptCandidate(
+  candidate: MapStyleCandidate,
+  options: MapCandidateOptions,
+  timeoutMs = 6000
+): Promise<MapLibreApi | null> {
+  return new Promise<MapLibreApi | null>((resolve) => {
+    let settled = false;
+    let map: MLMap | null = null;
+
+    const settle = (result: MapLibreApi | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
+    const fail = () => {
+      try { map?.remove(); } catch { /* never fully initialized */ }
+      settle(null);
+    };
+
+    const timer = setTimeout(fail, timeoutMs);
+
+    (async () => {
+      try {
+        let lib: MapLibreLib;
+        if (candidate.kind === "url" && candidate.provider === "neshan") {
+          const key = options.neshanKey.trim();
+          if (!key) return fail();
+          const sdkModule = await import("@neshan-maps-platform/maplibre-sdk");
+          lib = resolveMapLibreRuntime<MapLibreLib>(sdkModule);
+          const NeshanMapCtor = (lib as unknown as Record<string, unknown>).Map as
+            | (new (init: Record<string, unknown>) => MLMap)
+            | undefined;
+          if (!NeshanMapCtor) return fail();
+          map = new NeshanMapCtor({
+            container: options.container,
+            apiKey: key,
+            style: candidate.styleUrl,
+            center: options.centerArr,
+            zoom: options.zoom,
+            ...(options.minZoom != null ? { minZoom: options.minZoom } : {}),
+            ...(options.maxZoom != null ? { maxZoom: options.maxZoom } : {}),
+            interactive: options.interactive,
+            scrollZoom: options.scrollZoom,
+            rtl: { lazy: false },
+          });
+        } else {
+          const maplibreModule = await import("maplibre-gl");
+          lib = resolveMapLibreRuntime<MapLibreLib>(maplibreModule);
+          ensureRtlTextPlugin(lib, options.rtlPluginUrl);
+          map = new lib.Map({
+            container: options.container,
+            style: candidate.kind === "url"
+              ? candidate.styleUrl
+              : (candidate.style as unknown as StyleSpecification),
+            center: options.centerArr,
+            zoom: options.zoom,
+            ...(options.minZoom != null ? { minZoom: options.minZoom } : {}),
+            ...(options.maxZoom != null ? { maxZoom: options.maxZoom } : {}),
+            interactive: options.interactive,
+            scrollZoom: options.scrollZoom,
+          });
+        }
+
+        const created: MLMap = map;
+        let loaded = false;
+        created.on("load", () => {
+          loaded = true;
+          settle({ map: created, lib, provider: candidate.provider });
+        });
+        created.on("error", () => {
+          // Style-level failures surface before "load"; after it, tile
+          // hiccups must never break the page.
+          if (!loaded) fail();
+        });
+      } catch {
+        fail();
+      }
+    })();
+  });
 }
 
 export function MapLibreMap({
@@ -114,83 +175,72 @@ export function MapLibreMap({
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
-  const [themeTick, setThemeTick] = useState(0); // bumped on light/dark switch → clean re-init
+  const [provider, setProvider] = useState<MapLibreProvider | null>(null);
+  // latest callback without re-binding the map (synced in effect, not render)
   const onReadyRef = useRef(onReady);
   useEffect(() => { onReadyRef.current = onReady; }, [onReady]);
 
-  // theme switch: re-create the map with the matching style so consumers re-run
-  // their ready handler (sources/markers are rebuilt by their own ready logic)
-  useEffect(() => {
-    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
-    const lastTheme = currentTheme();
-    const observer = new MutationObserver(() => {
-      const next = currentTheme();
-      if (next !== lastTheme || next !== currentTheme()) {
-        setThemeTick((tick) => tick + 1);
-      }
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
-    let localMap: MLMap | null = null;
 
     (async () => {
       const el = ref.current;
       if (!el || mapRef.current) return;
-      const centerLatLng = center ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
-      const centerArr: [number, number] = [centerLatLng[1], centerLatLng[0]]; // MapLibre = [lng, lat]
+      const theme: MapTheme = document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light";
 
-      const config = await fetchMapRuntimeConfig();
+      // Optional, bounded configuration — never a render blocker.
+      const [config] = await Promise.all([
+        fetchMapRuntimeConfig(900),
+        import("maplibre-gl"), // prewarm so the first candidate resolves instantly
+      ]);
       if (cancelled || !ref.current) return;
 
+      const centerLatLng = center ?? [36.5214, 59.3925]; // پیش‌فرض: محور جاده سنتو
       const chain = buildProviderChain({
-        theme: currentTheme(),
+        theme,
         lightStyleUrl: config.lightStyleUrl,
         darkStyleUrl: config.darkStyleUrl,
         neshanMapKey: config.neshanMapKey,
       });
-      const { candidate } = await selectStyleCandidate(chain);
-      if (cancelled || !ref.current) return;
 
-      const mlModule = await import("maplibre-gl");
-      if (cancelled || !ref.current) return;
-      const lib = resolveMapLibreRuntime<MapLibreLib>(mlModule);
-      applyRtlTextPlugin(lib, config.rtlPluginUrl);
-
-      const style: string | StyleSpecification = candidate.kind === "url"
-        ? candidate.styleUrl
-        : (candidate.style as unknown as StyleSpecification);
-
-      const map = new lib.Map({
-        container: el,
-        style,
-        center: centerArr,
-        zoom,
-        ...(minZoom != null ? { minZoom } : {}),
-        ...(maxZoom != null ? { maxZoom } : {}),
-        interactive,
-        scrollZoom,
-      });
-      localMap = map;
-      map.on("error", () => { /* tile/style hiccups must never break the page */ });
-      map.on("load", () => {
+      let api: MapLibreApi | null = null;
+      for (const candidate of chain) {
         if (cancelled) return;
-        mapRef.current = map;
-        setReady(true);
-        onReadyRef.current?.({ map, lib, provider: candidate.provider });
-      });
+        api = await attemptCandidate(candidate, {
+          container: el,
+          centerArr: [centerLatLng[1], centerLatLng[0]],
+          zoom,
+          minZoom,
+          maxZoom,
+          interactive,
+          scrollZoom,
+          rtlPluginUrl: config.rtlPluginUrl,
+          neshanKey: config.neshanMapKey,
+        });
+        if (api) break; // each candidate tried at most once — no fallback loops
+      }
+
+      if (cancelled) {
+        try { api?.map.remove(); } catch { /* noop */ }
+        return;
+      }
+      if (!api) return; // every provider failed — page stays usable, no crash
+
+      mapRef.current = api.map;
+      setProvider(api.provider);
+      setReady(true);
+      onReadyRef.current?.(api);
     })();
 
     return () => {
       cancelled = true;
-      try { localMap?.remove(); } catch { /* noop */ }
+      try { mapRef.current?.remove(); } catch { /* noop */ }
       mapRef.current = null;
     };
-    // re-init intentionally on themeTick — center/zoom changes are handled by parents via the map instance
-  }, [themeTick]);
+    // init exactly once — center/zoom changes are handled by parents via the map instance
+  }, []);
 
   return (
     <div
@@ -201,6 +251,7 @@ export function MapLibreMap({
       aria-label={ariaLabel}
       role="application"
       data-ready={ready}
+      data-provider={provider ?? "loading"}
     />
   );
 }

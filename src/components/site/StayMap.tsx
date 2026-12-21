@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * نقشه نتایج اقامتگاه‌ها — MapLibre GL با استایل‌های برداری OpenFreeMap.
+ * نقشه نتایج اقامتگاه‌ها — MapLibre GL با کاشی‌های برداری بدون کلید.
  * - خوشه‌بندی داخلی MapLibre (GeoJSON source با cluster) + حباب‌های تعداد فارسی
  * - مارکرهای قیمت DOM برای اقامتگاه‌های تکی (سبک جاباما)
  * - همگام‌سازی دوطرفه با لیست: hover/کلیک کارت ⇄ مارکر
@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, LngLatBounds, Popup as MLPopup } from "maplibre-gl";
+import type { GeoJSONSource, LngLatBounds } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
 import { Loader2, Crosshair, LocateFixed, Search, Plus, Minus } from "lucide-react";

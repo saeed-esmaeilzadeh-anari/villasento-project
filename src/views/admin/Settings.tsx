@@ -13,7 +13,16 @@ import { toast } from "sonner";
 
 type SettingsMap = Record<string, string>;
 
-const GROUPS: { title: string; keys: { key: string; label: string; type?: "text" | "textarea" | "number" | "bool"; ltr?: boolean; hint?: string }[] }[] = [
+type SettingField = {
+  key: string;
+  label: string;
+  type?: "text" | "textarea" | "number" | "bool" | "select";
+  ltr?: boolean;
+  hint?: string;
+  options?: { value: string; label: string }[];
+};
+
+const GROUPS: { title: string; keys: SettingField[] }[] = [
   {
     title: "عمومی و هویت برند",
     keys: [
@@ -58,6 +67,22 @@ const GROUPS: { title: string; keys: { key: string; label: string; type?: "text"
   {
     title: "نقشه",
     keys: [
+      {
+        key: "map.activeProvider",
+        label: "موتور نقشه فعال",
+        type: "select",
+        options: [
+          { value: "maplibre", label: "MapLibre — OpenFreeMap (بدون کلید، پیش‌فرض)" },
+          { value: "neshan", label: "نشان — Neshan (نیازمند کلید وب)" },
+        ],
+        hint: "موتور اول نقشه‌های سایت (جستجو، آگهی‌ها و اقامتگاه‌ها) را تعیین می‌کند؛ اگر موتور انتخابی در دسترس نباشد، به‌صورت خودکار به موتور بعدی برمی‌گردد",
+      },
+      {
+        key: "map.neshanKey",
+        label: "کلید وب نشان (Neshan Web Key)",
+        ltr: true,
+        hint: "برای فعال بودن موتور نشان الزامی است؛ اگر خالی باشد حتی با انتخاب نشان، نقشه به‌صورت خودکار روی OpenFreeMap اجرا می‌شود",
+      },
       { key: "map.centerLat", label: "عرض جغرافیایی مرکز نقشه", ltr: true },
       { key: "map.centerLng", label: "طول جغرافیایی مرکز نقشه", ltr: true },
       { key: "map.zoom", label: "زوم پیش‌فرض", type: "number", ltr: true },
@@ -142,6 +167,17 @@ export function SettingsSection() {
                     value={current[k.key] ?? ""}
                     onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
                   />
+                ) : k.type === "select" ? (
+                  <select
+                    id={`st-${k.key}`}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    value={current[k.key] ?? ""}
+                    onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
+                  >
+                    {k.options?.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
                 ) : (
                   <Input
                     id={`st-${k.key}`} className="text-xs"

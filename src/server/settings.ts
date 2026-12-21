@@ -43,6 +43,16 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // ── Appearance / theme ──
   "appearance.defaultMode": "auto", // auto | light | dark (per-user override still wins)
 
+  // ── Maps ──
+  // Active map engine, switchable from Admin → Settings without a redeploy:
+  // "maplibre" = MapLibre engine, OpenFreeMap styles first (keyless default)
+  // "neshan"   = Neshan SDK engine first (requires the Neshan Web key below;
+  //              an empty key automatically falls back to the MapLibre chain)
+  "map.activeProvider": "maplibre",
+  // Neshan Web key (public Web key by design). Env NESHAN_MAP_WEB_KEY /
+  // NEXT_PUBLIC_NESHAN_MAP_KEY remain supported as deployment-level fallbacks.
+  "map.neshanKey": "",
+
   // ── Notifications ──
   "notify.adminNewListing": "true", // notify admins when a listing is submitted
   "notify.listingStatus": "true", // notify owner on status change
@@ -67,6 +77,16 @@ export const SETTING_DEFAULTS: Record<string, string> = {
 export async function getSetting(key: string): Promise<string | null> {
   const row = await db.systemSetting.findUnique({ where: { key } });
   return row?.value ?? SETTING_DEFAULTS[key] ?? null;
+}
+
+/**
+ * Raw stored value only — never merged with SETTING_DEFAULTS.
+ * Used when an env-var fallback must stay visible until an administrator
+ * explicitly saves a value (e.g. map.activeProvider, map.neshanKey).
+ */
+export async function getStoredSetting(key: string): Promise<string | null> {
+  const row = await db.systemSetting.findUnique({ where: { key } });
+  return row?.value ?? null;
 }
 
 export async function getSettingNumber(key: string, fallback = 0): Promise<number> {

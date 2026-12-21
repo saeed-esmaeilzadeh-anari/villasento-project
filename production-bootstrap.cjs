@@ -5,6 +5,8 @@
  * It resolves SQLite paths, refuses to create blank databases, backs up the
  * existing SQLite file/WAL, and applies only additive support-schema changes.
  * No Prisma CLI, npm, npx, Python, or shell command is needed on the host.
+ *
+ * Byte-identical copy of scripts/production-bootstrap.cjs — kept in sync.
  */
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -420,6 +422,15 @@ async function inspectSupportSchema(client) {
     if (!columns.has("category")) missingColumns.Faq = ["category"];
   }
 
+  // The Region boundary column participates in readiness only when the
+  // Region table itself exists (it is created by prisma db push, not here).
+  if (tableNames.has("Region")) {
+    const columns = await getTableColumns(client, "Region");
+    if (columns.has("geoStatus") && !columns.has("boundaryGeoJson")) {
+      missingColumns.Region = ["boundaryGeoJson"];
+    }
+  }
+
   for (const [tableName, requiredColumns] of Object.entries(REQUIRED_COLUMNS)) {
     if (!tableNames.has(tableName)) continue;
     const columns = await getTableColumns(client, tableName);
@@ -479,6 +490,15 @@ async function migrateSupportSchema(client) {
         await tx.$executeRawUnsafe(
           'ALTER TABLE "Faq" ADD COLUMN "category" TEXT NOT NULL DEFAULT \'GENERAL\''
         );
+      }
+
+      // Region boundary sketch (GeoJSON Polygon) — additive nullable column.
+      // Only when the Region table already exists; fresh databases are created
+      // by prisma db push with the column included. Never touches any other
+      // table or column (Property.lat/lng stay exactly as they are).
+      const regionColumns = await getTableColumns(tx, "Region");
+      if (regionColumns.has("geoStatus") && !regionColumns.has("boundaryGeoJson")) {
+        await tx.$executeRawUnsafe('ALTER TABLE "Region" ADD COLUMN "boundaryGeoJson" TEXT');
       }
 
       for (const statement of CREATE_TABLES) {
@@ -1252,7 +1272,7 @@ module.exports = {
   createSafetyBackup,
 };
 
-// ── CLI entry ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── CLI entry ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Lets the additive, safety-backed-up schema bootstrap run standalone:
 //   node scripts/production-bootstrap.cjs
 // It is also wired into `npm run build`, so every production build migrates

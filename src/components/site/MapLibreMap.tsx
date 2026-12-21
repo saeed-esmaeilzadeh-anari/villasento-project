@@ -3,17 +3,19 @@
 /**
  * Provider-independent MapLibre engine (MapLibre GL JS 5 — pinned, never upgraded).
  *
- * Provider chain (each candidate tried AT MOST once — loop-free by construction):
- * 1. OpenFreeMap vector styles — keyless, ZERO configuration, always first.
- * 2. Neshan vector styles — only when a Web key is configured; authenticated
- *    through the official SDK constructor option (`apiKey`, per
- *    platform.neshan.org docs), because plain maplibre-gl has no apiKey option.
+ * Provider chain (each candidate tried AT MOST once — loop-free by construction).
+ * The FIRST candidate follows the engine selected in Admin → Settings → Maps:
+ * 1. Neshan vector styles (official SDK, `apiKey` constructor option per
+ *    platform.neshan.org docs) — first when the admin picked "neshan" and a
+ *    Web key exists.
+ * 2. OpenFreeMap vector styles — keyless, ZERO configuration; first by default
+ *    ("maplibre") and the immediate fallback after Neshan otherwise.
  * 3. OSM raster inline style — final safety net so a broken provider chain can
  *    never leave the page without a usable map.
  *
- * /api/config/maps is OPTIONAL: a bounded fetch (900ms) only tunes style
- * overrides and the legacy Neshan secondary. Default keyless OpenFreeMap
- * rendering starts even when the endpoint is slow, missing or broken.
+ * /api/config/maps is OPTIONAL: a bounded fetch (900ms) tunes style overrides,
+ * the Neshan key and the settings-driven provider order. Default keyless
+ * OpenFreeMap rendering starts even when the endpoint is slow, missing or broken.
  *
  * The library is loaded client-side via dynamic import (SSR-safe), exactly
  * like the legacy NeshanMap engine.
@@ -203,6 +205,7 @@ export function MapLibreMap({
         lightStyleUrl: config.lightStyleUrl,
         darkStyleUrl: config.darkStyleUrl,
         neshanMapKey: config.neshanMapKey,
+        preferredProvider: config.activeProvider,
       });
 
       let api: MapLibreApi | null = null;

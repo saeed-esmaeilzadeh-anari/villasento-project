@@ -34,7 +34,7 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS "SupportConversation" (' +
     '"id" TEXT NOT NULL PRIMARY KEY, ' +
     '"userId" TEXT, "guestToken" TEXT, "guestName" TEXT, "guestPhone" TEXT, ' +
-    '"subject" TEXT NOT NULL DEFAULT \'\', ' +
+    '"assignedAgentId" TEXT, "subject" TEXT NOT NULL DEFAULT \'\', ' +
     '"category" TEXT NOT NULL DEFAULT \'OTHER\', ' +
     '"status" TEXT NOT NULL DEFAULT \'NEW\', ' +
     '"priority" TEXT NOT NULL DEFAULT \'NORMAL\', ' +
@@ -708,6 +708,23 @@ async function bootstrapProductionServer() {
     await client.$disconnect().catch(() => {});
   }
 
+  // ── Property boundary columns (additive, idempotent, optional) ──
+  // Map platform: approximate user-drawn boundary. Failure here must NOT
+  // prevent booting — the boundary feature degrades gracefully this boot.
+  try {
+    client = new PrismaClient({ log: ["error"] });
+    await client.$connect();
+    await client.$queryRawUnsafe("PRAGMA busy_timeout = 30000");
+    const boundaryResult = await ensurePropertyBoundarySchema(client, normalized.filePath);
+    if (boundaryResult.migrated) {
+      console.log("[VILASENTO_DB_BOOTSTRAP] Property boundary columns are ready.");
+    }
+  } catch (error) {
+    console.error("[VILASENTO_DB_BOOTSTRAP] Property boundary schema bootstrap failed — boundary feature disabled this boot:", error && error.message ? error.message : error);
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+
   // ── Messenger-bot tables (additive, idempotent) ──
   // A failure here must NOT prevent the site from booting; bots degrade.
   try {
@@ -818,6 +835,50 @@ async function ensurePropertyImageSchema(client, databasePath) {
 
   if (!(await columnExists(client, "PropertyImage", "alt"))) {
     throw new Error('PropertyImage schema migration is incomplete: missing "PropertyImage"."alt"');
+  }
+
+  return { migrated: true };
+}
+
+/**
+ * Additive migration for the map platform: Property.boundaryGeoJson +
+ * Property.boundaryAreaM2. Never touches Property.lat/lng or any existing
+ * row; backed up first; idempotent. This is an OPTIONAL feature migration:
+ * callers treat a failure as "boundary feature disabled this boot".
+ */
+async function ensurePropertyBoundarySchema(client, databasePath) {
+  const tableNames = await getTableNames(client);
+  if (!tableNames.has("Property")) {
+    console.error('[VILASENTO_DB_BOOTSTRAP] Core table "Property" is missing; skipping boundary columns.');
+    return { migrated: false };
+  }
+
+  const geoMissing = !(await columnExists(client, "Property", "boundaryGeoJson"));
+  const areaMissing = !(await columnExists(client, "Property", "boundaryAreaM2"));
+  if (!geoMissing && !areaMissing) return { migrated: false };
+
+  const backup = await createSafetyBackup(databasePath, "pre-property-boundary-v1");
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Property boundary columns missing; safety backup " +
+      (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
+  await client.$transaction(
+    async (tx) => {
+      // Re-check inside the transaction so concurrent bootstraps do not try
+      // to add the same column twice.
+      if (!(await columnExists(tx, "Property", "boundaryGeoJson"))) {
+        await tx.$executeRawUnsafe('ALTER TABLE "Property" ADD COLUMN "boundaryGeoJson" TEXT');
+      }
+      if (!(await columnExists(tx, "Property", "boundaryAreaM2"))) {
+        await tx.$executeRawUnsafe('ALTER TABLE "Property" ADD COLUMN "boundaryAreaM2" REAL');
+      }
+    },
+    { maxWait: 30000, timeout: 60000 }
+  );
+
+  if (!(await columnExists(client, "Property", "boundaryGeoJson")) || !(await columnExists(client, "Property", "boundaryAreaM2"))) {
+    throw new Error('Property boundary migration is incomplete: missing "Property"."boundaryGeoJson"/"boundaryAreaM2"');
   }
 
   return { migrated: true };

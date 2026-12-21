@@ -44,7 +44,7 @@ export function MapBoundaryEditor({
   const pointsRef = useRef<LatLng[]>(value ? [...value] : []);
   const verticesRef = useRef<Map<number, VertexEntry>>(new Map());
   const onChangeRef = useRef(onChange);
-  const [pointCount, setPointCount] = useState(pointsRef.current.length);
+  const [pointCount, setPointCount] = useState(value ? value.length : 0);
   const [areaM2, setAreaM2] = useState<number | null>(
     value && value.length >= 3 ? geodesicRingAreaM2(value.map((p) => [p.lng, p.lat] as [number, number])) : null,
   );

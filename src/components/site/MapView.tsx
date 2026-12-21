@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { faNum } from "@/lib/fa";
+import type { GeoJSONSource } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
 import { MapSearchBox } from "@/components/site/MapSearchBox";
 import { reverseGeocodeFa, type GeocodeHit } from "@/lib/maps/geocoding";
+import type { LngLatRing } from "@/lib/geo/geojson";
 
 export type MapPin = {
   id: string;
@@ -214,6 +216,7 @@ export function MapView({
   const onSelectRef = useRef(onSelect);
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onSearchAreaRef = useRef(onSearchArea);
+  const boundaryRef = useRef<MapBoundary>(null);
 
   const [ready, setReady] = useState(false);
   const [provider, setProvider] = useState<MapLibreProvider | null>(null);

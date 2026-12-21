@@ -2,8 +2,9 @@
  * Runtime map configuration for the browser.
  *
  * The primary provider (OpenFreeMap) needs NO configuration at all — this
- * fetch only tunes style overrides and the optional Neshan secondary. A
- * failed/absent endpoint can never block map rendering.
+ * fetch tunes style overrides, the optional Neshan key and the active engine
+ * chosen in Admin → Settings → Maps. A failed/absent endpoint can never block
+ * map rendering.
  */
 import {
   MAP_DEFAULT_DARK_STYLE,
@@ -11,6 +12,7 @@ import {
   MAP_DEFAULT_RTL_PLUGIN_URL,
   resolveStyleForTheme,
   type MapTheme,
+  type PreferredMapProvider,
 } from "./map-provider";
 
 export type MapRuntimeConfig = {
@@ -18,6 +20,8 @@ export type MapRuntimeConfig = {
   darkStyleUrl: string;
   neshanMapKey: string;
   rtlPluginUrl: string;
+  /** engine selected in Admin → Settings → Maps ("neshan" promotes the Neshan SDK to first candidate) */
+  activeProvider: PreferredMapProvider;
 };
 
 const DEFAULTS: MapRuntimeConfig = {
@@ -25,6 +29,7 @@ const DEFAULTS: MapRuntimeConfig = {
   darkStyleUrl: MAP_DEFAULT_DARK_STYLE,
   neshanMapKey: "",
   rtlPluginUrl: MAP_DEFAULT_RTL_PLUGIN_URL,
+  activeProvider: "maplibre",
 };
 
 let cache: { value: MapRuntimeConfig; at: number } | null = null;
@@ -49,6 +54,7 @@ export async function fetchMapRuntimeConfig(timeoutMs = 3000): Promise<MapRuntim
         darkStyleUrl: asTrimmedString(data.darkStyleUrl, DEFAULTS.darkStyleUrl),
         neshanMapKey: typeof data.neshanMapKey === "string" ? data.neshanMapKey.trim() : "",
         rtlPluginUrl: asTrimmedString(data.rtlPluginUrl, DEFAULTS.rtlPluginUrl),
+        activeProvider: data.activeProvider === "neshan" ? "neshan" : "maplibre",
       };
     }
   } catch {

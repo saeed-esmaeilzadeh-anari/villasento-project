@@ -103,6 +103,18 @@ export const viewport: Viewport = {
 /** Applies saved theme (mode/palette/fontsize/density/radius) BEFORE first paint — prevents FOUC */
 const THEME_BOOTSTRAP = `(function(){try{var p=JSON.parse(localStorage.getItem("villasento-theme")||"null");if(p&&typeof p==="object"){var d=document.documentElement;var m=p.mode||"light";var dark=m==="dark";if(m==="system"){dark=window.matchMedia("(prefers-color-scheme: dark)").matches}else if(m==="auto"){var ds=Number(p.dayStart==null?7:p.dayStart),de=Number(p.dayEnd==null?19:p.dayEnd),h=new Date().getHours();var day=ds<=de?(h>=ds&&h<de):(h>=ds||h<de);dark=!day}d.classList.toggle("dark",dark);if(p.palette)d.setAttribute("data-palette",String(p.palette));if(p.fontSize)d.setAttribute("data-fontsize",String(p.fontSize));if(p.density)d.setAttribute("data-density",String(p.density));if(p.radius)d.setAttribute("data-radius",String(p.radius));if(p.palette==="custom"&&p.customColor&&/^#[0-9a-fA-F]{6}$/.test(p.customColor)){d.style.setProperty("--custom-primary",p.customColor)}}}catch(e){}})();`;
 
+/** Yektanet analytics bootstrap — rendered as the FIRST child of <head> so it runs before everything else */
+const YEKTANET_ANALYTICS = `!function (t, e, n) {
+    t.yektanetAnalyticsObject = n, t[n] = t[n] || function () {
+        t[n].q.push(arguments)
+    }, t[n].q = t[n].q || [];
+    var a = new Date, r = a.getFullYear().toString() + "0" + a.getMonth() + "0" + a.getDate() + "0" + a.getHours(),
+        c = e.getElementsByTagName("script")[0], s = e.createElement("script");
+    s.id = "ua-script-tTlTGuDY"; s.dataset.analyticsobject = n;
+    s.async = 1; s.type = "text/javascript";
+    s.src = "https://cdn.yektanet.ir/rg_woebegone/scripts_v3/tTlTGuDY/rg.complete.js?v=" + r, c.parentNode.insertBefore(s, c)
+}(window, document, "yektanet");`;
+
 /** Server-rendered JSON-LD so crawlers see it without executing JS */
 async function SiteJsonLd() {
   const settings = await getSafeSiteSettings();
@@ -132,6 +144,11 @@ export default function RootLayout({
   return (
     <html lang="fa" dir="rtl" className="bg-background" suppressHydrationWarning>
       <head>
+        {/* Yektanet analytics — keep it first inside the head so it runs before everything else. */}
+        <script
+          id="yektanet-analytics"
+          dangerouslySetInnerHTML={{ __html: YEKTANET_ANALYTICS }}
+        />
         <SiteJsonLd />
         {HAS_VALID_GOOGLE_ANALYTICS_ID && GOOGLE_ANALYTICS_ID ? (
           <>

@@ -4,7 +4,7 @@
  * script name for CI compatibility). Pure node — no browser, no network.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolveMapLibreRuntime } from "../src/lib/maps/maplibre-runtime.ts";
 import { getNeshanMapKey } from "../src/lib/maps/neshan-config.ts";
 import {
@@ -153,14 +153,19 @@ assert.match(listingForm, /MapBoundaryEditor/);
 assert.match(listingForm, /boundaryGeoJson: form\.boundaryGeoJson \?\? null/);
 
 // the engine must work with zero configuration: style candidates are probed,
-// and an inline raster candidate always terminates the chain
+// and an inline raster candidate always terminates the chain. The chain order
+// honors the administrator's provider preference (map.provider SystemSetting).
 assert.match(engine, /fetchMapRuntimeConfig/);
-assert.match(engine, /selectStyleCandidate/);
+assert.match(engine, /attemptCandidate/);
+assert.match(engine, /buildProviderChain/);
+assert.match(engine, /preferredProvider: config\.provider/);
 assert.match(engine, /setRTLTextPlugin/);
 assert.doesNotMatch(engine, /required|NESHAN_MAP_WEB_KEY/);
 
-// /api/config/maps stays informational: provider default + optional overrides
-assert.match(configRoute, /provider: "openfreemap"/);
+// /api/config/maps: admin-selected provider preference + optional overrides;
+// a DB hiccup must degrade to env/defaults (the endpoint is never required)
+assert.match(configRoute, /normalizeProviderPreference/);
+assert.match(configRoute, /getAllSettings/);
 assert.match(configRoute, /MAP_STYLE_LIGHT_URL/);
 assert.match(configRoute, /MAP_STYLE_DARK_URL/);
 
@@ -170,10 +175,23 @@ assert.match(schema, /boundaryAreaM2\s+Float\?/);
 assert.match(bootstrap, /ensurePropertyBoundarySchema/);
 assert.match(bootstrap, /ADD COLUMN "boundaryGeoJson" TEXT/);
 
-// no mandatory paid dependency remains; MapLibre stays the only map engine
-assert.equal(packageJson.dependencies["@neshan-maps-platform/maplibre-sdk"], undefined);
+// single source of truth: there is exactly ONE production bootstrap — the root
+// file. A stale duplicate used to live at scripts/production-bootstrap.cjs;
+// copy-standalone copied it over the root file on EVERY build, silently
+// dropping the newest additive migrations (boundary columns) from fresh
+// deployments and regressing `npm run build` into P2022 prerender failures.
+// The duplicate must stay deleted; both `npm run build` and copy-standalone
+// consume the root file directly.
+assert.equal(existsSync(new URL("../scripts/production-bootstrap.cjs", import.meta.url)), false, "scripts/production-bootstrap.cjs must not exist — the root production-bootstrap.cjs is the only bootstrap");
+assert.match(read("../scripts/copy-standalone.mjs"), /projectRoot, "production-bootstrap\.cjs"/);
+
+// no mandatory paid dependency: the map renders KEYLESS via OpenFreeMap and
+// never requires a key. The Neshan SDK stays an OPTIONAL candidate — it is
+// dynamically imported only when a Web key is configured (admin Settings),
+// and the OSM raster inline style is the always-present last resort.
+assert.ok(packageJson.dependencies["maplibre-gl"]);
+assert.ok(packageJson.dependencies["@neshan-maps-platform/maplibre-sdk"]);
 assert.equal(packageJson.dependencies.leaflet, undefined);
 assert.equal(packageJson.dependencies["react-leaflet"], undefined);
-assert.ok(packageJson.dependencies["maplibre-gl"]);
 
 console.log("PASS: map provider config, GeoJSON validation, geodesic area and platform wiring.");

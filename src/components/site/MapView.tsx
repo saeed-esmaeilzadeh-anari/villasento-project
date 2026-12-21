@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { GeoJSONSource } from "maplibre-gl";
 import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { faNum } from "@/lib/fa";
 import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
 import { MapSearchBox } from "@/components/site/MapSearchBox";
 import { reverseGeocodeFa, type GeocodeHit } from "@/lib/maps/geocoding";
+import type { LngLatRing } from "@/lib/geo/geojson";
 
 export type MapPin = {
   id: string;
@@ -210,6 +212,7 @@ export function MapView({
   const pinsRef = useRef<MapPin[]>(pins ?? []);
   const pickedRef = useRef(picked ?? null);
   const selectedRef = useRef(selectedId ?? null);
+  const boundaryRef = useRef<MapBoundary>(null);
   const onPickRef = useRef(onPick);
   const onSelectRef = useRef(onSelect);
   const onBoundsChangeRef = useRef(onBoundsChange);

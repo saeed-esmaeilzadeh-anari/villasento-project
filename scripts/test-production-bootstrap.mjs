@@ -47,7 +47,7 @@ try {
   );
   await client.$executeRawUnsafe(
     'INSERT INTO "Faq" ("id", "question", "answer") VALUES (?, ?, ?)',
-    "faq-1", "سوال آزمایشی", "پاسخ آزمایشی"
+    "faq-1", "سؤال آزمایشی", "پاسخ آزمایشی"
   );
   await client.$disconnect();
   client = null;

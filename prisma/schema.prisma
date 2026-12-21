@@ -425,11 +425,11 @@ model Message {
 model Notification {
   id        String    @id @default(cuid())
   userId    String
-  type      String    @default("SYSTEM")
-  title     String
-  body      String
-  link      String?
-  readAt    DateTime?
+  type     String    @default("SYSTEM")
+  title    String
+  body     String
+  link     String?
+  readAt   DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -733,12 +733,12 @@ model Region {
   @@index([parentId])
 }
 
-// ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════
 //  Messenger Bot Integration (Bale + Telegram) — additive models.
 //  These tables are created on production hosts by the idempotent
 //  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
 //  is ever run on the host. All changes are additive only.
-// ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════
 
 /// Per-provider bot configuration. The bot token is stored AES-256-GCM
 /// encrypted (BOT_TOKEN_ENCRYPTION_KEY); it is never returned by any API.
@@ -864,12 +864,12 @@ model BotAuditLog {
   @@index([provider, createdAt])
 }
 
-// ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════
 //  Trust & Verification (Phase 1) — additive models.
 //  These tables are created on production hosts by the idempotent
 //  startup bootstrap (production-bootstrap.cjs) — no db push / migrate
 //  is ever run on the host. All changes are additive only.
-// ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════
 
 /// One verification track per (property, kind). Kinds are NOT interchangeable:
 /// each one is earned through its own review process and displayed separately.

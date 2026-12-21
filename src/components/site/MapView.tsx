@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { faNum } from "@/lib/fa";
 import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
 import { MapSearchBox } from "@/components/site/MapSearchBox";
-import type { GeocodeHit } from "@/lib/maps/geocoding";
+import { reverseGeocodeFa, type GeocodeHit } from "@/lib/maps/geocoding";
 
 export type MapPin = {
   id: string;
@@ -133,6 +133,14 @@ function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
  * property details. Renders keyless via OpenFreeMap by default; Neshan vector
  * tiles activate only when a Web key is configured, and a safe OSM raster
  * remains the loop-free last resort for broken environments.
+ *
+ * In picker mode this component IS the unified location picker reused by every
+ * coordinate-storing form (free listing, property editing, host accommodation,
+ * admin Region editor): map-click picking plus place/address search that flows
+ * through the same onPick contract, plus a reverse-geocoded Persian address
+ * label for the picked point. Forms stay the single writer of their drafts —
+ * everything is controlled via picked/onPick and every failure degrades
+ * silently.
  */
 export function MapView({
   pins,
@@ -183,6 +191,10 @@ export function MapView({
 
   const [ready, setReady] = useState(false);
   const [provider, setProvider] = useState<MapLibreProvider | null>(null);
+  // picker-mode reverse-geocoded address label for the picked point
+  const [pickedAddress, setPickedAddress] = useState<string | null>(null);
+  const [addressLoading, setAddressLoading] = useState(false);
+  const addressAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     pinsRef.current = pins ?? [];
@@ -350,6 +362,35 @@ export function MapView({
     }
   }, [pickedLat, pickedLng, picker, ready, drawPickedMarker]);
 
+  // Reverse label for the picked point — optional Photon layer, re-runs only
+  // when the coordinate changes, aborted on every replace, never throws.
+  useEffect(() => {
+    if (!picker) return;
+    if (pickedLat == null || pickedLng == null) {
+      addressAbortRef.current?.abort();
+      setPickedAddress(null);
+      setAddressLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    addressAbortRef.current?.abort();
+    addressAbortRef.current = controller;
+    setPickedAddress(null);
+    setAddressLoading(true);
+    reverseGeocodeFa(pickedLat, pickedLng, controller.signal)
+      .then((label) => {
+        if (controller.signal.aborted) return;
+        setPickedAddress(label);
+        setAddressLoading(false);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setPickedAddress(null);
+        setAddressLoading(false);
+      });
+    return () => controller.abort();
+  }, [picker, pickedLat, pickedLng]);
+
   useEffect(() => {
     if (!ready || !apiRef.current || center) return;
     const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
@@ -443,6 +484,26 @@ export function MapView({
     map.flyTo({ center: [hit.lng, hit.lat], zoom: Math.max(14, map.getZoom()), duration: 650 });
   }, []);
 
+  // Picker-mode search: bias/viewport read from the live map at query time;
+  // picking a search result flows through the same onPick contract as a click.
+  const getPickerBias = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const center = map.getCenter();
+    return { lat: center.lat, lng: center.lng, zoom: Math.round(map.getZoom()) };
+  }, []);
+
+  const getPickerBbox = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map) return null;
+    const bounds = getBounds(map);
+    return `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
+  }, []);
+
+  const handlePickerSearchPick = useCallback((hit: GeocodeHit) => {
+    onPickRef.current?.({ lat: hit.lat, lng: hit.lng });
+  }, []);
+
   const searchHere = () => {
     const map = apiRef.current?.map;
     if (!map) return;
@@ -528,8 +589,18 @@ export function MapView({
       )}
 
       {picker && (
+        <div className="absolute right-2 top-2 z-[600] w-[min(16rem,calc(100%-1rem))] sm:w-64">
+          <MapSearchBox onSelect={handlePickerSearchPick} getBias={getPickerBias} getBbox={getPickerBbox} />
+        </div>
+      )}
+
+      {picker && (
         <div className="pointer-events-none absolute inset-x-2 bottom-2 z-[500] rounded-lg bg-black/60 px-3 py-1.5 text-center text-[11px] text-white backdrop-blur">
-          برای تعیین موقعیت دقیق ملک، روی نقطه موردنظر نقشه کلیک کنید
+          {pickedLat != null && pickedLng != null && addressLoading
+            ? "…"
+            : pickedLat != null && pickedLng != null && pickedAddress
+              ? pickedAddress
+              : "برای تعیین موقعیت دقیق ملک، روی نقطه موردنظر نقشه کلیک کنید"}
         </div>
       )}
 

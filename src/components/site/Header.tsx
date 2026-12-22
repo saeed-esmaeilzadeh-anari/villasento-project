@@ -173,7 +173,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
 
   return (
     <>
-      <header className={isStatic ? "border-b" : "sticky top-0 z-40 glass border-b"}>
+      <header className={isStatic ? "vs-site-header border-b" : "vs-site-header sticky top-0 z-40 glass border-b"}>
         <div className="mx-auto max-w-7xl px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {/* Mobile menu */}

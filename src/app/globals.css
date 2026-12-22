@@ -1086,3 +1086,90 @@ input[type="number"] {
     animation: none !important;
   }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   VILASENTO PREMIUM PUBLIC HOMEPAGE
+   Scoped to public-site components; dashboard and admin styling is isolated.
+   ═══════════════════════════════════════════════════════════════════════ */
+.vs-site-header {
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  border-color: color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
+  box-shadow: 0 8px 28px -24px rgb(8 42 31 / 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+.vs-site-header > div {
+  min-height: 4.15rem;
+}
+.vs-home-hero {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgb(197 164 109 / 0.18), transparent 34%),
+    linear-gradient(118deg, #0b2b23, #164b3a);
+}
+.vs-home-hero::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background:
+    linear-gradient(90deg, rgb(5 26 21 / 0.2), rgb(5 26 21 / 0.52) 54%, rgb(5 26 21 / 0.78)),
+    linear-gradient(0deg, rgb(5 26 21 / 0.3), transparent 46%);
+}
+.vs-home-hero-copy {
+  animation: vs-home-copy-enter 620ms cubic-bezier(.2,.8,.2,1) both;
+}
+.vs-home-hero-copy h1 {
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.vs-home-search > div {
+  border-radius: 1.35rem;
+  border-color: color-mix(in srgb, var(--border) 68%, var(--primary) 32%);
+  box-shadow: 0 22px 55px -34px rgb(8 42 31 / 0.55), 0 2px 8px rgb(0 0 0 / 0.035);
+}
+.vs-destination-card {
+  box-shadow: 0 14px 34px -28px rgb(7 35 27 / 0.78);
+}
+.vs-destination-card:focus-visible {
+  outline-offset: 4px;
+}
+.vs-site-footer {
+  background:
+    radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 36%),
+    var(--card);
+  border-color: color-mix(in srgb, var(--border) 75%, var(--primary) 25%);
+}
+.vs-site-footer a {
+  transition: color 160ms ease;
+}
+@keyframes vs-home-copy-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 640px) {
+  .vs-home-hero {
+    min-height: 27rem;
+  }
+  .vs-home-hero-copy h1 {
+    font-size: clamp(1.75rem, 8vw, 2.15rem);
+    line-height: 1.55;
+  }
+  .vs-home-search {
+    margin-top: -1.25rem;
+  }
+  .vs-destination-card {
+    min-height: 10.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-home-hero-copy {
+    animation: none !important;
+  }
+  .vs-destination-card,
+  .vs-site-footer a {
+    transition: none !important;
+  }
+}

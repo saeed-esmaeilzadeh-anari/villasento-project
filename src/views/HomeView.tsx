@@ -21,7 +21,7 @@ import {
 import {
   TreePine, Building, Home as HomeIcon, FileCheck, Users, Search, GitCompareArrows, KeyRound,
   Phone, ArrowLeft, Star, MapPin, Landmark, Newspaper, BadgeCheck, ChevronLeft,
-  PlusCircle, Sparkles,
+  PlusCircle, Sparkles, CalendarDays,
 } from "lucide-react";
 import { Link } from "@/lib/router";
 
@@ -49,11 +49,9 @@ const SERVICES = [
 ];
 
 const HOME_CATEGORIES = [
-  { title: "خرید ویلا", description: "ویلاهای مسکونی و تفریحی", icon: HomeIcon, href: "/search?tt=SALE&types=VILLA" },
-  { title: "خرید باغ‌ویلا", description: "باغ‌ویلا برای زندگی یا تفریح", icon: Building, href: "/search?tt=SALE&types=GARDEN_VILLA" },
-  { title: "اجاره ویلا", description: "گزینه‌های اجاره ویلا", icon: HomeIcon, href: "/search?tt=RENT&types=VILLA" },
-  { title: "رهن و اجاره", description: "ملک‌های رهن و اجاره", icon: KeyRound, href: "/search?tt=RAHN_RENT&types=VILLA" },
-  { title: "خرید زمین", description: "زمین‌های ثبت‌شده در آگهی‌ها", icon: Landmark, href: "/search?tt=SALE&types=LAND" },
+  { title: "اجاره روزانه ویلا و باغ‌ویلا", description: "انتخاب تاریخ، تعداد نفرات و مشاهده قیمت هر شب", icon: CalendarDays, href: "/stay" },
+  { title: "رهن و اجاره ماهانه", description: "بررسی مبلغ ودیعه و اجاره ماهانه ویلا", icon: KeyRound, href: "/l/rent-villa" },
+  { title: "خرید ویلا و باغ‌ویلا", description: "مشاهده آگهی‌های خرید ویلا و باغ‌ویلا", icon: HomeIcon, href: "/l/buy-villa" },
 ];
 
 export function HomeView() {
@@ -132,15 +130,58 @@ export function HomeView() {
         <SearchBox />
       </div>
 
-      <div className="mx-auto max-w-7xl px-4 pt-10">
+      {/* Daily rental is a primary product path, not a secondary subsection. */}
+      <section className="mx-auto max-w-7xl px-4 pt-7" aria-labelledby="daily-stay-title">
+        <div className="relative isolate min-h-[18rem] overflow-hidden rounded-3xl bg-[var(--forest-deep)] shadow-xl md:min-h-[20rem]">
+          <div className="absolute inset-0" aria-hidden="true">
+            <Image
+              src="/images/home/hero-villa.jpg"
+              alt=""
+              fill
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              className="object-cover"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(100deg,rgba(13,42,32,0.28)_0%,rgba(13,42,32,0.88)_62%,rgba(13,42,32,0.97)_100%)]" />
+          </div>
+          <div className="relative z-10 max-w-4xl px-5 py-8 text-white md:px-9 md:py-10">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold">
+              <CalendarDays className="h-4 w-4 text-gold-bright" />
+              رزرو آنلاین با تقویم شمسی
+            </span>
+            <h2 id="daily-stay-title" className="mt-4 text-2xl font-black leading-relaxed md:text-3xl">
+              اجاره روزانه ویلا و باغ‌ویلا، ساده و شفاف
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-8 text-white/90 md:text-base">
+              مقصد، تاریخ ورود و خروج و تعداد نفرات را انتخاب کنید؛ قیمت هر شب، ظرفیت، امکانات و وضعیت اقامتگاه را پیش از ثبت رزرو بررسی کنید.
+            </p>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <a href="/stay" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                مشاهده ویلاهای قابل رزرو
+                <ArrowLeft className="h-4 w-4" />
+              </a>
+              <a href="/host/stays" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <PlusCircle className="h-4 w-4" />
+                ثبت اقامتگاه
+              </a>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-white/85">
+              <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-gold-bright" /> تاریخ ورود و خروج شمسی</span>
+              <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-gold-bright" /> انتخاب تعداد مهمانان</span>
+              <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-gold-bright" /> مشاهده موقعیت و امکانات</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl px-4 pt-9">
         <section>
-          <SectionTitle title="از کجا شروع کنیم؟" desc="مسیر جستجو را با نوع معامله موردنظرتان انتخاب کنید" />
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <SectionTitle title="مسیر موردنظر خود را انتخاب کنید" desc="اجاره روزانه، رهن و اجاره ماهانه یا خرید ویلا" />
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
             {HOME_CATEGORIES.map(({ title, description, icon: Icon, href }) => (
-              <Link
+              <a
                 key={href}
-                to={href}
-                className="group flex min-h-36 items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                href={href}
+                className="group flex min-h-32 items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                   <Icon className="h-5 w-5" />
@@ -149,10 +190,10 @@ export function HomeView() {
                   <span className="block font-bold text-sm text-foreground">{title}</span>
                   <span className="mt-1 block text-xs leading-6 text-muted-foreground">{description}</span>
                   <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary">
-                    جستجو <ChevronLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
+                    مشاهده <ChevronLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
                   </span>
                 </span>
-              </Link>
+              </a>
             ))}
           </div>
         </section>
@@ -202,31 +243,6 @@ export function HomeView() {
             </div>
           </section>
         )}
-
-        {/* ── اقامتگاه‌ها (رزرو آنلاین، نقشه نشان، تقویم شمسی) ── */}
-        <section className="rounded-3xl border border-gold/40 bg-gold-soft p-5 md:p-7">
-          <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="rounded-full bg-primary text-primary-foreground text-[10px] font-black px-2.5 py-1">جدید</span>
-                <span className="rounded-full bg-gold text-white text-[10px] font-black px-2.5 py-1">رزرو آنلاین با تقویم شمسی</span>
-              </div>
-              <h2 className="text-lg md:text-xl font-black mt-2.5 leading-relaxed">اقامتگاه‌های قابل رزرو ویلاسنتو</h2>
-              <p className="text-xs md:text-sm text-muted-foreground leading-7 mt-1.5 max-w-2xl">
-                ویلا و باغ‌ویلا با قیمت هر شب، انتخاب تاریخ ورود و خروج با تقویم شمسی، انتخاب نفرات،
-                نقشه نشان و جزئیات اقامتگاه برای برنامه‌ریزی اجاره روزانه.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-              <a href="/stay" className="rounded-xl bg-primary text-primary-foreground text-sm font-black px-5 py-3 text-center hover:opacity-90 transition-opacity">
-                مشاهده همه اقامتگاه‌ها
-              </a>
-              <a href="/stay/mashhad" className="rounded-xl border bg-card text-sm font-black px-5 py-3 text-center hover:border-gold/60 transition-colors">
-                اقامتگاه‌های مشهد
-              </a>
-            </div>
-          </div>
-        </section>
 
         {/* ── Featured ── */}
         <ListingRow
@@ -346,7 +362,7 @@ export function HomeView() {
               ویلاسنتو (VillaSento) پلتفرم آنلاین املاک تفریحی و مسکونی برای خرید و فروش، رهن کامل و رهن و اجاره باغ، ویلا، باغ‌ویلا، خانه ویلایی و آپارتمان است؛ با تمرکز تخصصی بر محدوده جاده سنتو (جاده قدیم قوچان)، رضویه، ناظریه، چهارفصل و روستاهای اطراف مشهد. هدف ما ساده‌تر و مطمئن‌تر کردن مسیر معامله ملک است؛ از جستجوی دقیق با فیلترهای قیمت، متراژ و امکانات تا تماس مستقیم با مالک یا مشاور و ثبت درخواست بازدید آنلاین.
             </p>
             <p>
-              جزئیات هر آگهی را بررسی کنید و گزینه‌ها را با توجه به متراژ، تعداد اتاق، سال ساخت و وضعیت سند (در صورت ثبت‌شدن) بسنجید. اگر مالک هستید، آگهی خود را رایگان ثبت کنید؛ اگر خریدار یا مستأجر هستید، از صفحات تخصصی <a className="text-primary hover:underline" href="/l/buy-villa">خرید ویلا</a>، <a className="text-primary hover:underline" href="/l/rent-villa">رهن و اجاره ویلا</a> و <a className="text-primary hover:underline" href="/l/buy-garden">خرید باغ</a> شروع کنید.
+              جزئیات هر ملک را بررسی کنید و برای خرید یا اجاره ماهانه از صفحات <a className="text-primary hover:underline" href="/l/buy-villa">خرید ویلا</a> و <a className="text-primary hover:underline" href="/l/rent-villa">رهن و اجاره ماهانه ویلا</a> استفاده کنید. برای اقامت کوتاه‌مدت نیز وارد بخش <a className="text-primary hover:underline" href="/stay">اجاره روزانه ویلا و رزرو آنلاین اقامتگاه</a> شوید؛ مسیر اجاره روزانه از معاملات ماهانه جداست.
             </p>
           </div>
         </section>

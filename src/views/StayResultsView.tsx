@@ -181,8 +181,8 @@ export function StayResultsView({
           <span>/</span>
           <span className="text-foreground font-bold">{place.name}</span>
         </nav>
-        <h1 className="text-lg md:text-2xl font-black leading-relaxed">
-          اقامتگاه‌های {place.name}
+        <h1 className="text-xl md:text-2xl font-black leading-relaxed">
+          {place.name === "همه مقاصد" ? "اجاره روزانه ویلا و باغ‌ویلا" : `اجاره روزانه ویلا در ${place.name}`}
           {!isLoading && total > 0 && (
             <span className="text-sm md:text-base font-bold text-muted-foreground mr-2">({faNum(total)} مورد)</span>
           )}
@@ -190,9 +190,23 @@ export function StayResultsView({
         <p className="text-xs md:text-sm text-muted-foreground leading-7 mt-1.5 max-w-3xl">
           {nights > 0
             ? `اقامت برای ${faNum(nights)} شب${state.adults + state.children > 0 ? ` برای ${faNum(state.adults + state.children)} نفر` : ""} — فقط اقامتگاه‌هایی که در این بازه قابل رزرو هستند نمایش داده می‌شوند.`
-            : place.description || `اقامتگاه‌های تأییدشده در ${place.name} با قیمت واقعی هر شب، رزرو آنلاین و امکانات کامل.`}
+            : place.description || `برای اجاره روزانه ویلا و باغ‌ویلا در ${place.name}، قیمت هر شب، ظرفیت، امکانات و موقعیت اقامتگاه‌ها را بررسی کنید.`}
           {bboxActive && <span className="block text-[11px] mt-1 text-primary font-bold">فیلتر ناحیه نقشه فعال است — نتایج به محدوده فعلی نقشه محدود شده‌اند.</span>}
         </p>
+      </div>
+
+      <div className="mx-auto w-full max-w-[1400px] px-3 md:px-6 pb-2">
+        <div className="flex flex-col gap-3 rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-black text-foreground">میزبان ویلا یا باغ‌ویلا هستید؟</p>
+            <p className="mt-1 text-xs leading-6 text-muted-foreground">
+              اقامتگاه خود را با تصاویر واقعی، امکانات، موقعیت و قیمت هر شب ثبت و مدیریت کنید.
+            </p>
+          </div>
+          <a href="/host/stays" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-xs font-black text-primary-foreground transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            ثبت یا مدیریت اقامتگاه
+          </a>
+        </div>
       </div>
 
       {/* ── تب موبایل لیست/نقشه ── */}

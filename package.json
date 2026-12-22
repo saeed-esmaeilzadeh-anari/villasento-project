@@ -56,7 +56,8 @@
     "test:map-provider-config": "node scripts/run-ts-test.mjs scripts/test-map-provider-config.mjs",
     "test:article-stays-regressions": "node scripts/test-article-stays-regressions.mjs",
     "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
-    "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs"
+    "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs",
+    "test:stays-discoverability": "node scripts/test-stays-discoverability.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

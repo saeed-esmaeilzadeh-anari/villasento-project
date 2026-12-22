@@ -21,14 +21,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Heart, LogOut, Menu, Bell, Home, Search, Building2, ShieldCheck,
   LayoutDashboard, UserRound, KeyRound, Phone, X, UserPlus, GitCompareArrows,
-  Newspaper, PlusCircle, Scale, CheckCheck,
+  Newspaper, PlusCircle, Scale, CheckCheck, CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { AuthDialog } from "./AuthDialog";
 
-export type MenuItem = { label: string; to: string };
+export type MenuItem = { label: string; to: string; icon?: typeof Home };
 
 type HeaderNotification = {
   id: string;
@@ -55,28 +55,35 @@ function openNotificationDestination(link: string | null | undefined) {
 }
 
 export const DEFAULT_MENU: MenuItem[] = [
-  { label: "خرید ملک", to: "/search?tt=SALE" },
-  { label: "رهن و اجاره", to: "/search?tt=RAHN_RENT" },
-  { label: "باغ‌ویلا", to: "/search?types=GARDEN_VILLA" },
-  { label: "زمین", to: "/search?types=LAND" },
-  { label: "اقامتگاه‌ها", to: "/stay" },
-  { label: "مقالات", to: "/articles" },
+  { label: "خرید ویلا", to: "/l/buy-villa", icon: Home },
+  { label: "اجاره روزانه ویلا", to: "/stay", icon: CalendarDays },
+  { label: "رهن و اجاره ماهانه", to: "/l/rent-villa", icon: KeyRound },
+  { label: "باغ‌ویلا", to: "/search?types=GARDEN_VILLA", icon: Building2 },
+  { label: "جستجوی املاک", to: "/search", icon: Search },
+  { label: "مقالات", to: "/articles", icon: Newspaper },
 ];
 
 /** مسیرهای تمیز سرور که نباید به hash-SPA بروند */
-const CLEAN_ROUTE_TOS = ["/stay"];
+const CLEAN_ROUTE_TOS = ["/stay", "/l"];
 
 function NavLink({ item, className, onClick, active = false }: { item: MenuItem; className?: string; onClick?: () => void; active?: boolean }) {
-  if (CLEAN_ROUTE_TOS.some((t) => item.to === t || item.to.startsWith(t + "?"))) {
+  const Icon = item.icon;
+  const content = (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+      {item.label}
+    </span>
+  );
+  if (CLEAN_ROUTE_TOS.some((t) => item.to === t || item.to.startsWith(t + "/") || item.to.startsWith(t + "?"))) {
     return (
       <a href={item.to} className={className} onClick={onClick} aria-current={active ? "page" : undefined}>
-        {item.label}
+        {content}
       </a>
     );
   }
   return (
     <Link to={item.to} className={className} onClick={onClick} aria-current={active ? "page" : undefined}>
-      {item.label}
+      {content}
     </Link>
   );
 }
@@ -107,7 +114,9 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
   const currentPath = pathname === "/" ? route.path : pathname;
   const isMenuItemActive = (item: MenuItem) => {
     const [targetPath, query = ""] = item.to.split("?");
-    const pathMatches = currentPath === targetPath || (targetPath === "/articles" && currentPath.startsWith("/articles/"));
+    const pathMatches =
+      currentPath === targetPath ||
+      (["/articles", "/stay"].includes(targetPath) && currentPath.startsWith(targetPath + "/"));
     if (!pathMatches) return false;
     return [...new URLSearchParams(query).entries()].every(([key, value]) => route.params.getAll(key).includes(value));
   };
@@ -242,7 +251,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
               {links.map((l) => {
                 const active = isMenuItemActive(l);
                 return (
-                  <NavLink key={l.to} item={l} active={active} className={cn("px-3 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors", active && "bg-primary/5 font-bold text-primary")} />
+                  <NavLink key={l.to} item={l} active={active} className={cn("px-2.5 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors", active && "bg-primary/5 font-bold text-primary")} />
                 );
               })}
             </nav>

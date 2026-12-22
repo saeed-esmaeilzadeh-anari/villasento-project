@@ -132,7 +132,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
   const shareText = `${p.title} — ${priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="vs-property-detail-page mx-auto max-w-7xl px-4 py-6">
       {/* breadcrumb + title */}
       <nav className="text-xs text-muted-foreground flex flex-wrap items-center gap-1 mb-3" aria-label="مسیر">
         <Link to="/" className="hover:text-primary">خانه</Link> /

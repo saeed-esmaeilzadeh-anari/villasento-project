@@ -40,6 +40,8 @@ jobs:
           npx prisma db push --skip-generate
       - name: Run article CRUD and accommodation editing regression guards
         run: npm run test:article-stays-regressions
+      - name: Run stay rental discoverability regression tests
+        run: npm run test:stays-discoverability
       - name: Run property video compatibility tests
         run: npm run test:property-videos
       - name: Run notification routing regression tests

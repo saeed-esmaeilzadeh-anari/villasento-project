@@ -40,7 +40,7 @@ export function CompareView() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="vs-page mx-auto max-w-7xl px-4 py-6">
       <div className="flex items-center justify-between gap-3 mb-5">
         <h1 className="text-xl font-black flex items-center gap-2"><GitCompareArrows className="h-5 w-5 text-primary" /> مقایسه املاک</h1>
         {compare.ids.length > 0 && (

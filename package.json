@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "prisma generate && node scripts/verify-prisma-client.mjs && node scripts/production-bootstrap.cjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
+    "build": "prisma generate && node scripts/verify-prisma-client.mjs && node scripts/production-bootstrap.cjs && node scripts/retargeting-bootstrap.cjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
     "package": "node scripts/package-deploy.mjs",
     "deploy": "npm run build && npm run package",
     "start": "node server.js",
@@ -55,7 +55,8 @@
     "test:forms-location-map": "node scripts/run-ts-test.mjs scripts/test-forms-location-map-ux.mjs",
     "test:map-provider-config": "node scripts/run-ts-test.mjs scripts/test-map-provider-config.mjs",
     "test:article-stays-regressions": "node scripts/test-article-stays-regressions.mjs",
-    "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs"
+    "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
+    "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -130,7 +131,10 @@
     "vazirmatn": "^33.0.3",
     "z-ai-web-dev-sdk": "^0.0.18",
     "zod": "^4.0.2",
-    "zustand": "^5.0.6"
+    "zustand": "^5.0.6",
+    "firebase": "^12.6.0",
+    "firebase-admin": "^13.6.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -141,6 +145,7 @@
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@types/web-push": "^3.6.4"
   }
 }

@@ -670,7 +670,7 @@ model SupportMessage {
   content        String              @default("")
   fileUrl        String?
   fileName       String?
-  fileSize       Int?
+  fileSize        Int?
   fileMime       String?
   status         String              @default("SENT")
   deliveredAt    DateTime?
@@ -1289,4 +1289,181 @@ model GrowthEventDaily {
   count   Int    @default(0)
   @@unique([day, kind, channel])
   @@index([day, kind])
+}
+
+// ══════════════════════════════════════════════════════════
+//  VilaSento Smart Retargeting (2026-12) — additive models.
+//  Tables are created on production hosts by the idempotent startup
+//  bootstrap (production-bootstrap.cjs) — never by db push on the host.
+//  All changes are additive only; nothing above is touched.
+// ══════════════════════════════════════════════════════════
+
+/// One web-push subscription = one browser on one device.
+/// provider: WEBPUSH (VAPID endpoint) | FCM (registration token) | ONESIGNAL (player id)
+model PushSubscription {
+  id          String    @id @default(cuid())
+  userId      String?
+  provider    String
+  endpoint    String    @unique
+  p256dh      String?
+  auth        String?
+  userAgent   String?
+  isActive    Boolean   @default(true)
+  lastError   String?
+  lastErrorAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, isActive])
+  @@index([provider, isActive])
+}
+
+/// Per-user channel preferences — explicit opt-in, never pre-enabled
+/// except in-app notifications which are part of the product itself.
+model NotificationPreference {
+  userId     String   @id
+  push       Boolean  @default(false)
+  telegram   Boolean  @default(false)
+  bale       Boolean  @default(false)
+  inApp      Boolean  @default(true)
+  categories String   @default("ALL") // ALL | LISTINGS | PRICE | BOOKINGS
+  quietStart Int?
+  quietEnd   Int?
+  updatedAt  DateTime @updatedAt
+}
+
+/// Consent ledger for retargeting communications (audit trail).
+/// Anonymous push is only possible when a consent row exists AND the
+/// retargeting.anonymousPush setting is enabled — enforced server-side.
+model RetargetingConsent {
+  id            String    @id @default(cuid())
+  userId        String?
+  anonymousId   String?
+  baseConsent   Boolean
+  pushOptIn     Boolean   @default(false)
+  grantedAt     DateTime  @default(now())
+  revokedAt     DateTime?
+  policyVersion String    @default("2026-12-21")
+  ip            String?
+  userAgent     String?
+
+  @@index([userId])
+  @@index([anonymousId])
+}
+
+/// First-party event store (zero-cost analytics backbone, GA4 mirror).
+/// `name` is restricted to the 14 approved retargeting event names;
+/// `props` is scrubbed server-side (no PII ever persisted).
+model RetargetingEvent {
+  id          String   @id @default(cuid())
+  name        String
+  userId      String?
+  anonymousId String?
+  listingId   String?
+  regionId    String?
+  campaignId  String?
+  channel     String   @default("SITE") // SITE | WEBPUSH | TELEGRAM | BALE | IN_APP
+  props       String   @default("{}")
+  day         String   // YYYY-MM-DD (Tehran calendar day)
+  createdAt   DateTime @default(now())
+
+  @@index([name, day])
+  @@index([userId, createdAt])
+  @@index([campaignId])
+}
+
+/// Reusable notification template per scenario. Variables are interpolated
+/// server-side with HTML escaping (see template-service.ts).
+model RetargetingTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  channel     String   @default("ALL") // ALL | PUSH | TELEGRAM | BALE
+  title       String
+  body        String
+  urlTemplate String   @default("/")
+  locale      String   @default("fa")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Named audience definition (first-party). `definition` is a JSON predicate
+/// resolved against real tables (favorites, views, leads, bookings) at send
+/// time — no third-party audience dependency.
+model RetargetingAudience {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String   @default("")
+  kind        String   @default("first_party") // first_party | ga4_mirror
+  definition  String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Campaign lifecycle. Scheduling uses the same self-managed Tehran-window
+/// scheduler architecture the SEO Autopilot and Growth Engine already use.
+model RetargetingCampaign {
+  id                 String    @id @default(cuid())
+  name               String
+  status             String    @default("DRAFT") // DRAFT|SCHEDULED|RUNNING|COMPLETED|STOPPED|FAILED
+  audienceSlug       String
+  templateKey        String
+  channels           String    @default("[\"PUSH\",\"IN_APP\"]")
+  campaignIdShort    String    @unique // short public id for GA4 campaign attribution
+  scheduledAt        DateTime?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  stopRequested      Boolean   @default(false)
+  frequencyCapPerDay Int       @default(1)
+  sentCount          Int       @default(0)
+  failedCount        Int       @default(0)
+  clickedCount       Int       @default(0)
+  createdBy          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, scheduledAt])
+}
+
+/// Normalized delivery log across every provider. Idempotency: `dedupeKey`
+/// is unique — the same (event, user, channel-window) can never deliver
+/// twice regardless of which provider is active.
+model RetargetingDelivery {
+  id                String    @id @default(cuid())
+  campaignId        String?
+  channel           String    // PUSH | TELEGRAM | BALE | IN_APP
+  provider          String    // WEBPUSH | FCM | ONESIGNAL | TELEGRAM | BALE | IN_APP
+  userId            String?
+  targetMask        String?
+  eventKey          String
+  dedupeKey         String    @unique
+  status            String    @default("QUEUED") // QUEUED|SENT|FAILED|SKIPPED|CLICKED|INVALID
+  retries           Int       @default(0)
+  error             String?
+  providerMessageId String?
+  payload           String    @default("{}")
+  sentAt            DateTime?
+  clickedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([campaignId])
+  @@index([userId, eventKey, createdAt])
+}
+
+/// One-time USER account-link codes (Smart Retargeting).
+/// Separate table so the legacy admin BotConnectCode flow stays untouched;
+/// hashConnectCode() from server/bots/crypto is reused for hashing.
+model RetargetingLinkCode {
+  id         String    @id @default(cuid())
+  provider   String    // TELEGRAM | BALE
+  codeHash   String    @unique
+  userId     String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([provider, userId])
 }

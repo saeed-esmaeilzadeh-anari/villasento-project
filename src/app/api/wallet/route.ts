@@ -1,4 +1,4 @@
-import { handler, ok, parseBody } from "@/server/http";
+import { handler, ok, parseBody, badRequest } from "@/server/http";
 import { requireUser } from "@/server/session";
 import { limitOrThrow, clientIp } from "@/server/rateLimit";
 import * as Financial from "@/server/services/financial";
@@ -9,7 +9,7 @@ export const GET = handler(async (req: Request) => {
   const sp = new URL(req.url).searchParams;
   const page = sp.has("page") ? Number(sp.get("page")) : 1;
   const pageSize = sp.has("pageSize") ? Number(sp.get("pageSize")) : 20;
-  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) throw new Error("Invalid wallet pagination");
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) throw badRequest("پارامتر صفحه‌بندی کیف پول نامعتبر است");
   return ok(await Financial.getWalletDashboard(user, {
     page, pageSize, type: sp.get("type") || undefined, status: sp.get("status") || undefined,
     from: sp.get("from") || undefined, to: sp.get("to") || undefined,

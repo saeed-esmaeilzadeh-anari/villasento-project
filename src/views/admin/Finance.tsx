@@ -131,7 +131,7 @@ export function FinanceSection() {
                 <div><div className="text-xs font-bold">{w.user.fullName || "کاربر بدون نام"}</div><div className="mt-1 text-[11px] text-muted-foreground" dir="ltr">{w.user.phone}</div></div>
                 <div className="flex items-center gap-2">
                   <div className="text-left"><div className="text-sm font-black">{money(w.balance)} تومان</div><div className="text-[10px] text-muted-foreground">{w.status === "ACTIVE" ? "فعال" : w.status}</div></div>
-                  <Button size="sm" variant="outline" disabled={walletStatus.isPending || w.status === "BLOCKED"} onClick={() => {
+                  <Button size="sm" variant="outline" disabled={walletStatus.isPending} onClick={() => {
                     const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
                     const why = window.prompt(next === "SUSPENDED" ? "دلیل تعلیق کیف پول را وارد کنید:" : "دلیل فعال‌سازی مجدد کیف پول را وارد کنید:");
                     if (why && why.trim().length >= 5) walletStatus.mutate({ walletId: w.id, status: next, reason: why.trim() });

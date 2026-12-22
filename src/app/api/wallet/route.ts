@@ -4,9 +4,16 @@ import { limitOrThrow, clientIp } from "@/server/rateLimit";
 import * as Financial from "@/server/services/financial";
 import { z } from "zod";
 
-export const GET = handler(async () => {
+export const GET = handler(async (req: Request) => {
   const user = await requireUser();
-  return ok(await Financial.getWalletDashboard(user));
+  const sp = new URL(req.url).searchParams;
+  const page = sp.has("page") ? Number(sp.get("page")) : 1;
+  const pageSize = sp.has("pageSize") ? Number(sp.get("pageSize")) : 20;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) throw new Error("Invalid wallet pagination");
+  return ok(await Financial.getWalletDashboard(user, {
+    page, pageSize, type: sp.get("type") || undefined, status: sp.get("status") || undefined,
+    from: sp.get("from") || undefined, to: sp.get("to") || undefined,
+  }));
 });
 
 export const POST = handler(async (req: Request) => {

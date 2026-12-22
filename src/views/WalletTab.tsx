@@ -18,6 +18,7 @@ type WalletData = {
     createdAt: string; bookingId: string | null;
   }>;
   limits: { minimum: number; maximum: number; suggested: number[] };
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -29,10 +30,20 @@ const TYPE_LABELS: Record<string, string> = {
 
 export function WalletTab() {
   const [amount, setAmount] = useState("500000");
+  const [page, setPage] = useState(1);
+  const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const queryClient = useQueryClient();
+  const walletParams = new URLSearchParams({ page: String(page), pageSize: "20" });
+  if (type) walletParams.set("type", type);
+  if (status) walletParams.set("status", status);
+  if (from) walletParams.set("from", from);
+  if (to) walletParams.set("to", to);
   const walletQuery = useQuery({
-    queryKey: ["wallet"],
-    queryFn: () => api.get<WalletData>("/api/wallet"),
+    queryKey: ["wallet", page, type, status, from, to],
+    queryFn: () => api.get<WalletData>(`/api/wallet?${walletParams.toString()}`),
     retry: 1,
   });
   const topup = useMutation({
@@ -120,7 +131,18 @@ export function WalletTab() {
           </div>
 
           <div className="rounded-2xl border bg-card p-5">
-            <h3 className="mb-4 font-black text-sm">تاریخچه تراکنش‌ها</h3>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <select className="h-9 rounded-lg border bg-background px-2 text-xs" value={type} onChange={e => { setType(e.target.value); setPage(1); }} aria-label="نوع تراکنش">
+                <option value="">همه انواع</option>
+                <option value="DEPOSIT">شارژ</option><option value="RESERVATION_PAYMENT">پرداخت رزرو</option><option value="REFUND">بازپرداخت</option><option value="ADMIN_CREDIT">افزایش توسط مدیر</option><option value="ADMIN_DEBIT">کاهش توسط مدیر</option>
+              </select>
+              <select className="h-9 rounded-lg border bg-background px-2 text-xs" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="وضعیت تراکنش">
+                <option value="">همه وضعیت‌ها</option><option value="POSTED">ثبت‌شده</option><option value="PENDING">در انتظار</option><option value="FAILED">ناموفق</option><option value="REVERSED">برگشت‌خورده</option>
+              </select>
+              <Input type="date" className="h-9 w-auto text-xs" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} aria-label="از تاریخ" />
+              <Input type="date" className="h-9 w-auto text-xs" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} aria-label="تا تاریخ" />
+              <Button size="sm" variant="ghost" onClick={() => { setType(""); setStatus(""); setFrom(""); setTo(""); setPage(1); }}>پاک کردن فیلترها</Button>
+            </div>
             {data.transactions.length === 0 ? (
               <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">هنوز تراکنشی در کیف پول شما ثبت نشده است.</div>
             ) : (
@@ -147,6 +169,13 @@ export function WalletTab() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {data.pagination.totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t pt-3">
+                <Button size="sm" variant="outline" disabled={page <= 1 || walletQuery.isFetching} onClick={() => setPage(p => Math.max(1, p - 1))}>صفحه قبل</Button>
+                <span className="text-xs text-muted-foreground">صفحه {faNum(data.pagination.page)} از {faNum(data.pagination.totalPages)} · {faNum(data.pagination.total)} تراکنش</span>
+                <Button size="sm" variant="outline" disabled={page >= data.pagination.totalPages || walletQuery.isFetching} onClick={() => setPage(p => Math.min(data.pagination.totalPages, p + 1))}>صفحه بعد</Button>
               </div>
             )}
           </div>

@@ -172,16 +172,44 @@ export async function processZarinPalCallback(authority: string, status: string)
   return { paymentId: payment.id, purpose: payment.purpose, success: true, creditedToWallet: result.creditedToWallet, alreadyProcessed: result.duplicate };
 }
 
-export async function getWalletDashboard(user: SafeUser) {
+export async function getWalletDashboard(user: SafeUser, input: {
+  page?: number; pageSize?: number; type?: string; status?: string; from?: string; to?: string;
+} = {}) {
   const wallet = await ensureWallet(user.id);
-  const [transactions, totals] = await Promise.all([
-    db.walletTransaction.findMany({ where: { walletId: wallet.id }, orderBy: { createdAt: "desc" }, take: 100 }),
+  const page = Number.isSafeInteger(input.page) && (input.page ?? 0) > 0 ? Math.min(input.page!, 100000) : 1;
+  const pageSize = Number.isSafeInteger(input.pageSize) && (input.pageSize ?? 0) > 0 ? Math.min(input.pageSize!, 50) : 20;
+  const allowedTypes = ["DEPOSIT", "WITHDRAWAL", "PURCHASE", "RESERVATION_PAYMENT", "REFUND", "ADMIN_CREDIT", "ADMIN_DEBIT", "REVERSAL", "ADJUSTMENT"];
+  const allowedStatuses = ["POSTED", "PENDING", "FAILED", "REVERSED"];
+  if (input.type && !allowedTypes.includes(input.type)) throw badRequest("نوع تراکنش نامعتبر است");
+  if (input.status && !allowedStatuses.includes(input.status)) throw badRequest("وضعیت تراکنش نامعتبر است");
+  const dateFilter: { gte?: Date; lte?: Date } = {};
+  if (input.from) {
+    const from = new Date(input.from + "T00:00:00.000Z");
+    if (!Number.isFinite(from.getTime())) throw badRequest("تاریخ شروع نامعتبر است");
+    dateFilter.gte = from;
+  }
+  if (input.to) {
+    const to = new Date(input.to + "T23:59:59.999Z");
+    if (!Number.isFinite(to.getTime())) throw badRequest("تاریخ پایان نامعتبر است");
+    dateFilter.lte = to;
+  }
+  if (dateFilter.gte && dateFilter.lte && dateFilter.gte > dateFilter.lte) throw badRequest("بازه تاریخ نامعتبر است");
+  const where = {
+    walletId: wallet.id,
+    ...(input.type ? { type: input.type } : {}),
+    ...(input.status ? { status: input.status } : {}),
+    ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
+  };
+  const [transactions, total, totals] = await Promise.all([
+    db.walletTransaction.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+    db.walletTransaction.count({ where }),
     db.walletTransaction.aggregate({ where: { walletId: wallet.id, status: "POSTED" }, _sum: { creditAmount: true, debitAmount: true } }),
   ]);
   return {
     wallet: { id: wallet.id, balance: wallet.balance, currency: wallet.currency, status: wallet.status, updatedAt: wallet.updatedAt },
     summary: { totalCredits: totals._sum.creditAmount ?? 0, totalDebits: totals._sum.debitAmount ?? 0 },
     transactions,
+    pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
     limits: { minimum: TOPUP_MIN(), maximum: TOPUP_MAX(), suggested: [100000, 200000, 500000, 1000000, 2000000] },
   };
 }

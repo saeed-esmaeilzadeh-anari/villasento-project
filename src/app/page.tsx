@@ -104,7 +104,7 @@ function AppShell() {
   else view = <NotFoundView />;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="vs-app-atmosphere min-h-screen flex flex-col bg-background">
       <Header />
       <main className="flex-1">{view}</main>
       <AssistantWidget />

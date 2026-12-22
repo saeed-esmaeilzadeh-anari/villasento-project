@@ -167,7 +167,7 @@ export default function RootLayout({
           </>
         ) : null}
       </head>
-      <body className="antialiased bg-background text-foreground font-sans min-h-screen">
+      <body className="vs-app-atmosphere antialiased bg-background text-foreground font-sans min-h-screen">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <QueryProvider>
           {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}

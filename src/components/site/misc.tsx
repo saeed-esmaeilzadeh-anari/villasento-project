@@ -21,8 +21,8 @@ export function EmptyState({ icon, title, desc, action }: {
   icon?: React.ReactNode; title: string; desc?: string; action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      {icon && <div className="mb-3 text-muted-foreground/60">{icon}</div>}
+    <div className="vs-empty-state flex flex-col items-center justify-center px-5 py-14 text-center">
+      {icon && <div className="vs-empty-state-icon mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-primary/10 bg-primary/[0.06] text-primary/70">{icon}</div>}
       <div className="font-bold text-foreground">{title}</div>
       {desc && <p className="mt-1 text-sm text-muted-foreground max-w-sm">{desc}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -37,11 +37,11 @@ export function StatCard({ title, value, icon, hint, tone = "default" }: {
   const tones: Record<string, string> = {
     default: "bg-muted text-foreground",
     primary: "bg-primary/10 text-primary",
-    warning: "bg-amber-100 text-amber-700",
-    danger: "bg-red-100 text-red-700",
+    warning: "bg-amber-100 text-amber-700 dark:bg-amber-950/45 dark:text-amber-300",
+    danger: "bg-red-100 text-red-700 dark:bg-red-950/45 dark:text-red-300",
   };
   return (
-    <div className="rounded-2xl border bg-card p-4 flex items-start justify-between gap-2">
+    <div className="vs-stat-card rounded-2xl border bg-card p-4 flex items-start justify-between gap-2">
       <div>
         <div className="text-xs text-muted-foreground">{title}</div>
         <div className="text-xl font-black mt-1 tabular-nums">{typeof value === "number" ? faNum(value.toLocaleString("en-US").replace(/,/g, "٬")) : value}</div>

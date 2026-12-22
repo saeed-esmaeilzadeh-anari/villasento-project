@@ -58,7 +58,8 @@
     "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
     "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs",
     "test:stays-discoverability": "node scripts/test-stays-discoverability.mjs",
-    "test:financial": "node scripts/test-financial-integration.mjs"
+    "test:financial": "node scripts/test-financial-integration.mjs",
+    "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

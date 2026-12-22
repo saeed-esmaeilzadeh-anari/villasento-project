@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, RefreshCcw, Wallet, CreditCard } from "luc
 import { api } from "@/lib/api";
 import { faDateTime, faNum, money } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
+import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
@@ -139,8 +140,13 @@ export function WalletTab() {
               <select className="h-9 rounded-lg border bg-background px-2 text-xs" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="وضعیت تراکنش">
                 <option value="">همه وضعیت‌ها</option><option value="POSTED">ثبت‌شده</option><option value="PENDING">در انتظار</option><option value="FAILED">ناموفق</option><option value="REVERSED">برگشت‌خورده</option>
               </select>
-              <Input type="date" className="h-9 w-auto text-xs" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} aria-label="از تاریخ" />
-              <Input type="date" className="h-9 w-auto text-xs" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} aria-label="تا تاریخ" />
+              <JalaliDateRange
+                from={from}
+                to={to}
+                onFrom={(nextDate) => { setFrom(nextDate); setPage(1); }}
+                onTo={(nextDate) => { setTo(nextDate); setPage(1); }}
+                className="w-full sm:w-auto"
+              />
               <Button size="sm" variant="ghost" onClick={() => { setType(""); setStatus(""); setFrom(""); setTo(""); setPage(1); }}>پاک کردن فیلترها</Button>
             </div>
             {data.transactions.length === 0 ? (

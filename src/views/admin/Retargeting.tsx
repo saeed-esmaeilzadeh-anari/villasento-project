@@ -14,10 +14,11 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { faNum, faDateTime } from "@/lib/fa";
+import { faNum, faDateTime, todayStr } from "@/lib/fa";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JalaliDateTimePicker } from "@/components/site/JalaliDateTimePicker";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -193,7 +194,13 @@ function CampaignsTab() {
           >
             {data.templates.map((t) => <option key={t.key} value={t.key}>{t.key}</option>)}
           </select>
-          <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+          <JalaliDateTimePicker
+            value={scheduledAt}
+            onChange={setScheduledAt}
+            minDate={todayStr()}
+            label="زمان اجرای کمپین"
+            className="sm:col-span-2"
+          />
         </div>
         <div className="mt-2 flex flex-wrap gap-2">
           {["PUSH", "TELEGRAM", "BALE", "IN_APP"].map((c) => (

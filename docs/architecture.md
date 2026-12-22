@@ -37,10 +37,13 @@
          گارد مسدودی روزها + همپوشانی رزروهای فعال + حداقل شب + ظرفیت
          محاسبه قیمت شب‌به‌شب + کد تخفیف + کمیسیون
          ایجاد Booking(PENDING_PAYMENT, expiresAt=+30min) + BookingEvent
-   └─► POST /api/payments {start}     → Payment(PENDING, authority)
-   └─► صفحه درگاه (نمایشی/واقعی)
-   └─► POST /api/payments {settle}    ← تأیید فقط سمت سرور + idempotent
-         PAID → booking: PENDING_APPROVAL (یا CONFIRMED در رزرو فوری)
+   └─► POST /api/payments {action:start} → FinancialPayment(PENDING, Authority)
+   └─► انتقال به درگاه واقعی زرین‌پال
+   └─► GET /api/payments/zarinpal/callback
+         Verify سروربه‌سرور با مبلغ ذخیره‌شده + settlement اتمیک و idempotent
+         SUCCESS → booking: PENDING_APPROVAL (یا CONFIRMED در رزرو فوری)
+   └─► مسیر جایگزین: POST /api/wallet {action:pay-booking}
+         debit شرطی کیف پول + ثبت WalletTransaction + تغییر وضعیت رزرو
    └─► میزبان: PATCH /api/bookings/{id} {approve|reject}
    └─► پاک‌ساز خودکار: انقضای holdها + تکمیل اقامت‌های گذشته
 ```

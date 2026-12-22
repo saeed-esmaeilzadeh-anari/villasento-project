@@ -11,6 +11,9 @@ const service = read("src/server/services/financial.ts");
 const walletRoute = read("src/app/api/wallet/route.ts");
 const callback = read("src/app/api/payments/zarinpal/callback/route.ts");
 const adminRoute = read("src/app/api/admin/finance/route.ts");
+const walletView = read("src/views/WalletTab.tsx");
+const financeView = read("src/views/admin/Finance.tsx");
+const bookingView = read("src/views/BookingsTab.tsx");
 
 for (const model of ["Wallet", "FinancialPayment", "WalletTransaction"]) {
   assert.match(schema, new RegExp("model " + model + " \\{"));
@@ -26,4 +29,13 @@ assert.match(walletRoute, /requireUser/);
 assert.match(callback, /processZarinPalCallback/);
 assert.doesNotMatch(callback, /requireUser/);
 assert.match(adminRoute, /requireRole\("ADMIN", "SUPER_ADMIN"\)/);
+assert.match(adminRoute, /wallet-status/);
+assert.match(service, /pagination: \{ page, pageSize, total, totalPages:/);
+assert.match(walletView, /data.pagination.totalPages/);
+assert.match(walletView, /setType/);
+assert.match(walletView, /setFrom/);
+assert.match(financeView, /refund-to-wallet/);
+assert.match(financeView, /wallet-status/);
+assert.match(bookingView, /pay-booking/);
+assert.match(bookingView, /action: "start"/);
 console.log("Financial integration source guards passed.");

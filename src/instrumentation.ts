@@ -29,4 +29,12 @@ export async function register() {
   } catch (e) {
     console.error("[INSTRUMENTATION_GROWTH_SCHEDULER]", e);
   }
+  try {
+    // Smart Retargeting scheduler: due scheduled campaigns + builtin seeding
+    // + invalid push-subscription sweep (Tehran daily window, admin-configurable).
+    const { registerRetargetingScheduler } = await import("@/lib/retargeting/scheduler");
+    registerRetargetingScheduler();
+  } catch (e) {
+    console.error("[INSTRUMENTATION_RETARGETING_SCHEDULER]", e);
+  }
 }

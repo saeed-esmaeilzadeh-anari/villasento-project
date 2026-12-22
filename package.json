@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "prisma generate && node scripts/verify-prisma-client.mjs && node scripts/production-bootstrap.cjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
+    "build": "prisma generate && node scripts/verify-prisma-client.mjs && node scripts/production-bootstrap.cjs && node scripts/retargeting-bootstrap.cjs && next build --webpack && node scripts/copy-standalone.mjs && node scripts/verify-prisma-client.mjs --standalone && node scripts/verify-prisma-client.mjs --deploy-root",
     "package": "node scripts/package-deploy.mjs",
     "deploy": "npm run build && npm run package",
     "start": "node server.js",
@@ -31,7 +31,7 @@
     "test:bots": "node scripts/test-bots-integration.mjs",
     "test:phase1": "npx -y esbuild scripts/test-phase1-trust.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/phase1.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase1.mjs",
     "test:phase1-http": "node scripts/test-phase1-http.mjs",
-    "test:phase25": "npx -y esbuild scripts/test-phases-2-5.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/phase25.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase25.mjs",
+    "test:phase25": "npx -y esbuild scripts/test-phases-2-5.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/phase25.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase25.mjs",
     "test:phase25-http": "node scripts/test-phases-2-5-http.mjs",
     "test:internal-routes": "node --experimental-strip-types --experimental-default-type=module scripts/test-internal-routes.mjs",
     "test:iran-regions": "node scripts/test-iran-regions.mjs",
@@ -40,7 +40,7 @@
     "test:seo-autopilot-core": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-core.mjs",
     "test:seo-autopilot-crawler": "node scripts/run-ts-test.mjs scripts/test-seo-autopilot-crawler.mjs",
     "test:seo-autopilot-scheduler": "npx -y esbuild scripts/test-seo-autopilot-scheduler.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/seo-autopilot-scheduler.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-scheduler.mjs",
-    "test:seo-autopilot-fixes": "npx -y esbuild scripts/test-seo-autopilot-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --alias:next/headers=./scripts/_stubs/next-headers-stub.mjs --outfile=.test-bundle/seo-autopilot-fixes.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-fixes.mjs",
+    "test:seo-autopilot-fixes": "npx -y esbuild scripts/test-seo-autopilot-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/seo-autopilot-fixes.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-fixes.mjs",
     "seo:run": "node scripts/run-seo-autopilot.mjs",
     "test:seo-autopilot-bootstrap": "node scripts/test-seo-autopilot-bootstrap.mjs",
     "test:seo-autopilot-service": "npx -y esbuild scripts/test-seo-autopilot-service.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/seo-autopilot-service.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/seo-autopilot-service.mjs",
@@ -55,7 +55,8 @@
     "test:forms-location-map": "node scripts/run-ts-test.mjs scripts/test-forms-location-map-ux.mjs",
     "test:map-provider-config": "node scripts/run-ts-test.mjs scripts/test-map-provider-config.mjs",
     "test:article-stays-regressions": "node scripts/test-article-stays-regressions.mjs",
-    "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs"
+    "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
+    "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -130,7 +131,10 @@
     "vazirmatn": "^33.0.3",
     "z-ai-web-dev-sdk": "^0.0.18",
     "zod": "^4.0.2",
-    "zustand": "^5.0.6"
+    "zustand": "^5.0.6",
+    "firebase": "^12.6.0",
+    "firebase-admin": "^13.6.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -141,6 +145,7 @@
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@types/web-push": "^3.6.4"
   }
 }

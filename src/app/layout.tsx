@@ -6,6 +6,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { GoogleAnalyticsTracker } from "@/components/analytics/GoogleAnalyticsTracker";
 import { GrowthFunnelTracker } from "@/components/analytics/GrowthFunnelTracker";
+import { RetargetingEventTracker } from "@/components/analytics/RetargetingEventTracker";
+import { PushOptInCard } from "@/components/retargeting/PushOptInCard";
 import { SupportMount } from "@/components/site/support/SupportMount";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
@@ -170,6 +172,8 @@ export default function RootLayout({
         <QueryProvider>
           {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}
           <GrowthFunnelTracker />
+          <RetargetingEventTracker />
+          <PushOptInCard />
           {children}
           <SupportMount />
           <Toaster position="top-center" richColors closeButton dir="rtl" />

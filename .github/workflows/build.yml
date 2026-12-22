@@ -40,6 +40,8 @@ jobs:
         run: npm run test:financial
       - name: Verify Persian calendar inputs across the frontend
         run: npm run test:jalali-dates
+      - name: Verify premium dashboard UI and authorization regression guards
+        run: npm run test:dashboard-ui
       - name: Prepare CI SQLite database
         run: |
           mkdir -p prisma/db

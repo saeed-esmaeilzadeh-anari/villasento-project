@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
-  MessageSquare, Phone, Activity, TrendingUp, Megaphone,
+  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -74,40 +74,54 @@ export function AdminView({ section }: { section?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-[88rem] px-4 py-6 sm:py-8">
-      <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
-        <div>
-          <h1 className="text-xl font-black flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-primary" /> پنل مدیریت ویلاسنتو
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">{me.fullName ?? faNum(me.phone)} · {me.role === "SUPER_ADMIN" ? "مدیر ارشد" : me.role === "AGENT" ? "کارشناس پشتیبانی" : "مدیر"}</p>
+    <div className="vs-dashboard-shell vs-admin-shell mx-auto max-w-[90rem] px-4 py-6 sm:py-8">
+      <header className="vs-dashboard-hero vs-admin-hero mb-6">
+        <div className="vs-dashboard-hero-copy">
+          <div className="vs-dashboard-eyebrow"><span className="vs-dashboard-eyebrow-dot" /> مرکز فرماندهی ویلاسنتو</div>
+          <h1 className="vs-dashboard-hero-title">مدیریت یکپارچه ویلاسنتو</h1>
+          <p className="vs-dashboard-hero-description">
+            نمایی منظم از عملیات، محتوا و عملکرد سامانه؛ همه ابزارهای مدیریت در یک محیط متمرکز.
+          </p>
+          <div className="vs-dashboard-hero-meta">
+            <span><ShieldCheck className="h-3.5 w-3.5" /> {me.role === "SUPER_ADMIN" ? "مدیر ارشد" : me.role === "AGENT" ? "کارشناس پشتیبانی" : "مدیر"}</span>
+            <span><UserRound className="h-3.5 w-3.5" /> {me.fullName ?? faNum(me.phone)}</span>
+          </div>
         </div>
-        {isFullAdmin && <a href="/api/admin/export?entity=listings" className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold hover:border-primary/40 hover:text-primary transition-colors">
-          <Download className="h-4 w-4" /> خروجی Excel آگهی‌ها
-        </a>}
-      </div>
+        <div className="vs-dashboard-hero-actions">
+          {isFullAdmin && <a href="/api/admin/export?entity=listings" className="vs-dashboard-hero-secondary">
+            <Download className="h-4 w-4" /> خروجی Excel آگهی‌ها
+          </a>}
+          <span className="vs-admin-hero-mark" aria-hidden="true">VS</span>
+        </div>
+        <div className="vs-dashboard-hero-decoration" aria-hidden="true" />
+      </header>
 
-      <div className="flex flex-col lg:flex-row gap-5">
+      <div className="vs-admin-layout flex flex-col lg:flex-row gap-5">
         {/* sidebar */}
-        <aside className="lg:sticky lg:top-20 lg:w-60 lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0">
-          <nav className="flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:border lg:border-border/70 lg:bg-card lg:p-2 lg:pb-2 lg:shadow-sm" aria-label="بخش‌های مدیریت">
+        <aside className="vs-admin-sidebar lg:sticky lg:top-20 lg:w-[17rem] lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0">
+          <div className="vs-admin-nav-brand">
+            <span className="vs-admin-nav-monogram">VS</span>
+            <span><b>فضای مدیریت</b><small>کنترل و نظارت ویلاسنتو</small></span>
+          </div>
+          <nav className="vs-admin-nav flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
             {visibleSections.map((s) => (
               <button
                 key={s.key}
                 onClick={() => navigate(`/admin/${s.key}`)}
                 className={cn(
-                  "flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
-                  renderActive === s.key ? "bg-primary text-primary-foreground shadow" : "hover:bg-muted border bg-card"
+                  "vs-admin-nav-item flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
+                  renderActive === s.key && "vs-admin-nav-item-active"
                 )}
                 aria-current={active === s.key ? "page" : undefined}
               >
-                <s.icon className="h-4 w-4" /> {s.label}
+                <span className="vs-admin-nav-icon"><s.icon className="h-4 w-4" /></span>
+                <span>{s.label}</span>
               </button>
             ))}
           </nav>
         </aside>
 
-        <div className="flex-1 min-w-0">
+        <div className="vs-admin-content flex-1 min-w-0">
           {renderActive === "dashboard" && <Dashboard />}
           {renderActive === "listings" && <ListingsSection />}
           {renderActive === "trust" && <TrustSection />}
@@ -176,7 +190,7 @@ function Dashboard() {
   const k = overview.data?.kpis;
 
   return (
-    <div className="space-y-6">
+    <div className="vs-admin-overview space-y-6">
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard title="کل املاک" value={k?.propsTotal ?? 0} icon={<ListChecks className="h-5 w-5" />} tone="primary" />

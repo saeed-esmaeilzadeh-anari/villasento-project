@@ -7,7 +7,7 @@ import { Link, navigate } from "@/lib/router";
 import { useAuth, useHistory } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import {
-  faNum, faDateTime, shortMoney, priceLine, BRAND, money,
+  faNum, faDateTime, shortMoney, priceLine, money,
   LISTING_STATUS_LABELS, LISTING_STATUS_COLORS, VISIT_STATUS_LABELS, VISIT_STATUS_COLORS, ROLE_LABELS,
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";
@@ -77,34 +77,43 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
-      <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
-        <div>
-          <h1 className="text-xl font-black">پنل کاربری {BRAND}</h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            {me.fullName ?? faNum(me.phone)} · {ROLE_LABELS[me.role] ?? me.role} {me.isHostVerified && "· تأییدشده"}
+    <div className="vs-dashboard-shell vs-account-shell mx-auto max-w-7xl px-4 py-6 sm:py-8">
+      <header className="vs-dashboard-hero vs-account-hero mb-6">
+        <div className="vs-dashboard-hero-copy">
+          <div className="vs-dashboard-eyebrow"><span className="vs-dashboard-eyebrow-dot" /> فضای شخصی شما در ویلاسنتو</div>
+          <h1 className="vs-dashboard-hero-title">
+            خوش آمدید، {me.fullName?.trim() || "همراه ویلاسنتو"}
+          </h1>
+          <p className="vs-dashboard-hero-description">
+            آگهی‌ها، رزروها و ارتباطات خود را در یک فضای ساده و منظم مدیریت کنید.
           </p>
+          <div className="vs-dashboard-hero-meta">
+            <span><UserRound className="h-3.5 w-3.5" /> {ROLE_LABELS[me.role] ?? me.role}</span>
+            <span><Smartphone className="h-3.5 w-3.5" /> <bdi dir="ltr">{faNum(me.phone)}</bdi></span>
+            {me.isHostVerified && <span><ShieldCheck className="h-3.5 w-3.5" /> میزبان تأییدشده</span>}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <a href="/host/stays" className="inline-flex h-9 items-center gap-2 rounded-lg border border-primary/30 px-3 text-xs font-bold text-primary hover:bg-primary/5">
+        <div className="vs-dashboard-hero-actions">
+          <a href="/host/stays" className="vs-dashboard-hero-secondary">
             <Building2 className="h-4 w-4" /> مدیریت اقامتگاه‌ها
           </a>
-          <Button asChild>
+          <Button asChild className="vs-dashboard-hero-primary">
             <Link to="/new-listing"><PlusCircle className="h-4 w-4" /> ثبت آگهی جدید</Link>
           </Button>
         </div>
-      </div>
+        <div className="vs-dashboard-hero-decoration" aria-hidden="true" />
+      </header>
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl" className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
-        <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-card p-2 shadow-sm lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible">
+      <Tabs value={tab} onValueChange={(v) => { setTab(v); window.location.hash = `#/account/${v}`; }} dir="rtl" className="vs-account-layout grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+        <TabsList className="vs-account-nav h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-card p-2 shadow-sm lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible">
           {TABS.map((t) => (
-            <TabsTrigger key={t.key} value={t.key} className="w-full min-w-max justify-start gap-2 rounded-lg border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground lg:min-w-0">
+            <TabsTrigger key={t.key} value={t.key} className="vs-account-nav-item w-full min-w-max justify-start gap-2 rounded-xl border border-transparent lg:min-w-0">
               <t.icon className="h-4 w-4 shrink-0" /> <span className="text-xs font-bold">{t.label}</span>
             </TabsTrigger>
           ))}
         </TabsList>
 
-        <div className="min-w-0">
+        <div className="vs-account-content min-w-0">
           <TabsContent value="overview" className="mt-0"><OverviewTab me={me} onGo={setTab} /></TabsContent>
           <TabsContent value="bookings" className="mt-0"><BookingsTab /></TabsContent>
           <TabsContent value="wallet" className="mt-0"><WalletTab /></TabsContent>
@@ -140,7 +149,7 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
   const pending = items.filter((x) => x.status === "PENDING").length;
 
   return (
-    <div className="space-y-5">
+    <div className="vs-account-overview space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <StatCard title="آگهی‌های من" value={items.length} icon={<ListChecks className="h-5 w-5" />} tone="primary" />
         <StatCard title="منتشرشده" value={published} icon={<Eye className="h-5 w-5" />} />

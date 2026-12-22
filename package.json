@@ -59,7 +59,8 @@
     "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs",
     "test:stays-discoverability": "node scripts/test-stays-discoverability.mjs",
     "test:financial": "node scripts/test-financial-integration.mjs",
-    "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs"
+    "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs",
+    "test:dashboard-ui": "node scripts/test-premium-dashboard-ui.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

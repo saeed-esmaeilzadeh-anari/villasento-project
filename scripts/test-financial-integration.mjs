@@ -38,4 +38,7 @@ assert.match(financeView, /refund-to-wallet/);
 assert.match(financeView, /wallet-status/);
 assert.match(bookingView, /pay-booking/);
 assert.match(bookingView, /action: "start"/);
+assert.match(service, /payment\.purpose !== "BOOKING"/);
+assert.match(financial, /refundBookingToWalletInTransaction/);
+assert.match(bookingView, /financialPayments/);
 console.log("Financial integration source guards passed.");

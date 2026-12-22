@@ -336,13 +336,12 @@ export async function cancelBooking(user: SafeUser, id: string, reason?: string)
     });
     await tx.bookingEvent.create({ data: { bookingId: id, type: "STATUS_CHANGED", fromStatus: booking.status, toStatus: BOOKING_STATUS.CANCELLED, actorId: user.id, message: eventMessage } });
 
-    let financialRefund = null;
-    if ([BOOKING_STATUS.PENDING_APPROVAL, BOOKING_STATUS.CONFIRMED].includes(booking.status as typeof BOOKING_STATUS.PENDING_APPROVAL | typeof BOOKING_STATUS.CONFIRMED) && penalty < booking.totalAmount) {
-      financialRefund = await Financial.refundBookingToWalletInTransaction(tx, id, booking.totalAmount - penalty, `لغو رزرو ${booking.code} با جریمه ${penaltyPercent}٪`);
-    }
+    const financialRefund = (booking.status === BOOKING_STATUS.PENDING_APPROVAL || booking.status === BOOKING_STATUS.CONFIRMED) && penalty < booking.totalAmount
+      ? await Financial.refundBookingToWalletInTransaction(tx, id, booking.totalAmount - penalty, `لغو رزرو ${booking.code} با جریمه ${penaltyPercent}٪`)
+      : null;
 
-    // Preserve the legacy payment/refund flow for historical records.
-    if (penalty < booking.totalAmount && booking.status === BOOKING_STATUS.CONFIRMED) {
+    // Preserve the legacy payment/refund flow for historical records, but never refund both ledgers.
+    if (!financialRefund && penalty < booking.totalAmount && booking.status === BOOKING_STATUS.CONFIRMED) {
       const paid = await tx.payment.findFirst({ where: { bookingId: id, status: "PAID" } });
       if (paid) {
         await tx.refund.create({

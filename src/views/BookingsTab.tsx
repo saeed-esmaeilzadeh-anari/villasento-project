@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, MapPin, RefreshCcw, Receipt, XCircle } from "lucide-react";
+import { CalendarDays, Clock3, MapPin, RefreshCcw, Receipt, XCircle, Wallet, CreditCard } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDate, faDateTime, faNum, money } from "@/lib/fa";
 import { EmptyState } from "@/components/site/misc";
@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { Wallet, CreditCard } from "lucide-react";
 
 type MyBooking = {
   id: string;

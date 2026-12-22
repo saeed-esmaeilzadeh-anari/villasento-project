@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCcw, Wallet, Receipt, CheckCircle2, RotateCcw } from "lucide-react";
+import { AlertTriangle, RefreshCcw, Wallet, Receipt, CheckCircle2, RotateCcw, Ban, Unlock } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDateTime, money, faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,11 @@ export function FinanceSection() {
       reason: refundReason, idempotencyKey: crypto.randomUUID(),
     }) : Promise.reject(new Error("تراکنش انتخاب نشده است")),
     onSuccess: () => { toast.success("مبلغ به کیف پول کاربر بازگردانده شد"); setRefundPayment(null); setRefundAmount(""); setRefundReason(""); refresh(); },
+    onError: (error) => toast.error((error as Error).message),
+  });
+  const walletStatus = useMutation({
+    mutationFn: (input: { walletId: string; status: "ACTIVE" | "SUSPENDED"; reason: string }) => api.post("/api/admin/finance", { action: "wallet-status", ...input }),
+    onSuccess: () => { toast.success("وضعیت کیف پول تغییر کرد"); refresh(); },
     onError: (error) => toast.error((error as Error).message),
   });
   const reconcile = useMutation({
@@ -124,7 +129,16 @@ export function FinanceSection() {
             {data.wallets.map(w => (
               <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
                 <div><div className="text-xs font-bold">{w.user.fullName || "کاربر بدون نام"}</div><div className="mt-1 text-[11px] text-muted-foreground" dir="ltr">{w.user.phone}</div></div>
-                <div className="text-left"><div className="text-sm font-black">{money(w.balance)} تومان</div><div className="text-[10px] text-muted-foreground">{w.status === "ACTIVE" ? "فعال" : w.status}</div></div>
+                <div className="flex items-center gap-2">
+                  <div className="text-left"><div className="text-sm font-black">{money(w.balance)} تومان</div><div className="text-[10px] text-muted-foreground">{w.status === "ACTIVE" ? "فعال" : w.status}</div></div>
+                  <Button size="sm" variant="outline" disabled={walletStatus.isPending || w.status === "BLOCKED"} onClick={() => {
+                    const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+                    const why = window.prompt(next === "SUSPENDED" ? "دلیل تعلیق کیف پول را وارد کنید:" : "دلیل فعال‌سازی مجدد کیف پول را وارد کنید:");
+                    if (why && why.trim().length >= 5) walletStatus.mutate({ walletId: w.id, status: next, reason: why.trim() });
+                  }}>
+                    {w.status === "ACTIVE" ? <><Ban className="h-3.5 w-3.5" /> تعلیق</> : <><Unlock className="h-3.5 w-3.5" /> فعال‌سازی</>}
+                  </Button>
+                </div>
               </div>
             ))}
             {!data.wallets.length && <p className="py-5 text-center text-xs text-muted-foreground">کیف پولی با این جستجو پیدا نشد.</p>}

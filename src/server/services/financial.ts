@@ -267,6 +267,17 @@ export async function adminAdjustWallet(user: SafeUser, input: { userId: string;
   return txRow;
 }
 
+export async function adminSetWalletStatus(user: SafeUser, input: { walletId: string; status: "ACTIVE" | "SUSPENDED" | "BLOCKED"; reason: string }) {
+  assertAdmin(user);
+  if (!input.reason?.trim() || input.reason.trim().length < 5 || input.reason.length > 500) throw badRequest("دلیل تغییر وضعیت کیف پول الزامی است");
+  const wallet = await db.wallet.findUnique({ where: { id: input.walletId } });
+  if (!wallet) throw notFound("کیف پول یافت نشد");
+  const updated = await db.wallet.update({ where: { id: wallet.id }, data: { status: input.status } });
+  await audit({ actorId: user.id, action: "WALLET_STATUS_CHANGED", entity: "Wallet", entityId: wallet.id, meta: { userId: wallet.userId, from: wallet.status, to: input.status, reason: input.reason.trim() } });
+  await notifyUser(wallet.userId, "وضعیت کیف پول تغییر کرد", `وضعیت کیف پول شما تغییر کرد. دلیل: ${input.reason.trim()}`);
+  return updated;
+}
+
 export async function adminRefundToWallet(user: SafeUser, input: { paymentId: string; amount: number; reason: string; idempotencyKey: string }) {
   assertAdmin(user); assertMoney(input.amount);
   if (!input.reason?.trim() || input.reason.trim().length < 5) throw badRequest("دلیل بازپرداخت الزامی است");

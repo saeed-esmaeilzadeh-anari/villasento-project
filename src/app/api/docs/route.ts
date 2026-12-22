@@ -67,7 +67,7 @@ const spec = {
     },
     "/api/admin/finance": {
       get: { tags: ["admin"], summary: "گزارش مالی، کیف پول‌ها و تراکنش‌ها (مدیر)", responses: { "200": { description: "گزارش مالی" } } },
-      post: { tags: ["admin"], summary: "اصلاح موجودی، بازپرداخت به کیف پول و تطبیق مالی (مدیر)", responses: { "200": { description: "عملیات ثبت شد" } } },
+      post: { tags: ["admin"], summary: "اصلاح موجودی، تغییر وضعیت کیف پول، بازپرداخت به کیف پول و تطبیق مالی (مدیر)", responses: { "200": { description: "عملیات ثبت شد" } } },
     },
     "/api/reviews": {
       post: { tags: ["social"], summary: "ثبت نظر پس از تکمیل اقامت", responses: { "200": { description: "OK" } } },

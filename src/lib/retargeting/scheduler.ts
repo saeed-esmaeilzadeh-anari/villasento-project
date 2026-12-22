@@ -4,6 +4,7 @@ import { tehranMinutesOfDay } from "@/server/seo-autopilot/schedule";
 import { runDueCampaigns } from "./campaign-service";
 import { ensureBuiltinAudiences } from "./audience-service";
 import { ensureDefaultTemplates } from "./template-service";
+import { triggerIncompleteSubmission } from "./notification-service";
 import { getSetting, setSetting } from "@/server/settings";
 
 /**
@@ -18,7 +19,8 @@ import { getSetting, setSetting } from "@/server/settings";
  *    RETARGETING_SCHEDULER_DISABLED env.
  *
  * Daily duties: run due scheduled campaigns, seed builtin audiences +
- * templates, sweep invalid push subscriptions and old delivery rows.
+ * templates, nudge abandoned listing drafts (scenario ④) and sweep invalid
+ * push subscriptions / old delivery rows.
  */
 
 const TICK_INTERVAL_MS = 60_000;
@@ -62,13 +64,32 @@ export async function sweepRetargetingData(): Promise<{ subs: number; deliveries
   return { subs: stale.count, deliveries: oldDeliveries.count };
 }
 
+/** Nudge hosts whose listing drafts sat incomplete for 3+ days (scenario ④). */
+async function sweepIncompleteSubmissions(): Promise<number> {
+  const cutoff = new Date(Date.now() - 3 * 86_400_000);
+  const drafts = await db.property.findMany({
+    where: { status: "DRAFT", updatedAt: { lt: cutoff }, host: { isBlocked: false } },
+    select: { id: true, hostId: true, title: true },
+    take: 50,
+  });
+  let nudged = 0;
+  for (const draft of drafts) {
+    try {
+      await triggerIncompleteSubmission(draft.hostId, draft.title);
+      nudged++;
+    } catch { /* per-draft isolation */ }
+  }
+  return nudged;
+}
+
 async function dailyDuties(dayKey: string): Promise<void> {
   await ensureBuiltinAudiences();
   await ensureDefaultTemplates();
   const campaigns = await runDueCampaigns();
+  const incomplete = await sweepIncompleteSubmissions().catch(() => 0);
   const sweep = await sweepRetargetingData();
-  if (campaigns.ran.length || sweep.subs || sweep.deliveries) {
-    console.log(`[RETARGETING_SCHEDULER] ${dayKey}: campaigns=${campaigns.ran.length} sweep=${JSON.stringify(sweep)}`);
+  if (campaigns.ran.length || sweep.subs || sweep.deliveries || incomplete) {
+    console.log(`[RETARGETING_SCHEDULER] ${dayKey}: campaigns=${campaigns.ran.length} incompleteNudges=${incomplete} sweep=${JSON.stringify(sweep)}`);
   }
 }
 

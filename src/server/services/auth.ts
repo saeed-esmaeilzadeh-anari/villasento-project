@@ -109,7 +109,7 @@ export async function verifyOtp(rawPhone: string, rawCode: string, fullName?: st
   let user = await db.user.findUnique({ where: { phone } });
   if (!user) {
     user = await db.user.create({
-      data: { phone, fullName: fullName?.trim() || null, role: "CUSTOMER" },
+      data: { phone, fullName: fullName?.trim() || null, role: "CUSTOMER", wallet: { create: { balance: 0, currency: "IRT", status: "ACTIVE" } } },
     });
     // messenger bots: new customer (fire-and-forget, never blocks login)
     void notifyEvent({ eventKey: "USER_REGISTERED", payload: { name: user.fullName, phone: user.phone }, dedupeKey: `USER_REGISTERED:${user.id}` });
@@ -216,6 +216,7 @@ export async function register(rawPhone: string, password: string, passwordConfi
         fullName: name || null,
         passwordHash: hashPassword(password),
         role: "CUSTOMER",
+        wallet: { create: { balance: 0, currency: "IRT", status: "ACTIVE" } },
       },
     });
   } catch (error) {

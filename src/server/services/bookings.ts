@@ -291,6 +291,8 @@ export async function rejectBooking(user: SafeUser, id: string, reason?: string)
     data: { status: BOOKING_STATUS.REJECTED, cancelReason: reason, cancelledAt: new Date() },
   });
   await addEvent(id, "STATUS_CHANGED", booking.status, BOOKING_STATUS.REJECTED, user.id, reason);
+  const paidFinancial = await db.financialPayment.findFirst({ where: { bookingId: id, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] } }, orderBy: { createdAt: "desc" } });
+  if (paidFinancial) await import("./financial").then(m => m.refundBookingToWallet(id, paidFinancial.amount - paidFinancial.refundedAmount, `رد رزرو ${booking.code} توسط میزبان`));
   await notify(booking.userId, "BOOKING", "رزرو شما رد شد", `رزرو ${booking.code} توسط میزبان رد شد. مبلغ پرداختی بازگشت داده می‌شود.`, "/account?tab=bookings");
   await audit({ actorId: user.id, action: "BOOKING_REJECT", entity: "Booking", entityId: id, meta: { reason } });
   return updated;
@@ -325,6 +327,11 @@ export async function cancelBooking(user: SafeUser, id: string, reason?: string)
     },
   });
   await addEvent(id, "STATUS_CHANGED", booking.status, BOOKING_STATUS.CANCELLED, user.id, `${reason ?? ""} | جریمه: ${penalty}%`.trim());
+
+  if (booking.status === BOOKING_STATUS.CONFIRMED && penalty < booking.totalAmount) {
+    const paidFinancial = await db.financialPayment.findFirst({ where: { bookingId: id, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] } }, orderBy: { createdAt: "desc" } });
+    if (paidFinancial) await import("./financial").then(m => m.refundBookingToWallet(id, booking.totalAmount - penalty, `لغو رزرو ${booking.code} با جریمه ${penaltyPercent}٪`));
+  }
 
   // If a payment exists and it was CONFIRMED → request refund of (total - penalty)
   if (penalty < booking.totalAmount && booking.status === BOOKING_STATUS.CONFIRMED) {
@@ -371,7 +378,7 @@ export async function myBookings(user: SafeUser, tab: string) {
         : { userId: user.id };
   return db.booking.findMany({
     where,
-    include: { property: { include: { city: true, images: { orderBy: { sort: "asc" }, take: 1 } } }, payments: true, review: { select: { id: true } } },
+    include: { property: { include: { city: true, images: { orderBy: { sort: "asc" }, take: 1 } } }, payments: true, financialPayments: true, review: { select: { id: true } } },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -384,7 +391,7 @@ export async function hostBookings(user: SafeUser, status?: string) {
       propertyId: { in: props.map((p) => p.id) },
       ...(status && status !== "ALL" ? { status } : {}),
     },
-    include: { property: { select: { title: true } }, user: { select: { fullName: true, phone: true } }, payments: true },
+    include: { property: { select: { title: true } }, user: { select: { fullName: true, phone: true } }, payments: true, financialPayments: true },
     orderBy: { createdAt: "desc" },
   });
 }

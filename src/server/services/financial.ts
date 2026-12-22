@@ -97,7 +97,8 @@ export async function startWalletTopup(user: SafeUser, amount: number, idempoten
   const min = TOPUP_MIN(), max = TOPUP_MAX();
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 1 || max < min) throw new Error("Wallet top-up limits are invalid");
   if (amount < min || amount > max) throw badRequest(`مبلغ شارژ باید بین ${min.toLocaleString("fa-IR")} و ${max.toLocaleString("fa-IR")} تومان باشد`);
-  await ensureWallet(user.id);
+  const wallet = await ensureWallet(user.id);
+  if (wallet.status !== "ACTIVE") throw badRequest("کیف پول شما فعال نیست و امکان آغاز شارژ جدید وجود ندارد");
   return startProviderPayment({ user, amount, purpose: "WALLET_TOPUP", idempotencyKey, description: `شارژ کیف پول ویلاسنتو برای کاربر ${user.phone}` });
 }
 
@@ -143,7 +144,8 @@ export async function processZarinPalCallback(authority: string, status: string)
     });
     if (claim.count !== 1) return { creditedToWallet: false, duplicate: true, bookingStatus: null as string | null };
     if (payment.purpose === "WALLET_TOPUP") {
-      await credit(tx, { userId: payment.userId, amount: payment.amount, type: "DEPOSIT", description: "شارژ کیف پول از طریق زرین‌پال", idempotencyKey: `payment:${payment.id}`, financialPaymentId: payment.id });
+      // A verified external payment must never be stranded just because the wallet was suspended after checkout began.
+      await credit(tx, { userId: payment.userId, amount: payment.amount, type: "DEPOSIT", description: "شارژ کیف پول از طریق زرین‌پال", idempotencyKey: `payment:${payment.id}`, financialPaymentId: payment.id, allowInactive: true });
       return { creditedToWallet: true, duplicate: false, bookingStatus: null };
     }
 
@@ -247,10 +249,12 @@ export async function payBookingFromWallet(user: SafeUser, bookingId: string, id
 export async function adminFinanceOverview(user: SafeUser, query?: string) {
   assertAdmin(user);
   const q = query?.trim();
-  const [walletsSum, paymentsSum, ledgerSum, wallets, payments, ledgerEntries] = await Promise.all([
+  const [walletsSum, paymentsSum, ledgerSum, pendingPayments, failedPayments, wallets, payments, ledgerEntries] = await Promise.all([
     db.wallet.aggregate({ _sum: { balance: true }, _count: { _all: true } }),
     db.financialPayment.aggregate({ where: { status: { in: ["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"] } }, _sum: { amount: true }, _count: { _all: true } }),
     db.walletTransaction.aggregate({ where: { status: "POSTED" }, _sum: { creditAmount: true, debitAmount: true } }),
+    db.financialPayment.count({ where: { status: "PENDING" } }),
+    db.financialPayment.count({ where: { status: { in: ["FAILED", "CANCELLED", "EXPIRED"] } } }),
     db.wallet.findMany({ where: q ? { user: { OR: [{ phone: { contains: q } }, { fullName: { contains: q } }] } } : {}, include: { user: { select: { id: true, fullName: true, phone: true } } }, orderBy: { updatedAt: "desc" }, take: 50 }),
     db.financialPayment.findMany({ where: q ? { OR: [{ authority: { contains: q } }, { refId: { contains: q } }, { id: { contains: q } }, { user: { phone: { contains: q } } }] } : {}, include: { user: { select: { id: true, fullName: true, phone: true } }, booking: { select: { id: true, code: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
     db.walletTransaction.count(),
@@ -260,8 +264,8 @@ export async function adminFinanceOverview(user: SafeUser, query?: string) {
       walletsCount: walletsSum._count._all, walletLiability: walletsSum._sum.balance ?? 0,
       successfulPaymentCount: paymentsSum._count._all, successfulPaymentVolume: paymentsSum._sum.amount ?? 0,
       walletCredits: ledgerSum._sum.creditAmount ?? 0, walletDebits: ledgerSum._sum.debitAmount ?? 0,
-      pendingPayments: payments.filter(p => p.status === "PENDING").length,
-      failedPayments: payments.filter(p => ["FAILED", "CANCELLED"].includes(p.status)).length,
+      pendingPayments,
+      failedPayments,
       ledgerEntries,
     },
     wallets: wallets.map(w => ({ id: w.id, userId: w.userId, user: w.user, balance: w.balance, status: w.status, updatedAt: w.updatedAt })),
@@ -373,7 +377,7 @@ export async function reconcileFinancialRecords(user: SafeUser) {
   for (const payment of topups) {
     const key = `payment:${payment.id}`;
     if (!await db.walletTransaction.findUnique({ where: { idempotencyKey: key } })) {
-      await db.$transaction(tx => credit(tx, { userId: payment.userId, amount: payment.amount, type: "DEPOSIT", description: "بازیابی شارژ تأییدشده در تطبیق مالی", idempotencyKey: key, financialPaymentId: payment.id }), { maxWait: 15000, timeout: 30000 });
+      await db.$transaction(tx => credit(tx, { userId: payment.userId, amount: payment.amount, type: "DEPOSIT", description: "بازیابی شارژ تأییدشده در تطبیق مالی", idempotencyKey: key, financialPaymentId: payment.id, allowInactive: true }), { maxWait: 15000, timeout: 30000 });
       recovered++;
     }
   }

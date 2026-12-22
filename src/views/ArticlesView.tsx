@@ -45,7 +45,7 @@ export function ArticlesView() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="vs-articles-page mx-auto max-w-7xl px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl font-black flex items-center gap-2"><Newspaper className="h-5 w-5 text-primary" /> مقالات و راهنما</h1>

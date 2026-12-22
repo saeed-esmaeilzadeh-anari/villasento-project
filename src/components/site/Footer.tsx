@@ -27,7 +27,7 @@ export function Footer() {
   const site = home?.site;
 
   return (
-    <footer className="mt-auto border-t bg-card">
+    <footer className="vs-site-footer mt-auto border-t bg-card">
       <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4 lg:grid-cols-5 text-sm">
         <div>
           <div className="flex items-center gap-2 mb-3">

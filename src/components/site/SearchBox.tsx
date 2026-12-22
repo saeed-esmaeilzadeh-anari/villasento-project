@@ -37,7 +37,7 @@ export function SearchBox({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <div className={cn("rounded-2xl border border-border/80 bg-card/95 shadow-xl backdrop-blur", compact ? "p-3" : "p-3.5 md:p-4")} dir="rtl">
+    <div className={cn("vs-search-surface rounded-2xl border border-border/80 bg-card/95 shadow-xl backdrop-blur", compact ? "p-3" : "p-3.5 md:p-4")} dir="rtl">
       {/* transaction type */}
       <div className="mb-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 scrollbar-thin" role="tablist" aria-label="نوع معامله">
         {TTS.map((t) => (

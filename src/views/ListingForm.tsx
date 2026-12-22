@@ -754,7 +754,7 @@ export function ListingForm({ editId }: { editId?: string }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 overflow-x-clip pb-28 sm:pb-8">
+    <div className="vs-listing-page mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 overflow-x-clip pb-28 sm:pb-8">
       {editId && editLoadFailed ? (
         <div className="py-16">
           <EmptyState

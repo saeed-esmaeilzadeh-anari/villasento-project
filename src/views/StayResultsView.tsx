@@ -135,7 +135,7 @@ export function StayResultsView({
   );
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="vs-stay-results-page min-h-screen flex flex-col">
       <Header static />
       {/* ── هدر چسبان جاباما-سبک ── */}
       <div className="sticky top-0 z-40 bg-background/90 backdrop-blur border-b">

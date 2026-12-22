@@ -271,7 +271,7 @@ export function SearchView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl min-w-0 overflow-x-clip px-3 py-4 sm:px-4 sm:py-6">
+    <div className="vs-search-page mx-auto w-full max-w-7xl min-w-0 overflow-x-clip px-3 py-4 sm:px-4 sm:py-6">
       {/* header row */}
       <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>

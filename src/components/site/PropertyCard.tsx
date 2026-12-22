@@ -86,7 +86,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg",
+        "vs-property-card group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg",
         className
       )}
       aria-label={`آگهی ${p.title}`}

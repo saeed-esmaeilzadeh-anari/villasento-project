@@ -48,6 +48,14 @@ const SERVICES = [
   { icon: Users, title: "درخواست بازدید", desc: "برای پیگیری ملک موردنظرتان، درخواست بازدید را از صفحه همان آگهی ثبت کنید." },
 ];
 
+const DESTINATION_IMAGES = [
+  "/villas/villa1.jpg",
+  "/villas/villa2.jpg",
+  "/villas/villa3.jpg",
+  "/villas/villa4.jpg",
+  "/villas/villa5.jpg",
+] as const;
+
 const HOME_CATEGORIES = [
   { title: "اجاره روزانه ویلا و باغ‌ویلا", description: "انتخاب تاریخ، تعداد نفرات و مشاهده قیمت هر شب", icon: CalendarDays, href: "/stay" },
   { title: "رهن و اجاره ماهانه", description: "بررسی مبلغ ودیعه و اجاره ماهانه ویلا", icon: KeyRound, href: "/l/rent-villa" },
@@ -62,8 +70,8 @@ export function HomeView() {
   });
 
   useSeo({
-    title: "ویلاسنتو | خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا",
-    description: "مرجع جستجوی املاک تفریحی و مسکونی؛ خرید، فروش، رهن و اجاره باغ، ویلا و باغ‌ویلا با فیلترهای کاربردی و امکان درخواست بازدید آنلاین.",
+    title: "ویلاسنتو | خرید ویلا، اجاره روزانه و رهن و اجاره ماهانه",
+    description: "برای خرید ویلا، رهن و اجاره ماهانه یا رزرو روزانه اقامتگاه، آگهی‌ها و ویلاهای ثبت‌شده در ویلاسنتو را با جستجوی هدفمند بررسی کنید.",
     path: "/",
     jsonLd: organizationJsonLd(data?.site.supportPhone, data?.site.address),
     jsonLdExtra: data?.faqs?.length
@@ -77,7 +85,7 @@ export function HomeView() {
   return (
     <div className="min-h-0">
       {/* ═══════════ Hero — cinematic garden villa ═══════════ */}
-      <section className="relative isolate min-h-[27rem] overflow-hidden bg-[var(--forest-deep)] md:min-h-[34rem]">
+      <section className="vs-home-hero relative isolate min-h-[30rem] overflow-hidden bg-[var(--forest-deep)] md:min-h-[37rem]">
         {/* background photo (decorative, fixed asset in /public) */}
         <div className="absolute inset-0" aria-hidden>
           <Image
@@ -92,18 +100,18 @@ export function HomeView() {
           <div className="absolute inset-x-0 top-0 h-24 vs-veil-top" />
         </div>
 
-        <div className="relative mx-auto flex min-h-[27rem] max-w-7xl items-center px-4 py-12 md:min-h-[34rem] md:py-16">
-          <div className="max-w-3xl text-right">
+        <div className="relative mx-auto flex min-h-[30rem] max-w-7xl items-center px-4 py-12 md:min-h-[37rem] md:py-16">
+          <div className="vs-home-hero-copy max-w-3xl text-right">
             <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-white md:text-sm">
               <Sparkles className="h-4 w-4 text-gold-bright" />
-              خانه‌ای برای انتخاب‌های بهتر
+              برای انتخابی که به آن دل می‌بندید
             </span>
 
             <h1 className="mt-5 max-w-2xl text-balance text-[30px] font-black leading-[1.55] text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)] md:text-5xl md:leading-[1.45]">
-              مقصد آرامش شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
+              اقامت رویایی شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-8 text-white/90 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)] md:text-lg">
-              برای خرید، اجاره یا تجربه اقامتی متفاوت، باغ‌ها و ویلاهای ویلاسنتو را جستجو کنید.
+              برای خرید ویلا، اجاره ماهانه یا تجربه اقامتی متفاوت، گزینه‌های ثبت‌شده در ویلاسنتو را با خیال آسوده بررسی کنید.
             </p>
 
             <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
@@ -112,21 +120,21 @@ export function HomeView() {
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gold px-6 py-3 text-sm font-black text-white shadow-lg transition-all hover:-translate-y-0.5 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--forest-deep)] md:text-base"
               >
                 <PlusCircle className="h-5 w-5" />
-                ثبت آگهی رایگان
+                معرفی ملک یا اقامتگاه
               </Link>
               <Link
                 to="/search"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-6 py-3 text-sm font-black text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:text-base"
               >
                 <Search className="h-5 w-5" />
-                مشاهده همه ملک‌ها
+                جستجوی ملک‌ها
               </Link>
             </div>
           </div>
         </div>
       </section>
 
-      <div id="home-search" className="relative z-10 mx-auto -mt-6 max-w-7xl px-4 md:-mt-8">
+      <div id="home-search" className="vs-home-search relative z-10 mx-auto -mt-8 max-w-7xl px-4 md:-mt-12">
         <SearchBox />
       </div>
 
@@ -173,7 +181,7 @@ export function HomeView() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl px-4 pt-9">
+      <div className="mx-auto max-w-7xl px-4 pt-12">
         <section>
           <SectionTitle title="مسیر موردنظر خود را انتخاب کنید" desc="اجاره روزانه، رهن و اجاره ماهانه یا خرید ویلا" />
           <div className="mt-5 grid gap-3 md:grid-cols-3">
@@ -220,22 +228,24 @@ export function HomeView() {
               link="/search"
             />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-5">
-              {data.mainRegions.map((r) => (
+              {data.mainRegions.map((r, index) => (
                 <a
                   key={r.id}
                   href={`/region/${r.slug}`}
-                  className="group relative overflow-hidden rounded-2xl border bg-card p-4 hover:border-gold/60 hover:shadow-md transition-all"
+                  className="vs-destination-card group relative isolate min-h-44 overflow-hidden rounded-2xl border border-white/10 bg-[var(--forest-deep)] p-4 text-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
-                  <div className="relative">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-black text-sm">املاک {r.name}</h3>
-                      <span className="text-[10px] font-bold text-muted-foreground rounded-full bg-muted px-2 py-0.5">{r.typeLabel}</span>
+                  <Image src={DESTINATION_IMAGES[index % DESTINATION_IMAGES.length]} alt={`نمایی از ویلاها برای آشنایی با محدوده ${r.name}`} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className="absolute inset-0 -z-20 object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#09251e]/95 via-[#09251e]/45 to-[#09251e]/10" aria-hidden="true" />
+                  <div className="relative flex h-full min-h-36 flex-col justify-end">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-black text-base">املاک {r.name}</h3>
+                      <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-[10px] font-bold text-white/90 backdrop-blur">{r.typeLabel}</span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1.5">
-                      {r.count > 0 ? `${faNum(r.count)} آگهی فعال در این محدوده` : "آگهی‌های این محدوده به‌زودی"}
+                    <p className="mt-1.5 text-xs text-white/80">
+                      {r.count > 0 ? `${faNum(r.count)} آگهی فعال در این محدوده` : "مشاهده محدوده و آگهی‌ها"}
                     </p>
-                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-bold text-gold">
-                      مشاهده آگهی‌ها <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
+                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-bold text-gold-bright">
+                      مشاهده آگهی‌ها <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
                     </span>
                   </div>
                 </a>
@@ -439,6 +449,7 @@ function ListingRow({ title, icon, link, items, isLoading }: {
   title: string; icon: React.ReactNode; link: string;
   items?: PropertyCardT[]; isLoading: boolean;
 }) {
+  if (!isLoading && !items?.length) return null;
   return (
     <section>
       <SectionTitle title={title} icon={icon} link={link} />

@@ -15,7 +15,7 @@ export function HostStaysShell() {
   return (
     <QueryClientProvider client={client}>
       <StaySessionBootstrap />
-      <div className="min-h-screen flex flex-col">
+      <div className="vs-app-atmosphere min-h-screen flex flex-col">
         <Header static />
         <main className="flex-1">
           <HostStaysView />

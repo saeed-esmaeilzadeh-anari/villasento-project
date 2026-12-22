@@ -83,7 +83,7 @@ export function HomeView() {
   const topBanner = banners("HOME_TOP")[0];
 
   return (
-    <div className="min-h-0">
+    <div className="vs-home-page min-h-0">
       {/* ═══════════ Hero — cinematic garden villa ═══════════ */}
       <section className="vs-home-hero relative isolate min-h-[30rem] overflow-hidden bg-[var(--forest-deep)] md:min-h-[37rem]">
         {/* background photo (decorative, fixed asset in /public) */}
@@ -139,7 +139,7 @@ export function HomeView() {
       </div>
 
       {/* Daily rental is a primary product path, not a secondary subsection. */}
-      <section className="mx-auto max-w-7xl px-4 pt-7" aria-labelledby="daily-stay-title">
+      <section className="vs-daily-stay-wrap mx-auto max-w-7xl px-4 pt-7" aria-labelledby="daily-stay-title">
         <div className="relative isolate min-h-[18rem] overflow-hidden rounded-3xl bg-[var(--forest-deep)] shadow-xl md:min-h-[20rem]">
           <div className="absolute inset-0" aria-hidden="true">
             <Image
@@ -181,7 +181,7 @@ export function HomeView() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl px-4 pt-12">
+      <div className="vs-home-discovery mx-auto max-w-7xl px-4 pt-12 pb-7">
         <section>
           <SectionTitle title="مسیر موردنظر خود را انتخاب کنید" desc="اجاره روزانه، رهن و اجاره ماهانه یا خرید ویلا" />
           <div className="mt-5 grid gap-3 md:grid-cols-3">
@@ -217,7 +217,7 @@ export function HomeView() {
         </section>
       )}
 
-      <div className="mx-auto max-w-7xl px-4 py-10 space-y-14">
+      <div className="vs-home-sections mx-auto max-w-7xl px-4 py-10 space-y-14">
         {/* ── main regions (جاده سنتو / رضویه / ناظریه / چهارفصل) — real DB data ── */}
         {!!data?.mainRegions?.length && (
           <section>

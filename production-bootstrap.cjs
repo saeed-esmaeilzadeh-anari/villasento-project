@@ -5,8 +5,6 @@
  * It resolves SQLite paths, refuses to create blank databases, backs up the
  * existing SQLite file/WAL, and applies only additive support-schema changes.
  * No Prisma CLI, npm, npx, Python, or shell command is needed on the host.
- *
- * Byte-identical copy of scripts/production-bootstrap.cjs — kept in sync.
  */
 const fs = require("node:fs/promises");
 const path = require("node:path");

@@ -284,17 +284,6 @@ html[data-radius="l"] { --radius: 1.1rem; }
   .bg-gold-soft { background-color: var(--gold-soft); }
   .border-gold { border-color: var(--gold-bg); }
   /* cinematic hero veil: readable white text over the villa photo */
-  .vs-veil {
-    background: linear-gradient(
-      to top,
-      var(--background) 0%,
-      rgb(10 40 22 / 0.30) 32%,
-      rgb(10 40 22 / 0.74) 100%
-    );
-  }
-  .vs-veil-top {
-    background: linear-gradient(to bottom, rgb(10 40 22 / 0.60) 0%, rgb(10 40 22 / 0) 55%);
-  }
   .vs-glass {
     background: rgb(255 255 255 / 0.12);
     border: 1px solid rgb(255 255 255 / 0.24);
@@ -1102,22 +1091,6 @@ input[type="number"] {
 .vs-site-header > div {
   min-height: 4.15rem;
 }
-.vs-home-hero {
-  isolation: isolate;
-  background:
-    radial-gradient(ellipse at 12% 18%, rgb(197 164 109 / 0.18), transparent 34%),
-    linear-gradient(118deg, #0b2b23, #164b3a);
-}
-.vs-home-hero::after {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  background:
-    linear-gradient(90deg, rgb(5 26 21 / 0.2), rgb(5 26 21 / 0.52) 54%, rgb(5 26 21 / 0.78)),
-    linear-gradient(0deg, rgb(5 26 21 / 0.3), transparent 46%);
-}
 .vs-home-hero-copy {
   animation: vs-home-copy-enter 620ms cubic-bezier(.2,.8,.2,1) both;
 }
@@ -1150,9 +1123,6 @@ input[type="number"] {
   to { opacity: 1; transform: translateY(0); }
 }
 @media (max-width: 640px) {
-  .vs-home-hero {
-    min-height: 27rem;
-  }
   .vs-home-hero-copy h1 {
     font-size: clamp(1.75rem, 8vw, 2.15rem);
     line-height: 1.55;
@@ -1464,21 +1434,6 @@ body {
     radial-gradient(48rem 30rem at 0% 76rem, rgb(185 151 84 / 0.035), transparent 72%),
     linear-gradient(180deg, #101b17, var(--background) 44rem);
 }
-.vs-home-hero {
-  min-height: clamp(31rem, 57vw, 43rem);
-  background:
-    radial-gradient(ellipse at 78% 12%, rgb(217 189 124 / 0.2), transparent 32%),
-    linear-gradient(125deg, #0b2923, #164b3a 75%);
-}
-.vs-home-hero::after {
-  background:
-    radial-gradient(ellipse at 77% 18%, rgb(217 189 124 / 0.14), transparent 34%),
-    linear-gradient(90deg, rgb(5 26 21 / 0.24), rgb(5 26 21 / 0.55) 54%, rgb(5 26 21 / 0.76)),
-    linear-gradient(0deg, rgb(5 26 21 / 0.36), transparent 50%);
-}
-.vs-home-hero > div[aria-hidden="true"] img {
-  object-position: 54% 54%;
-}
 .vs-home-hero-copy {
   max-width: 46rem;
 }
@@ -1608,22 +1563,10 @@ body {
 
 /* Responsive tuning: image focus, readable hero and no oversized mobile spacing. */
 @media (min-width: 1600px) {
-  .vs-home-hero {
-    min-height: 43rem;
-  }
 }
 @media (max-width: 1024px) {
-  .vs-home-hero {
-    min-height: 34rem;
-  }
 }
 @media (max-width: 640px) {
-  .vs-home-hero {
-    min-height: 32rem;
-  }
-  .vs-home-hero > div[aria-hidden="true"] img {
-    object-position: 61% center;
-  }
   .vs-home-hero-copy h1 {
     font-size: clamp(1.85rem, 8.4vw, 2.25rem);
     line-height: 1.58;
@@ -1658,11 +1601,6 @@ body {
 
 /* Follow the selected palette: brand surfaces derive from --user-primary,
    mixed with near-black so white text stays readable. */
-.vs-home-hero {
-  background: linear-gradient(125deg,
-    color-mix(in oklab, var(--user-primary) 40%, #06140f),
-    color-mix(in oklab, var(--user-primary) 65%, #0b2923) 75%);
-}
 .vs-site-footer {
   background: linear-gradient(160deg,
     color-mix(in oklab, var(--user-primary) 45%, #06140f),
@@ -1685,3 +1623,20 @@ body {
   -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
   mask-image: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
 }
+
+/* Home: evening light in a garden villa. Single source for the hero. */
+.vs-home-hero{--hero-deep:color-mix(in oklab,var(--user-primary) 28%,#06140f);background:var(--hero-deep)}
+.dark .vs-home-hero{--hero-deep:color-mix(in oklab,var(--user-primary) 14%,#040c09)}
+.vs-home-hero>.relative{padding-bottom:7rem}
+.vs-home-hero .bg-gold{color:#101a14}
+.vs-hero-shade,.vs-hero-light{position:absolute;inset:0;pointer-events:none}
+.vs-hero-shade{background:linear-gradient(0deg,var(--background),transparent 5rem),color-mix(in srgb,var(--hero-deep) 84%,transparent)}
+@media(min-width:768px){.vs-hero-shade{background:linear-gradient(0deg,var(--background),transparent 6rem),linear-gradient(270deg,color-mix(in srgb,var(--hero-deep) 93%,transparent),color-mix(in srgb,var(--hero-deep) 84%,transparent) 52%,color-mix(in srgb,var(--hero-deep) 25%,transparent))}}
+.vs-hero-light{mix-blend-mode:screen;opacity:.85;background:radial-gradient(ellipse 55% 70% at 0 0,rgb(232 183 96/.55),transparent 70%),repeating-linear-gradient(62deg,transparent 0 5rem,rgb(217 189 124/.13) 7rem,transparent 9rem 13rem);-webkit-mask-image:linear-gradient(90deg,#000 15%,transparent 55%);mask-image:linear-gradient(90deg,#000 15%,transparent 55%)}
+.dark .vs-hero-light{opacity:.45}
+.vs-hero-leaves{position:absolute;top:0;left:0;width:min(26rem,60%);fill:var(--hero-deep);opacity:.5;filter:blur(7px);pointer-events:none}
+.vs-home-search{margin-top:-4.5rem}
+.vs-home-page{--vs-ivory:#f8f6f0;--vs-tint:color-mix(in srgb,var(--user-primary) 5%,#f8f6f0);background:var(--vs-ivory);overflow-x:clip}
+.dark .vs-home-page{--vs-ivory:var(--background);--vs-tint:color-mix(in srgb,var(--user-primary) 11%,var(--background))}
+.vs-home-sections>section:nth-child(even):not([class*="rounded"]){background:var(--vs-tint);box-shadow:0 0 0 100vmax var(--vs-tint);clip-path:inset(-1.5rem -100vmax)}
+.vs-daily-stay-wrap{--warm:color-mix(in srgb,#b99754 11%,var(--vs-ivory));background:var(--warm);box-shadow:0 0 0 100vmax var(--warm);clip-path:inset(0 -100vmax);padding-bottom:1.75rem}

@@ -8,6 +8,7 @@ import { MAX_PROPERTY_VIDEOS, type PropertyVideo } from "@/lib/propertyVideos";
 import { RegionCombobox, type RegionOption } from "@/components/site/RegionCombobox";
 import { CurrencyInput } from "@/components/site/CurrencyInput";
 import { PersianTimePicker } from "@/components/site/PersianTimePicker";
+import { JalaliDatePicker } from "@/components/site/JalaliDatePicker";
 import { MapView } from "@/components/site/MapView";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -930,12 +931,26 @@ export function HostStaysView() {
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="از تاریخ">
-                    <Input type="date" min={todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarDate} onChange={(e) => { setCalendarDate(e.target.value); if (calendarTo < e.target.value) setCalendarTo(e.target.value); }} />
-                    <span className="block text-[10px] text-muted-foreground">{faDate(calendarDate)}</span>
+                    <JalaliDatePicker
+                      value={calendarDate}
+                      onChange={(nextDate) => { setCalendarDate(nextDate); if (calendarTo < nextDate) setCalendarTo(nextDate); }}
+                      min={todayStr()}
+                      max={addDaysStr(todayStr(), 366)}
+                      className="w-full"
+                      buttonClassName="h-10"
+                      placeholder="انتخاب تاریخ شروع"
+                    />
                   </Field>
                   <Field label="تا تاریخ (برای ثبت گروهی)">
-                    <Input type="date" min={calendarDate || todayStr()} max={addDaysStr(todayStr(), 366)} value={calendarTo} onChange={(e) => setCalendarTo(e.target.value)} />
-                    <span className="block text-[10px] text-muted-foreground">{faDate(calendarTo)}</span>
+                    <JalaliDatePicker
+                      value={calendarTo}
+                      onChange={setCalendarTo}
+                      min={calendarDate || todayStr()}
+                      max={addDaysStr(todayStr(), 366)}
+                      className="w-full"
+                      buttonClassName="h-10"
+                      placeholder="انتخاب تاریخ پایان"
+                    />
                   </Field>
                   <Field label="قیمت اختصاصی این شب (تومان)" hint="خالی بگذارید تا قیمت پایه یا قیمت آخر هفته اعمال شود.">
                     <CurrencyInput value={calendarPrice} onValueChange={setCalendarPrice} placeholder="مثلاً ۲۵۰۰۰۰۰" />

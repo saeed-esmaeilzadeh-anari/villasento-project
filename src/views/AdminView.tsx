@@ -11,7 +11,7 @@ import { StatCard, EmptyState } from "@/components/site/misc";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
-  Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
+  Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
   MessageSquare, Phone, Activity, TrendingUp, Megaphone,
 } from "lucide-react";
 import {
@@ -34,11 +34,13 @@ import { RetargetingSection } from "./admin/Retargeting";
 import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 import { GrowthEngineSection } from "./admin/GrowthEngine";
+import { FinanceSection } from "./admin/Finance";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
   { key: "listings", label: "مدیریت آگهی‌ها", icon: ListChecks },
   { key: "trust", label: "اعتبارسنجی و ریسک", icon: ShieldCheck },
+  { key: "finance", label: "مدیریت مالی و کیف پول", icon: CreditCard },
   { key: "users", label: "کاربران", icon: Users },
   { key: "agents", label: "مشاوران", icon: Briefcase },
   { key: "requests", label: "درخواست‌ها و پیام‌ها", icon: CalendarClock },
@@ -109,6 +111,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "dashboard" && <Dashboard />}
           {renderActive === "listings" && <ListingsSection />}
           {renderActive === "trust" && <TrustSection />}
+          {renderActive === "finance" && <FinanceSection />}
           {renderActive === "users" && <UsersSection />}
           {renderActive === "agents" && <AgentsSection />}
           {renderActive === "requests" && <RequestsSection />}

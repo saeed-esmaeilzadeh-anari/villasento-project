@@ -16,6 +16,7 @@ export const GET = handler(async (_req: Request, ctx: Ctx) => {
       property: { include: { city: true, images: { orderBy: { sort: "asc" }, take: 1 } } },
       events: { orderBy: { createdAt: "asc" } },
       payments: true,
+      financialPayments: true,
       user: { select: { fullName: true, phone: true } },
     },
   });

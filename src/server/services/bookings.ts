@@ -286,11 +286,18 @@ export async function rejectBooking(user: SafeUser, id: string, reason?: string)
   if (!isHost && !isAdmin) throw forbidden("فقط میزبان می‌تواند رزرو را رد کند");
   if (booking.status !== BOOKING_STATUS.PENDING_APPROVAL)
     throw badRequest("این رزرو در وضعیت قابل رد نیست");
-  const updated = await db.booking.update({
-    where: { id },
-    data: { status: BOOKING_STATUS.REJECTED, cancelReason: reason, cancelledAt: new Date() },
-  });
-  await addEvent(id, "STATUS_CHANGED", booking.status, BOOKING_STATUS.REJECTED, user.id, reason);
+  const Financial = await import("./financial");
+  const result = await db.$transaction(async tx => {
+    const updated = await tx.booking.update({
+      where: { id },
+      data: { status: BOOKING_STATUS.REJECTED, cancelReason: reason, cancelledAt: new Date() },
+    });
+    await tx.bookingEvent.create({ data: { bookingId: id, type: "STATUS_CHANGED", fromStatus: booking.status, toStatus: BOOKING_STATUS.REJECTED, actorId: user.id, message: reason } });
+    const refund = await Financial.refundBookingToWalletInTransaction(tx, id, booking.totalAmount, `رد رزرو ${booking.code} توسط میزبان`);
+    return { updated, refund };
+  }, { maxWait: 15000, timeout: 30000 });
+  if (result.refund) await notify(result.refund.userId, "PAYMENT", "بازپرداخت رزرو به کیف پول", `مبلغ ${result.refund.amount.toLocaleString("fa-IR")} تومان به کیف پول شما بازگردانده شد.`, "/account?tab=wallet");
+  const updated = result.updated;
   await notify(booking.userId, "BOOKING", "رزرو شما رد شد", `رزرو ${booking.code} توسط میزبان رد شد. مبلغ پرداختی بازگشت داده می‌شود.`, "/account?tab=bookings");
   await audit({ actorId: user.id, action: "BOOKING_REJECT", entity: "Booking", entityId: id, meta: { reason } });
   return updated;
@@ -315,32 +322,43 @@ export async function cancelBooking(user: SafeUser, id: string, reason?: string)
     ? Math.round((booking.totalAmount * penaltyPercent) / 100)
     : 0; // unpaid/pending-approval cancellations carry no charge
 
-  const updated = await db.booking.update({
-    where: { id },
-    data: {
-      status: BOOKING_STATUS.CANCELLED,
-      cancelledAt: new Date(),
-      cancelReason: reason ?? null,
-      penaltyAmount: penalty,
-    },
-  });
-  await addEvent(id, "STATUS_CHANGED", booking.status, BOOKING_STATUS.CANCELLED, user.id, `${reason ?? ""} | جریمه: ${penalty}%`.trim());
+  const Financial = await import("./financial");
+  const eventMessage = `${reason ?? ""} | جریمه: ${penalty}%`.trim();
+  const result = await db.$transaction(async tx => {
+    const updated = await tx.booking.update({
+      where: { id },
+      data: {
+        status: BOOKING_STATUS.CANCELLED,
+        cancelledAt: new Date(),
+        cancelReason: reason ?? null,
+        penaltyAmount: penalty,
+      },
+    });
+    await tx.bookingEvent.create({ data: { bookingId: id, type: "STATUS_CHANGED", fromStatus: booking.status, toStatus: BOOKING_STATUS.CANCELLED, actorId: user.id, message: eventMessage } });
 
-  // If a payment exists and it was CONFIRMED → request refund of (total - penalty)
-  if (penalty < booking.totalAmount && booking.status === BOOKING_STATUS.CONFIRMED) {
-    const paid = await db.payment.findFirst({ where: { bookingId: id, status: "PAID" } });
-    if (paid) {
-      await db.refund.create({
-        data: {
-          paymentId: paid.id,
-          bookingId: id,
-          amount: booking.totalAmount - penalty,
-          reason: `لغو رزرو ${booking.code} (جریمه ${penaltyPercent}٪)`,
-        },
-      });
-      await db.payment.update({ where: { id: paid.id }, data: { status: "REFUNDED" } });
+    const financialRefund = (booking.status === BOOKING_STATUS.PENDING_APPROVAL || booking.status === BOOKING_STATUS.CONFIRMED) && penalty < booking.totalAmount
+      ? await Financial.refundBookingToWalletInTransaction(tx, id, booking.totalAmount - penalty, `لغو رزرو ${booking.code} با جریمه ${penaltyPercent}٪`)
+      : null;
+
+    // Preserve the legacy payment/refund flow for historical records, but never refund both ledgers.
+    if (!financialRefund && penalty < booking.totalAmount && booking.status === BOOKING_STATUS.CONFIRMED) {
+      const paid = await tx.payment.findFirst({ where: { bookingId: id, status: "PAID" } });
+      if (paid) {
+        await tx.refund.create({
+          data: {
+            paymentId: paid.id,
+            bookingId: id,
+            amount: booking.totalAmount - penalty,
+            reason: `لغو رزرو ${booking.code} (جریمه ${penaltyPercent}٪)`,
+          },
+        });
+        await tx.payment.update({ where: { id: paid.id }, data: { status: "REFUNDED" } });
+      }
     }
-  }
+    return { updated, financialRefund };
+  }, { maxWait: 15000, timeout: 30000 });
+  const updated = result.updated;
+  if (result.financialRefund) await notify(result.financialRefund.userId, "PAYMENT", "بازپرداخت رزرو به کیف پول", `مبلغ ${result.financialRefund.amount.toLocaleString("fa-IR")} تومان به کیف پول شما بازگردانده شد.`, "/account?tab=wallet");
 
   await notify(booking.property.hostId, "BOOKING", "رزرو لغو شد", `رزرو ${booking.code} ${isOwner ? "توسط مهمان" : "توسط میزبان"} لغو شد.`, "/host/stays?tab=bookings");
   await notify(booking.userId, "BOOKING", "رزرو لغو شد", `رزرو ${booking.code} لغو شد.`, "/account?tab=bookings");
@@ -371,7 +389,7 @@ export async function myBookings(user: SafeUser, tab: string) {
         : { userId: user.id };
   return db.booking.findMany({
     where,
-    include: { property: { include: { city: true, images: { orderBy: { sort: "asc" }, take: 1 } } }, payments: true, review: { select: { id: true } } },
+    include: { property: { include: { city: true, images: { orderBy: { sort: "asc" }, take: 1 } } }, payments: true, financialPayments: true, review: { select: { id: true } } },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -384,7 +402,7 @@ export async function hostBookings(user: SafeUser, status?: string) {
       propertyId: { in: props.map((p) => p.id) },
       ...(status && status !== "ALL" ? { status } : {}),
     },
-    include: { property: { select: { title: true } }, user: { select: { fullName: true, phone: true } }, payments: true },
+    include: { property: { select: { title: true } }, user: { select: { fullName: true, phone: true } }, payments: true, financialPayments: true },
     orderBy: { createdAt: "desc" },
   });
 }

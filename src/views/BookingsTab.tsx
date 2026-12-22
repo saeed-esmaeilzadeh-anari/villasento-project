@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, MapPin, RefreshCcw, Receipt, XCircle } from "lucide-react";
+import { CalendarDays, Clock3, MapPin, RefreshCcw, Receipt, XCircle, Wallet, CreditCard } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDate, faDateTime, faNum, money } from "@/lib/fa";
 import { EmptyState } from "@/components/site/misc";
@@ -35,6 +35,7 @@ type MyBooking = {
     images: { url: string }[];
   };
   payments: { id: string; amount: number; status: string; createdAt: string }[];
+  financialPayments?: { id: string; amount: number; status: string; gateway: string; createdAt: string }[];
   review: { id: string } | null;
 };
 
@@ -67,9 +68,9 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 function paymentLabel(booking: MyBooking): string {
-  if (booking.payments?.some((payment) => payment.status === "PAID")) return "پرداخت‌شده";
-  if (booking.payments?.some((payment) => payment.status === "PENDING")) return "تراکنش در انتظار پرداخت";
-  if (booking.payments?.some((payment) => payment.status === "FAILED")) return "پرداخت ناموفق";
+  if (booking.financialPayments?.some((payment) => ["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"].includes(payment.status)) || booking.payments?.some((payment) => payment.status === "PAID")) return "پرداخت‌شده";
+  if (booking.financialPayments?.some((payment) => payment.status === "PENDING") || booking.payments?.some((payment) => payment.status === "PENDING")) return "تراکنش در انتظار پرداخت";
+  if (booking.financialPayments?.some((payment) => ["FAILED", "CANCELLED"].includes(payment.status)) || booking.payments?.some((payment) => payment.status === "FAILED")) return "پرداخت ناموفق";
   if (booking.status === "PENDING_PAYMENT") return "پرداخت انجام نشده";
   return "—";
 }
@@ -87,6 +88,24 @@ export function BookingsTab() {
     queryFn: () => api.get<MyBooking[]>(`/api/bookings?tab=${filter}`),
     retry: 1,
     staleTime: 0,
+  });
+
+  const onlinePaymentMutation = useMutation({
+    mutationFn: (bookingId: string) => api.post<{ redirectUrl: string | null }>("/api/payments", { action: "start", bookingId, idempotencyKey: crypto.randomUUID() }),
+    onSuccess: (result) => {
+      if (result.redirectUrl) window.location.assign(result.redirectUrl);
+      else { toast.success("این پرداخت قبلاً تکمیل شده است"); void queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); }
+    },
+    onError: (error) => toast.error((error as Error).message || "ایجاد پرداخت ناموفق بود"),
+  });
+  const walletPaymentMutation = useMutation({
+    mutationFn: (bookingId: string) => api.post<{ success: boolean }>("/api/wallet", { action: "pay-booking", bookingId, idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => {
+      toast.success("پرداخت از کیف پول انجام شد");
+      void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+      void queryClient.invalidateQueries({ queryKey: ["wallet"] });
+    },
+    onError: (error) => toast.error((error as Error).message || "پرداخت از کیف پول ناموفق بود"),
   });
 
   const cancelMutation = useMutation({
@@ -201,6 +220,16 @@ export function BookingsTab() {
                   </div>
 
                   <div className="flex shrink-0 flex-row items-center justify-between gap-2 border-t pt-3 md:w-40 md:flex-col md:items-end md:justify-start md:border-r md:border-t-0 md:pr-4 md:pt-0">
+                    {booking.status === "PENDING_PAYMENT" && (
+                      <div className="flex w-full flex-col gap-2">
+                        <Button type="button" size="sm" className="w-full" disabled={onlinePaymentMutation.isPending || walletPaymentMutation.isPending} onClick={() => onlinePaymentMutation.mutate(booking.id)}>
+                          <CreditCard className="h-3.5 w-3.5" /> پرداخت آنلاین
+                        </Button>
+                        <Button type="button" size="sm" variant="outline" className="w-full" disabled={onlinePaymentMutation.isPending || walletPaymentMutation.isPending} onClick={() => walletPaymentMutation.mutate(booking.id)}>
+                          <Wallet className="h-3.5 w-3.5" /> پرداخت از کیف پول
+                        </Button>
+                      </div>
+                    )}
                     {canCancel(booking.status) ? (
                       <Button
                         type="button"

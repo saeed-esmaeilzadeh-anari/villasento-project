@@ -14,6 +14,7 @@ import { PropertyCard } from "@/components/site/PropertyCard";
 import { useFavoriteItems } from "@/lib/favorites";
 import { PropertyStatusBadge, EmptyState, StatCard } from "@/components/site/misc";
 import { BookingsTab } from "@/views/BookingsTab";
+import { WalletTab } from "@/views/WalletTab";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ import {
   LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2, Target, BookmarkPlus, Trash2 as TrashIcon, Handshake as HandshakeIcon, Gift, Mail,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
   KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
-  ShieldCheck, PhoneCall, FileDown, BadgeCheck,
+  ShieldCheck, PhoneCall, FileDown, BadgeCheck, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ type MyListing = {
 const TABS = [
   { key: "overview", label: "نمای کلی", icon: LayoutDashboard },
   { key: "bookings", label: "رزروهای من", icon: Receipt },
+  { key: "wallet", label: "کیف پول", icon: Wallet },
   { key: "listings", label: "آگهی‌های من", icon: ListChecks },
   { key: "visits", label: "درخواست‌های بازدید", icon: CalendarClock },
   { key: "messages", label: "پیام‌ها", icon: MessagesSquare },
@@ -105,6 +107,7 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
         <div className="min-w-0">
           <TabsContent value="overview" className="mt-0"><OverviewTab me={me} onGo={setTab} /></TabsContent>
           <TabsContent value="bookings" className="mt-0"><BookingsTab /></TabsContent>
+          <TabsContent value="wallet" className="mt-0"><WalletTab /></TabsContent>
           <TabsContent value="listings" className="mt-0"><ListingsTab /></TabsContent>
           <TabsContent value="visits" className="mt-0"><VisitsTab /></TabsContent>
           <TabsContent value="messages" className="mt-0"><MessagesTab /></TabsContent>

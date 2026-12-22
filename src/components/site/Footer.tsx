@@ -50,12 +50,13 @@ export function Footer() {
         <div>
           <div className="font-bold mb-3">دسترسی سریع</div>
           <ul className="space-y-2 text-muted-foreground">
-            <li><Link to="/search" className="hover:text-primary">جستجوی املاک</Link></li>
-            <li><Link to="/search?tt=SALE" className="hover:text-primary">املاک برای فروش</Link></li>
+            <li><Link to="/search" className="hover:text-primary">جستجوی همه املاک</Link></li>
+            <li><a href="/stay" className="hover:text-primary font-semibold text-primary">اجاره روزانه ویلا و باغ‌ویلا</a></li>
+            <li><a href="/l/rent-villa" className="hover:text-primary">رهن و اجاره ماهانه ویلا</a></li>
+            <li><a href="/l/buy-villa" className="hover:text-primary">خرید ویلا و باغ‌ویلا</a></li>
+            <li><a href="/host/stays" className="hover:text-primary">ثبت و مدیریت اقامتگاه</a></li>
             <li><Link to="/search?tt=RAHN" className="hover:text-primary">رهن کامل</Link></li>
-            <li><a href="/l/buy-villa" className="hover:text-primary">خرید ویلا</a></li>
-            <li><a href="/l/rent-villa" className="hover:text-primary">رهن و اجاره ویلا</a></li>
-            <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی رایگان</Link></li>
+            <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی ملک</Link></li>
             <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
           </ul>
         </div>

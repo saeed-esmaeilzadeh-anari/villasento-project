@@ -234,7 +234,7 @@ export function HomeView() {
                   href={`/region/${r.slug}`}
                   className="vs-destination-card group relative isolate min-h-44 overflow-hidden rounded-2xl border border-white/10 bg-[var(--forest-deep)] p-4 text-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
-                  <Image src={DESTINATION_IMAGES[index % DESTINATION_IMAGES.length]} alt={`نمایی از ویلاها برای آشنایی با محدوده ${r.name}`} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className="absolute inset-0 z-0 object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <Image src={DESTINATION_IMAGES[index % DESTINATION_IMAGES.length]} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className="absolute inset-0 z-0 object-cover transition-transform duration-700 group-hover:scale-105" />
                   <span className="absolute inset-0 z-[1] bg-gradient-to-t from-[#09251e]/95 via-[#09251e]/45 to-[#09251e]/10" aria-hidden="true" />
                   <div className="relative z-10 flex h-full min-h-36 flex-col justify-end">
                     <div className="flex items-center justify-between gap-2">

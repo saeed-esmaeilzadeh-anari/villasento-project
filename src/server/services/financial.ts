@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { badRequest, forbidden, notFound } from "../http";

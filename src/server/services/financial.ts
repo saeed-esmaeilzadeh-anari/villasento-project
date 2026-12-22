@@ -19,11 +19,11 @@ async function ensureWallet(userId: string) {
 
 async function credit(tx: Prisma.TransactionClient, input: {
   userId: string; amount: number; type: string; description: string; idempotencyKey: string;
-  financialPaymentId?: string; bookingId?: string; createdById?: string;
+  financialPaymentId?: string; bookingId?: string; createdById?: string; allowInactive?: boolean;
 }) {
   assertMoney(input.amount);
   const wallet = await tx.wallet.upsert({ where: { userId: input.userId }, create: { userId: input.userId, balance: 0, currency: CURRENCY, status: "ACTIVE" }, update: {} });
-  if (wallet.status !== "ACTIVE") throw badRequest("کیف پول مقصد فعال نیست");
+  if (wallet.status !== "ACTIVE" && !input.allowInactive) throw badRequest("کیف پول مقصد فعال نیست");
   const old = await tx.walletTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (old) return old;
   const next = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: input.amount } } });
@@ -310,7 +310,7 @@ export async function adminRefundToWallet(user: SafeUser, input: { paymentId: st
   assertAdmin(user); assertMoney(input.amount);
   if (!input.reason?.trim() || input.reason.trim().length < 5) throw badRequest("دلیل بازپرداخت الزامی است");
   const payment = await db.financialPayment.findUnique({ where: { id: input.paymentId } });
-  if (!payment || !["SUCCESS", "PARTIALLY_REFUNDED"].includes(payment.status)) throw badRequest("تراکنش موفق قابل بازپرداخت یافت نشد");
+  if (!payment || payment.purpose !== "BOOKING" || !["SUCCESS", "PARTIALLY_REFUNDED"].includes(payment.status)) throw badRequest("فقط پرداخت موفق رزرو قابل بازپرداخت داخلی به کیف پول است؛ شارژ کیف پول باید از مسیر جداگانه رسیدگی شود");
   if (input.amount > payment.amount - payment.refundedAmount) throw badRequest("مبلغ بازپرداخت از مبلغ پرداخت‌نشده بیشتر است");
   const txRow = await db.$transaction(async tx => {
     const key = `admin-refund:${input.idempotencyKey}`;
@@ -324,11 +324,38 @@ export async function adminRefundToWallet(user: SafeUser, input: { paymentId: st
       data: { refundedAmount: { increment: input.amount }, status: payment.refundedAmount + input.amount >= payment.amount ? "REFUNDED" : "PARTIALLY_REFUNDED" },
     });
     if (claim.count !== 1) throw badRequest("تراکنش هم‌زمان تغییر کرده است؛ صفحه را تازه‌سازی کنید");
-    return credit(tx, { userId: payment.userId, amount: input.amount, type: "REFUND", description: `بازپرداخت به کیف پول: ${input.reason.trim()}`, idempotencyKey: key, financialPaymentId: payment.id, bookingId: payment.bookingId ?? undefined, createdById: user.id });
+    return credit(tx, { userId: payment.userId, amount: input.amount, type: "REFUND", description: `بازپرداخت به کیف پول: ${input.reason.trim()}`, idempotencyKey: key, financialPaymentId: payment.id, bookingId: payment.bookingId ?? undefined, createdById: user.id, allowInactive: true });
   }, { maxWait: 15000, timeout: 30000 });
   await audit({ actorId: user.id, action: "FINANCIAL_REFUND_TO_WALLET", entity: "WalletTransaction", entityId: txRow.id, meta: { paymentId: payment.id, amount: input.amount, reason: input.reason } });
   await notifyUser(payment.userId, "بازپرداخت انجام شد", `مبلغ ${input.amount.toLocaleString("fa-IR")} تومان به کیف پول شما بازگردانده شد.`);
   return txRow;
+}
+
+export async function refundBookingToWalletInTransaction(
+  tx: Prisma.TransactionClient, bookingId: string, amount: number, reason: string,
+) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return null;
+  const payment = await tx.financialPayment.findFirst({
+    where: { bookingId, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!payment) return null;
+  const refundAmount = Math.min(amount, payment.amount - payment.refundedAmount);
+  if (refundAmount <= 0) return null;
+  const claim = await tx.financialPayment.updateMany({
+    where: { id: payment.id, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] }, refundedAmount: payment.refundedAmount },
+    data: {
+      refundedAmount: { increment: refundAmount },
+      status: payment.refundedAmount + refundAmount >= payment.amount ? "REFUNDED" : "PARTIALLY_REFUNDED",
+    },
+  });
+  if (claim.count !== 1) throw badRequest("تراکنش پرداخت هم‌زمان تغییر کرده است؛ عملیات رزرو دوباره بررسی شود");
+  const transaction = await credit(tx, {
+    userId: payment.userId, amount: refundAmount, type: "REFUND", description: reason,
+    idempotencyKey: `booking-refund:${bookingId}:${payment.id}`,
+    financialPaymentId: payment.id, bookingId, allowInactive: true,
+  });
+  return { userId: payment.userId, amount: refundAmount, transaction };
 }
 
 export async function refundBookingToWallet(bookingId: string, amount: number, reason: string) {
@@ -337,16 +364,9 @@ export async function refundBookingToWallet(bookingId: string, amount: number, r
   if (!payment) return null;
   const refundAmount = Math.min(amount, payment.amount - payment.refundedAmount);
   if (refundAmount <= 0) return null;
-  const txRow = await db.$transaction(async tx => {
-    const claim = await tx.financialPayment.updateMany({
-      where: { id: payment.id, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] }, refundedAmount: payment.refundedAmount },
-      data: { refundedAmount: { increment: refundAmount }, status: payment.refundedAmount + refundAmount >= payment.amount ? "REFUNDED" : "PARTIALLY_REFUNDED" },
-    });
-    if (claim.count !== 1) return null;
-    return credit(tx, { userId: payment.userId, amount: refundAmount, type: "REFUND", description: reason, idempotencyKey: `booking-refund:${bookingId}:${payment.id}`, financialPaymentId: payment.id, bookingId });
-  }, { maxWait: 15000, timeout: 30000 });
-  if (txRow) await notifyUser(payment.userId, "بازپرداخت رزرو به کیف پول", `مبلغ ${refundAmount.toLocaleString("fa-IR")} تومان به کیف پول شما بازگردانده شد.`, "/account?tab=wallet");
-  return txRow;
+  const result = await db.$transaction(async tx => refundBookingToWalletInTransaction(tx, bookingId, refundAmount, reason), { maxWait: 15000, timeout: 30000 });
+  if (result) await notifyUser(result.userId, "بازپرداخت رزرو به کیف پول", `مبلغ ${result.amount.toLocaleString("fa-IR")} تومان به کیف پول شما بازگردانده شد.`, "/account?tab=wallet");
+  return result?.transaction ?? null;
 }
 
 export async function reconcileFinancialRecords(user: SafeUser) {

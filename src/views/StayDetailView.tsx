@@ -279,7 +279,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   const mobileBookingCard = <BookingCard {...bookingCardProps} compact />;
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="vs-stay-detail-page min-h-screen flex flex-col">
       <Header static />
       <div className="mx-auto max-w-7xl w-full px-3 md:px-6 pb-28 lg:pb-12 flex-1">
       {/* ── سربرگ ── */}

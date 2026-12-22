@@ -833,7 +833,7 @@ export function HostStaysView() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-7 space-y-4 sm:space-y-5 overflow-x-clip" dir="rtl">
+    <div className="vs-host-stays-page mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-7 space-y-4 sm:space-y-5 overflow-x-clip" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground"><Building2 className="h-4 w-4 text-primary" /> پنل اختصاصی میزبان</div>

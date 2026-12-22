@@ -126,15 +126,13 @@ export async function processZarinPalCallback(authority: string, status: string)
     return { paymentId: payment.id, purpose: payment.purpose, success: true, creditedToWallet: payment.purpose === "WALLET_TOPUP", alreadyProcessed: true };
   }
   if (payment.status !== "PENDING" && payment.status !== "PROCESSING") return { paymentId: payment.id, purpose: payment.purpose, success: false, creditedToWallet: false, alreadyProcessed: true };
-  if (status !== "OK") {
-    await db.financialPayment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "CANCELLED", failureReason: "کاربر پرداخت را تکمیل نکرد یا از درگاه بازگشت" } });
-    return { paymentId: payment.id, purpose: payment.purpose, success: false, creditedToWallet: false, alreadyProcessed: false };
-  }
+  // Status is a query-string value and is not an authenticity proof. Always ask ZarinPal
+  // to verify the stored Authority + amount, even when a caller sends Status=NOK.
   const verified = await verifyZarinPalPayment(authority, payment.amount);
   if (!verified.ok) {
     await db.financialPayment.updateMany({
       where: { id: payment.id, status: { in: ["PENDING", "PROCESSING"] } },
-      data: { status: "FAILED", providerCode: verified.code, providerMessage: verified.message.slice(0, 300), failureReason: "تأیید پرداخت توسط زرین‌پال ناموفق بود" },
+      data: { status: "FAILED", providerCode: verified.code, providerMessage: verified.message.slice(0, 300), failureReason: status === "OK" ? "تأیید پرداخت توسط زرین‌پال ناموفق بود" : "زرین‌پال پرداخت را تأیید نکرد (callback status غیرموفق)" },
     });
     return { paymentId: payment.id, purpose: payment.purpose, success: false, creditedToWallet: false, alreadyProcessed: false };
   }

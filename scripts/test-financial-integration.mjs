@@ -29,6 +29,8 @@ assert.match(service, /balance: \{ gte: input\.amount \}/);
 assert.match(service, /status: "ACTIVE"/);
 assert.match(walletRoute, /requireUser/);
 assert.match(callback, /processZarinPalCallback/);
+assert.match(service, /Status=NOK/);
+assert.doesNotMatch(service, /if \(status !== "OK"\)/);
 assert.doesNotMatch(callback, /requireUser/);
 assert.match(adminRoute, /requireRole\("ADMIN", "SUPER_ADMIN"\)/);
 assert.match(adminRoute, /wallet-status/);

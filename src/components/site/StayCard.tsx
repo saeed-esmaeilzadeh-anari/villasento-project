@@ -82,7 +82,7 @@ export function StayCard({
       }}
       onTouchStart={() => onHover?.(p.id)}
       className={cn(
-        "group relative rounded-2xl border bg-card overflow-hidden card-hover flex",
+        "vs-stay-card group relative rounded-2xl border bg-card overflow-hidden card-hover flex",
         selected && "border-primary ring-2 ring-primary/25",
         className
       )}

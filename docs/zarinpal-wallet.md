@@ -62,3 +62,6 @@
 3. دامنه callback را با تنظیمات پذیرنده زرین‌پال هماهنگ کنید.
 4. گزارش تطبیق مالی مدیر را اجرا و مغایرت‌ها را بررسی کنید.
 5. تنها پس از موفقیت آزمون‌ها، Merchant ID واقعی و Production mode را فعال کنید.
+
+
+The production API and redirect base URLs follow the current official Node.js SDK configuration: `https://payment.zarinpal.com`. Payment request customer fields (`mobile`, `email`, `referrer_id`) are sent at the top level of the REST payload; `currency: IRT` is explicit on the request, while verification sends only the stored amount and Authority as required by the verification contract.

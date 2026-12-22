@@ -9,9 +9,9 @@ function config() {
   if (mode !== "sandbox" && mode !== "production") throw new Error("ZARINPAL_MODE must be sandbox or production");
   if (process.env.NODE_ENV === "production" && mode !== "production") throw new Error("ZARINPAL_MODE must explicitly be production on the production host");
   const apiBase = (process.env.ZARINPAL_API_BASE_URL?.trim() ||
-    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/v4/payment" : "https://api.zarinpal.com/pg/v4/payment")).replace(/\/+$/, "");
+    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/v4/payment" : "https://payment.zarinpal.com/pg/v4/payment")).replace(/\/+$/, "");
   const paymentBase = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() ||
-    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/StartPay" : "https://www.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
+    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/StartPay" : "https://payment.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
   return { merchantId, apiBase, paymentBase };
 }
 
@@ -41,13 +41,11 @@ export async function requestZarinPalPayment(input: {
 }) {
   if (!Number.isSafeInteger(input.amountToman) || input.amountToman <= 0) throw badRequest("مبلغ پرداخت نامعتبر است");
   const { merchantId, apiBase, paymentBase } = config();
-  const metadata: Record<string, string> = {};
-  if (input.mobile) metadata.mobile = input.mobile;
-  if (input.email) metadata.email = input.email;
   const payload = await postJson(`${apiBase}/request.json`, {
     merchant_id: merchantId, amount: input.amountToman, currency: "IRT",
     callback_url: input.callbackUrl, description: input.description.slice(0, 500),
-    ...(Object.keys(metadata).length ? { metadata } : {}),
+    ...(input.mobile ? { mobile: input.mobile } : {}),
+    ...(input.email ? { email: input.email } : {}),
     ...(input.referrerId ? { referrer_id: input.referrerId } : {}),
   });
   const data = payload.data ?? {};

@@ -52,6 +52,9 @@ model User {
   propertyRequests     PropertyRequest[] @relation("propertyRequester")
   requestOffers        PropertyRequestOffer[] @relation("requestOfferer")
   referralAccount      ReferralAccount?
+  wallet               Wallet?
+  financialPayments    FinancialPayment[]
+  walletTransactions    WalletTransaction[]
 }
 
 model OtpCode {
@@ -265,8 +268,10 @@ model Booking {
   property         Property       @relation(fields: [propertyId], references: [id])
   events           BookingEvent[]
   complaints       Complaint[]
-  payments         Payment[]
-  review           Review?
+  payments          Payment[] // Legacy historical payment rows; retained for compatibility.
+  financialPayments FinancialPayment[]
+  walletTransactions WalletTransaction[]
+  review            Review?
 
   @@index([propertyId, checkIn, checkOut])
   @@index([userId])
@@ -1466,4 +1471,75 @@ model RetargetingLinkCode {
   createdAt  DateTime  @default(now())
 
   @@index([provider, userId])
+}
+
+
+// New financial flow. Legacy Payment/Refund records are preserved untouched.
+model Wallet {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  balance      Int      @default(0)
+  currency     String   @default("IRT")
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions WalletTransaction[]
+  @@index([status])
+}
+
+model FinancialPayment {
+  id               String   @id @default(cuid())
+  userId           String
+  bookingId        String?
+  amount           Int
+  currency         String   @default("IRT")
+  purpose          String
+  status           String   @default("PENDING")
+  gateway          String   @default("ZARINPAL")
+  authority        String?  @unique
+  refId            String?
+  providerCode     Int?
+  providerMessage  String?
+  failureReason    String?
+  idempotencyKey   String   @unique
+  refundedAmount   Int      @default(0)
+  verifiedAt       DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  booking          Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  walletTransactions WalletTransaction[]
+  @@index([userId, createdAt])
+  @@index([bookingId, status])
+  @@index([purpose, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model WalletTransaction {
+  id                 String   @id @default(cuid())
+  walletId           String
+  userId             String
+  type               String
+  creditAmount       Int      @default(0)
+  debitAmount        Int      @default(0)
+  balanceBefore      Int
+  balanceAfter       Int
+  currency           String   @default("IRT")
+  status             String   @default("POSTED")
+  financialPaymentId String?
+  bookingId          String?
+  description        String
+  idempotencyKey     String   @unique
+  createdById        String?
+  createdAt          DateTime @default(now())
+  wallet             Wallet   @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  financialPayment   FinancialPayment? @relation(fields: [financialPaymentId], references: [id], onDelete: Restrict)
+  booking            Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  @@index([walletId, createdAt])
+  @@index([userId, createdAt])
+  @@index([financialPaymentId])
+  @@index([bookingId])
+  @@index([type, status, createdAt])
 }

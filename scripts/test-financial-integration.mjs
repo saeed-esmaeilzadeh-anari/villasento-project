@@ -20,6 +20,8 @@ for (const model of ["Wallet", "FinancialPayment", "WalletTransaction"]) {
   assert.match(bootstrap, new RegExp('CREATE TABLE IF NOT EXISTS "' + model + '"'));
 }
 assert.match(provider, /currency: "IRT"/);
+assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/v4\/payment/);
+assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/StartPay/);
 assert.match(provider, /code === 100 \|\| code === 101/);
 assert.match(service, /status: \{ in: \["PENDING", "PROCESSING"\] \}/);
 assert.match(service, /idempotencyKey: `payment:/);

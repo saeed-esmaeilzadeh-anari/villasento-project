@@ -68,7 +68,7 @@ async function startProviderPayment(input: {
   if (existing) {
     if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose || existing.bookingId !== (input.bookingId ?? null)) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
     if (existing.authority && existing.status === "PENDING") {
-      const root = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() || (process.env.ZARINPAL_MODE === "production" ? "https://www.zarinpal.com/pg/StartPay" : "https://sandbox.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
+      const root = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() || (process.env.ZARINPAL_MODE === "production" ? "https://payment.zarinpal.com/pg/StartPay" : "https://sandbox.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
       return { paymentId: existing.id, authority: existing.authority, redirectUrl: `${root}/${encodeURIComponent(existing.authority)}`, amount: existing.amount, idempotent: true };
     }
     if (existing.status === "SUCCESS") return { paymentId: existing.id, authority: existing.authority, redirectUrl: null, amount: existing.amount, idempotent: true };

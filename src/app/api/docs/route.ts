@@ -57,8 +57,17 @@ const spec = {
       patch: { tags: ["bookings"], summary: "اقدام: approve | reject | cancel | complete", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "OK" } } },
     },
     "/api/payments": {
-      get: { tags: ["payments"], summary: "وضعیت تراکنش با authority", parameters: [{ name: "authority", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "OK" } } },
-      post: { tags: ["payments"], summary: "action: start | settle | refund", responses: { "200": { description: "OK" } } },
+      get: { tags: ["payments"], summary: "وضعیت تراکنش زرین‌پال (فقط مالک تراکنش یا مدیر)", parameters: [{ name: "authority", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "OK" } } },
+      post: { tags: ["payments"], summary: "شروع پرداخت رزرو؛ مبلغ فقط از دیتابیس خوانده می‌شود", responses: { "200": { description: "آدرس درگاه" } } },
+    },
+    "/api/payments/zarinpal/callback": { get: { tags: ["payments"], summary: "بازگشت زرین‌پال و تأیید server-to-server", responses: { "302": { description: "Redirect to account result" } } } },
+    "/api/wallet": {
+      get: { tags: ["payments"], summary: "کیف پول و دفترکل کاربر جاری", responses: { "200": { description: "موجودی و تراکنش‌ها" } } },
+      post: { tags: ["payments"], summary: "شارژ کیف پول یا پرداخت کامل رزرو از کیف پول", responses: { "200": { description: "عملیات ثبت شد" } } },
+    },
+    "/api/admin/finance": {
+      get: { tags: ["admin"], summary: "گزارش مالی، کیف پول‌ها و تراکنش‌ها (مدیر)", responses: { "200": { description: "گزارش مالی" } } },
+      post: { tags: ["admin"], summary: "اصلاح موجودی، بازپرداخت به کیف پول و تطبیق مالی (مدیر)", responses: { "200": { description: "عملیات ثبت شد" } } },
     },
     "/api/reviews": {
       post: { tags: ["social"], summary: "ثبت نظر پس از تکمیل اقامت", responses: { "200": { description: "OK" } } },

@@ -66,7 +66,7 @@ async function startProviderPayment(input: {
   if (!input.idempotencyKey || input.idempotencyKey.length > 100) throw badRequest("شناسه یکتای درخواست نامعتبر است");
   const existing = await db.financialPayment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
-    if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
+    if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose || existing.bookingId !== (input.bookingId ?? null)) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
     if (existing.authority && existing.status === "PENDING") {
       const root = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() || (process.env.ZARINPAL_MODE === "production" ? "https://www.zarinpal.com/pg/StartPay" : "https://sandbox.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
       return { paymentId: existing.id, authority: existing.authority, redirectUrl: `${root}/${encodeURIComponent(existing.authority)}`, amount: existing.amount, idempotent: true };
@@ -190,7 +190,10 @@ export async function payBookingFromWallet(user: SafeUser, bookingId: string, id
   if (!idempotencyKey || idempotencyKey.length > 100) throw badRequest("شناسه یکتای درخواست نامعتبر است");
   const ledgerKey = `wallet-debit:${idempotencyKey}`;
   const existing = await db.walletTransaction.findUnique({ where: { idempotencyKey: ledgerKey } });
-  if (existing) return { success: true, transactionId: existing.id, balance: existing.balanceAfter, idempotent: true };
+  if (existing) {
+    if (existing.userId !== user.id || existing.bookingId !== bookingId) throw badRequest("شناسه درخواست برای عملیات دیگری استفاده شده است");
+    return { success: true, transactionId: existing.id, balance: existing.balanceAfter, idempotent: true };
+  }
   const outcome = await db.$transaction(async tx => {
     const booking = await tx.booking.findUnique({ where: { id: bookingId }, include: { property: true } });
     if (!booking) throw notFound("رزرو یافت نشد");
@@ -221,7 +224,7 @@ export async function adminFinanceOverview(user: SafeUser, query?: string) {
   const q = query?.trim();
   const [walletsSum, paymentsSum, ledgerSum, wallets, payments, ledgerEntries] = await Promise.all([
     db.wallet.aggregate({ _sum: { balance: true }, _count: { _all: true } }),
-    db.financialPayment.aggregate({ where: { status: "SUCCESS" }, _sum: { amount: true }, _count: { _all: true } }),
+    db.financialPayment.aggregate({ where: { status: { in: ["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"] } }, _sum: { amount: true }, _count: { _all: true } }),
     db.walletTransaction.aggregate({ where: { status: "POSTED" }, _sum: { creditAmount: true, debitAmount: true } }),
     db.wallet.findMany({ where: q ? { user: { OR: [{ phone: { contains: q } }, { fullName: { contains: q } }] } } : {}, include: { user: { select: { id: true, fullName: true, phone: true } } }, orderBy: { updatedAt: "desc" }, take: 50 }),
     db.financialPayment.findMany({ where: q ? { OR: [{ authority: { contains: q } }, { refId: { contains: q } }, { id: { contains: q } }, { user: { phone: { contains: q } } }] } : {}, include: { user: { select: { id: true, fullName: true, phone: true } }, booking: { select: { id: true, code: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
@@ -249,7 +252,12 @@ export async function adminAdjustWallet(user: SafeUser, input: { userId: string;
     if (!await tx.user.findUnique({ where: { id: input.userId } })) throw notFound("کاربر یافت نشد");
     const key = `admin-adjust:${input.idempotencyKey}`;
     const old = await tx.walletTransaction.findUnique({ where: { idempotencyKey: key } });
-    if (old) return old;
+    if (old) {
+      const expectedType = input.direction === "CREDIT" ? "ADMIN_CREDIT" : "ADMIN_DEBIT";
+      const expectedAmount = input.direction === "CREDIT" ? old.creditAmount : old.debitAmount;
+      if (old.userId !== input.userId || old.type !== expectedType || expectedAmount !== input.amount) throw badRequest("شناسه اصلاح موجودی قبلاً برای عملیات دیگری استفاده شده است");
+      return old;
+    }
     return input.direction === "CREDIT"
       ? credit(tx, { userId: input.userId, amount: input.amount, type: "ADMIN_CREDIT", description: input.reason.trim(), idempotencyKey: key, createdById: user.id })
       : debit(tx, { userId: input.userId, amount: input.amount, type: "ADMIN_DEBIT", description: input.reason.trim(), idempotencyKey: key, createdById: user.id });
@@ -268,7 +276,10 @@ export async function adminRefundToWallet(user: SafeUser, input: { paymentId: st
   const txRow = await db.$transaction(async tx => {
     const key = `admin-refund:${input.idempotencyKey}`;
     const old = await tx.walletTransaction.findUnique({ where: { idempotencyKey: key } });
-    if (old) return old;
+    if (old) {
+      if (old.financialPaymentId !== payment.id || old.creditAmount !== input.amount) throw badRequest("شناسه بازپرداخت قبلاً برای تراکنش دیگری استفاده شده است");
+      return old;
+    }
     const claim = await tx.financialPayment.updateMany({
       where: { id: payment.id, status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] }, refundedAmount: payment.refundedAmount },
       data: { refundedAmount: { increment: input.amount }, status: payment.refundedAmount + input.amount >= payment.amount ? "REFUNDED" : "PARTIALLY_REFUNDED" },

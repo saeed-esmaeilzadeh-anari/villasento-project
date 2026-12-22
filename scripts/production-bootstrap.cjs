@@ -1024,7 +1024,13 @@ const FINANCIAL_TABLE_NAMES = ["Wallet", "FinancialPayment", "WalletTransaction"
 async function ensureFinancialSchema(client, databasePath) {
   const current = await getTableNames(client);
   const missing = FINANCIAL_TABLE_NAMES.filter((name) => !current.has(name));
-  if (!missing.length) return { migrated: false };
+  if (!missing.length) {
+    await client.$executeRawUnsafe(
+      'INSERT OR IGNORE INTO "Wallet" ("id","userId","balance","currency","status","createdAt","updatedAt") ' +
+      'SELECT \'wallet_\' || lower(hex(randomblob(16))), "id", 0, \'IRT\', \'ACTIVE\', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM "User"'
+    );
+    return { migrated: false };
+  }
   const backup = await createSafetyBackup(databasePath, "pre-financial-schema-v1");
   console.log("[VILASENTO_DB_BOOTSTRAP] Financial schema missing " + missing.join(", ") +
     "; safety backup " + (backup.created ? "created" : "already exists") + " at " + backup.path);

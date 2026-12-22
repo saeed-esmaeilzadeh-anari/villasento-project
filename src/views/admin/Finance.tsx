@@ -157,7 +157,7 @@ export function FinanceSection() {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-left"><div className="text-sm font-black">{money(p.amount)} تومان</div><div className="text-[10px] text-muted-foreground">{p.status}</div></div>
-                  {["SUCCESS", "PARTIALLY_REFUNDED"].includes(p.status) && p.refundedAmount < p.amount && (
+                  {p.purpose === "BOOKING" && ["SUCCESS", "PARTIALLY_REFUNDED"].includes(p.status) && p.refundedAmount < p.amount && (
                     <Button size="sm" variant="outline" onClick={() => { setRefundPayment(p); setRefundAmount(String(p.amount - p.refundedAmount)); }}>
                       بازپرداخت به کیف پول
                     </Button>

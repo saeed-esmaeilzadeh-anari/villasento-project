@@ -152,7 +152,7 @@ export async function processZarinPalCallback(authority: string, status: string)
 
     const booking = payment.bookingId ? await tx.booking.findUnique({ where: { id: payment.bookingId }, include: { property: true } }) : null;
     if (!booking || booking.status !== "PENDING_PAYMENT" || (booking.expiresAt && booking.expiresAt <= new Date())) {
-      await credit(tx, { userId: payment.userId, amount: payment.amount, type: "REFUND", description: "بازگشت پرداخت رزرو منقضی‌شده به کیف پول", idempotencyKey: `expired-booking-payment:${payment.id}`, financialPaymentId: payment.id, bookingId: payment.bookingId ?? undefined });
+      await credit(tx, { userId: payment.userId, amount: payment.amount, type: "REFUND", description: "بازگشت پرداخت رزرو منقضی‌شده به کیف پول", idempotencyKey: `expired-booking-payment:${payment.id}`, financialPaymentId: payment.id, bookingId: payment.bookingId ?? undefined, allowInactive: true });
       return { creditedToWallet: true, duplicate: false, bookingStatus: null };
     }
     const next = booking.property.instantBooking ? "CONFIRMED" : "PENDING_APPROVAL";

@@ -46,7 +46,7 @@ for (const selector of [
 }
 assert.match(theme, /type ThemeMode = "light" \| "dark" \| "auto" \| "system"/);
 assert.match(theme, /html\.classList\.toggle\("dark"/);
-assert.match(theme, /data-palette/);
+assert.match(theme, /dataset\.palette/);
 assert.match(css, /font-family: "Vazirmatn"/);
 
 console.log("Premium dashboard UI source guards passed. Existing routes, role access, theme modes and responsive styles are preserved.");

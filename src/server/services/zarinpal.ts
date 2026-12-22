@@ -25,8 +25,14 @@ async function postJson(url: string, body: Record<string, unknown>) {
   } catch {
     throw new Error("ارتباط با سرویس زرین‌پال برقرار نشد؛ وضعیت تراکنش را پیش از تلاش مجدد بررسی کنید");
   }
-  const payload = await response.json().catch(() => null) as { data?: Record<string, unknown> } | null;
+  const payload = await response.json().catch(() => null) as {
+    data?: Record<string, unknown>;
+    errors?: { code?: number | string; message?: string };
+  } | null;
   if (!response.ok || !payload) throw new Error("پاسخ نامعتبر از سرویس زرین‌پال دریافت شد");
+  if (!payload.data && payload.errors) {
+    return { data: { code: Number(payload.errors.code), message: payload.errors.message ?? "خطای درگاه زرین‌پال" } };
+  }
   return payload;
 }
 
@@ -38,11 +44,11 @@ export async function requestZarinPalPayment(input: {
   const metadata: Record<string, string> = {};
   if (input.mobile) metadata.mobile = input.mobile;
   if (input.email) metadata.email = input.email;
-  if (input.referrerId) metadata.referrer_id = input.referrerId;
   const payload = await postJson(`${apiBase}/request.json`, {
     merchant_id: merchantId, amount: input.amountToman, currency: "IRT",
     callback_url: input.callbackUrl, description: input.description.slice(0, 500),
     ...(Object.keys(metadata).length ? { metadata } : {}),
+    ...(input.referrerId ? { referrer_id: input.referrerId } : {}),
   });
   const data = payload.data ?? {};
   const code = Number(data.code);
@@ -57,7 +63,7 @@ export async function requestZarinPalPayment(input: {
 export async function verifyZarinPalPayment(authority: string, amountToman: number): Promise<ZarinPalVerification> {
   const { merchantId, apiBase } = config();
   const payload = await postJson(`${apiBase}/verify.json`, {
-    merchant_id: merchantId, authority, amount: amountToman, currency: "IRT",
+    merchant_id: merchantId, authority, amount: amountToman,
   });
   const data = payload.data ?? {};
   const code = Number(data.code);

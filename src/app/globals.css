@@ -981,6 +981,12 @@ input[type="number"] {
   background: linear-gradient(105deg, #e2cc9d, #c4a36b);
 }
 
+@media (min-width: 1024px) {
+  .vs-admin-nav {
+    max-height: calc(100vh - 11rem);
+  }
+}
+
 @media (max-width: 1023px) {
   .vs-admin-nav-brand {
     display: none;
@@ -1064,7 +1070,7 @@ input[type="number"] {
   }
 
   .vs-dashboard-shell {
-    padding-inline: max(0.75rem, env(safe-area-inset-left));
+    padding-inline: max(0.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
   }
 
   .vs-admin-content .rounded-2xl.border.bg-card,

@@ -7,7 +7,7 @@ import { Link, navigate } from "@/lib/router";
 import { useAuth, useHistory } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import {
-  faNum, faDateTime, shortMoney, priceLine, BRAND, money,
+  faNum, faDateTime, shortMoney, priceLine, money,
   LISTING_STATUS_LABELS, LISTING_STATUS_COLORS, VISIT_STATUS_LABELS, VISIT_STATUS_COLORS, ROLE_LABELS,
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
-  MessageSquare, Phone, Activity, TrendingUp, Megaphone,
+  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,

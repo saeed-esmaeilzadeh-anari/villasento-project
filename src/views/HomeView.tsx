@@ -100,7 +100,7 @@ export function HomeView() {
           <div className="absolute inset-x-0 top-0 h-24 vs-veil-top" />
         </div>
 
-        <div className="relative mx-auto flex min-h-[30rem] max-w-7xl items-center px-4 py-12 md:min-h-[37rem] md:py-16">
+        <div className="relative z-10 mx-auto flex min-h-[30rem] max-w-7xl items-center px-4 py-12 md:min-h-[37rem] md:py-16">
           <div className="vs-home-hero-copy max-w-3xl text-right">
             <span className="vs-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-white md:text-sm">
               <Sparkles className="h-4 w-4 text-gold-bright" />

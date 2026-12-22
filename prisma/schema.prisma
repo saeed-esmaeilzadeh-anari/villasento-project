@@ -670,7 +670,7 @@ model SupportMessage {
   content        String              @default("")
   fileUrl        String?
   fileName       String?
-  fileSize        Int?
+  fileSize       Int?
   fileMime       String?
   status         String              @default("SENT")
   deliveredAt    DateTime?
@@ -1444,7 +1444,7 @@ model RetargetingDelivery {
   providerMessageId String?
   payload           String    @default("{}")
   sentAt            DateTime?
-  clickedAt        DateTime?
+  clickedAt         DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([status, createdAt])

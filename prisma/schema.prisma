@@ -1444,7 +1444,7 @@ model RetargetingDelivery {
   providerMessageId String?
   payload           String    @default("{}")
   sentAt            DateTime?
-  clickedAt        DateTime?
+  clickedAt         DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([status, createdAt])

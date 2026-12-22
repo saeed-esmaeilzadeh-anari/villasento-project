@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin,
-  MessageSquare, Phone, Activity, TrendingUp,
+  MessageSquare, Phone, Activity, TrendingUp, Megaphone,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -30,6 +30,7 @@ import { SettingsSection } from "./admin/Settings";
 import { AuditSection } from "./admin/Audit";
 import { SupportSection } from "./admin/Support";
 import { CommsSection } from "./admin/Comms";
+import { RetargetingSection } from "./admin/Retargeting";
 import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 import { GrowthEngineSection } from "./admin/GrowthEngine";
@@ -47,6 +48,7 @@ const SECTIONS = [
   { key: "seo-autopilot", label: "دستیار هوشمند سئو", icon: Activity },
   { key: "growth", label: "رشد هوشمند ویلاسنتو", icon: TrendingUp },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
+  { key: "retargeting", label: "بازاریابی هوشمند و بازگشت مشتری", icon: Megaphone },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
   { key: "audit", label: "لاگ فعالیت‌ها", icon: ScrollText },
 ];
@@ -115,6 +117,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "seo-autopilot" && <SeoAutopilotSection />}
           {renderActive === "growth" && <GrowthEngineSection />}
           {renderActive === "comms" && <CommsSection />}
+          {renderActive === "retargeting" && <RetargetingSection />}
           {renderActive === "settings" && <SettingsSection />}
           {renderActive === "audit" && <AuditSection />}
           {renderActive === "support" && <SupportSection />}
@@ -124,7 +127,7 @@ export function AdminView({ section }: { section?: string }) {
   );
 }
 
-// ──────────────────────────── Dashboard (real stats) ────────────────────────────
+// ─────────────────────────── Dashboard (real stats) ───────────────────────────
 type Overview = {
   kpis: {
     propsTotal: number; propsPublished: number; propsPending: number; propsRejected: number;

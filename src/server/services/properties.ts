@@ -10,6 +10,7 @@ import { placeSlug, propertyTypeEn, cityNameToSlug, citySlugToName } from "@/lib
 import { regionWithDescendantsIds } from "./regions";
 import { parseStoredPropertyVideos, serializePropertyVideos, type PropertyVideo } from "@/lib/propertyVideos";
 import { notifyEvent } from "@/server/bots/events";
+import { triggerListingPublished, triggerListingUpdated, triggerPriceDrop } from "@/lib/retargeting/notification-service";
 import { computeListingScore } from "@/lib/listingScore";
 import { validateBoundaryPolygon } from "@/lib/geo/geojson";
 import { trustSummary, VERIFICATION_KINDS } from "./verification";
@@ -781,6 +782,17 @@ export async function createProperty(user: SafeUser, input: ListingInput) {
 
   await audit({ actorId: user.id, action: forSubmit ? "LISTING_SUBMIT" : "LISTING_DRAFT", entity: "Property", entityId: prop.id, meta: { title: prop.title, code: prop.code } });
 
+  // Smart Retargeting: listings that publish instantly (requireApproval off)
+  // trigger region/saved-search notifications here; admin-moderated publishes
+  // fire the same trigger from admin.setListingStatus.
+  if (autoPublish && prop.status === "PUBLISHED") {
+    void triggerListingPublished({
+      id: prop.id, code: prop.code, title: prop.title,
+      regionId: prop.regionId, cityId: prop.cityId,
+      transactionType: prop.transactionType, type: prop.type,
+    }).catch(() => {});
+  }
+
   // Messenger bots: listing created (fire-and-forget).
   void notifyEvent({
     eventKey: forSubmit ? "LISTING_SUBMITTED" : "LISTING_CREATED",
@@ -939,6 +951,31 @@ export async function updateProperty(user: SafeUser, id: string, input: ListingI
     dedupeKey: `${forSubmit ? "LISTING_SUBMITTED" : "LISTING_EDITED"}:${id}:${Date.now()}`,
   });
 
+  // Smart Retargeting: price-drop alert to favoriters (scenario ②) and
+  // listing-update notice (scenario ⑤) for published listings only.
+  if (existing.status === "PUBLISHED" && updated.status === "PUBLISHED" && !forSubmit) {
+    void (async () => {
+      try {
+        const moneyFields = ["salePrice", "rahnAmount", "rentAmount"] as const;
+        const dropped = moneyFields.some((f) => {
+          const before = existing[f];
+          const after = updated[f];
+          return typeof before === "number" && typeof after === "number" && after < before;
+        });
+        if (dropped) {
+          const priceLabel = updated.transactionType === "SALE"
+            ? `${updated.salePrice?.toLocaleString("fa-IR") ?? ""} تومان`
+            : `${updated.rahnAmount?.toLocaleString("fa-IR") ?? ""} رهن / ${updated.rentAmount?.toLocaleString("fa-IR") ?? ""} اجاره`;
+          await triggerPriceDrop({
+            id: updated.id, code: updated.code, title: updated.title, priceLabel,
+          });
+        } else if (moneyFields.some((f) => input[f] !== undefined)) {
+          await triggerListingUpdated({ id: updated.id, code: updated.code, title: updated.title });
+        }
+      } catch { /* retargeting must never break the update flow */ }
+    })();
+  }
+
   // Keep the listing owner informed when an administrator corrects their ad.
   // A published listing opens publicly; a moderated listing opens the owner's
   // listing workspace, where its current status and details are available.
@@ -978,7 +1015,7 @@ export async function submitProperty(user: SafeUser, id: string) {
   await assertOwnership(user, id);
   const prop = await db.property.findUnique({ where: { id }, include: { images: true } });
   if (!prop) throw notFound();
-  if (!["DRAFT", "REJECTED", "APPROVED"].includes(prop.status)) throw badRequest("این آگهی در وضعیت قابل ارسال نیست");
+  if (!(["DRAFT", "REJECTED", "APPROVED"].includes(prop.status))) throw badRequest("این آگهی در وضعیت قابل ارسال نیست");
   if (!prop.title || prop.title.length < 8) throw badRequest("عنوان آگهی باید حداقل ۸ نویسه باشد");
   if (!prop.description || prop.description.length < 30) throw badRequest("توضیحات آگهی باید حداقل ۳۰ نویسه باشد");
   if (!prop.images.length) throw badRequest("حداقل یک تصویر برای انتشار لازم است");

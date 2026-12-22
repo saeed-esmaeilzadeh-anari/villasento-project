@@ -5,6 +5,7 @@ import { type SafeUser, requireUser } from "../session";
 import { getAllSettings, getSetting, setSetting, SETTING_DEFAULTS } from "../settings";
 import { isAdmin, LISTING_STATUSES } from "./properties";
 import { notifyEvent } from "@/server/bots/events";
+import { triggerListingPublished } from "@/lib/retargeting/notification-service";
 
 function adminGuard(user: Pick<SafeUser, "role">) {
   if (!isAdmin(user)) throw forbidden("این بخش فقط برای مدیران سامانه است");
@@ -100,6 +101,13 @@ export async function setListingStatus(user: SafeUser, id: string, to: string, r
         } else {
           await notifyEvent({ eventKey: "LISTING_PUBLISHED", payload: common, dedupeKey: `LISTING_PUBLISHED:${id}:${Date.now()}` });
         }
+        // Smart Retargeting: notify region favoriters + saved-search matches
+        // (scenarios ③ new listings in region + ① saved search match).
+        void triggerListingPublished({
+          id: prop.id, code: prop.code, title: prop.title,
+          regionId: prop.regionId, cityId: prop.cityId,
+          transactionType: prop.transactionType, type: prop.type,
+        }).catch(() => {});
       } else if (to === "APPROVED" && prop.status === "PUBLISHED") {
         await notifyEvent({ eventKey: "LISTING_DISABLED", payload: common, dedupeKey: `LISTING_DISABLED:${id}:${Date.now()}` });
       } else if (to === "APPROVED" && prop.status === "PENDING") {

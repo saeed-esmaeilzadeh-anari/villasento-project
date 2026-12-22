@@ -4,6 +4,7 @@ import { enqueueDirect } from "./direct";
 import { handleBotCallback, handleBotMessage } from "./commands";
 import { commandReply } from "./templates";
 import type { BotProvider } from "./types";
+import { tryUserLinkWithCode, handleMessengerStop } from "@/lib/retargeting/messenger-link";
 
 /**
  * Webhook update processing:
@@ -104,21 +105,49 @@ export async function processUpdate(provider: BotProvider, update: BotUpdate, ro
           dedupeKey: `group:${provider}:${update.update_id}`,
         });
       } else {
-        // /start CODE → secure connect flow; other texts → commands.
+        // /start CODE → secure connect flow; /stop → retargeting opt-out;
+        // other texts → commands.
         const m = /^\/start(?:\s+([A-Za-z0-9-]{4,20}))?$/.exec(text);
         if (m?.[1]) {
-          const outcome = await tryConnectWithCode({
+          // Smart Retargeting USER link codes first (additive, kind="USER").
+          // Returns null for admin codes → the legacy admin flow handles it.
+          const userOutcome = await tryUserLinkWithCode({
             provider,
             chatId,
             code: m[1],
             chatTitle: msg.chat.first_name ?? msg.chat.title ?? undefined,
             from: msg.from,
           });
+          if (userOutcome) {
+            await enqueueDirect({
+              provider,
+              chatId,
+              message: commandReply(userOutcome.message),
+              dedupeKey: `start:${provider}:${update.update_id}`,
+            });
+          } else {
+            const outcome = await tryConnectWithCode({
+              provider,
+              chatId,
+              code: m[1],
+              chatTitle: msg.chat.first_name ?? msg.chat.title ?? undefined,
+              from: msg.from,
+            });
+            await enqueueDirect({
+              provider,
+              chatId,
+              message: commandReply(outcome.message),
+              dedupeKey: `start:${provider}:${update.update_id}`,
+            });
+          }
+        } else if (/^\/(stop|unsubscribe)$/i.test(text)) {
+          // Smart Retargeting opt-out (USER chats only; admin bindings untouched).
+          const stop = await handleMessengerStop(provider, chatId);
           await enqueueDirect({
             provider,
             chatId,
-            message: commandReply(outcome.message),
-            dedupeKey: `start:${provider}:${update.update_id}`,
+            message: commandReply(stop.message),
+            dedupeKey: `stop:${provider}:${update.update_id}`,
           });
         } else {
           await handleBotMessage({

@@ -46,7 +46,7 @@ async function resolveStayRef(ref: string): Promise<StayRef | null> {
       place: {
         name: city.name,
         typeLabel: "شهر",
-        description: `رزرو آنلاین ویلا، باغ‌ویلا و اقامتگاه در ${city.name} (${city.province?.name ?? ""}) با قیمت شبانه واقعی، تقویم شمسی و رزرو تضمینی.`,
+        description: `اجاره روزانه ویلا و باغ‌ویلا در ${city.name}، ${city.province?.name ?? ""}؛ مقصد، تاریخ ورود و خروج و تعداد مهمانان را انتخاب کنید و قیمت هر شب و امکانات اقامتگاه‌های قابل رزرو را ببینید.`,
         lat: null, lng: null,
       },
       scope: { cityId: city.id },
@@ -88,7 +88,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       const d = await stayDetail(resolved.id, null, { countView: false });
       const canonical = `/stay/${encodeURIComponent(d.slug ?? d.id)}`;
       const title = { absolute: `${d.title} | رزرو آنلاین اقامتگاه در ${d.locationLabel} | ویلاسنتو` };
-      const description = `رزرو ${d.typeLabel} «${d.title}» در ${d.locationLabel}؛ ظرفیت ${d.capacity} نفر، ${d.bedrooms} خواب، شبی از ${d.basePrice.toLocaleString("fa-IR")} تومان با تقویم قیمت شمسی و رزرو تضمینی.`;
+      const description = `اجاره روزانه ${d.typeLabel} «${d.title}» در ${d.locationLabel}؛ ظرفیت ${d.capacity} نفر، ${d.bedrooms} خواب، قیمت از شبی ${d.basePrice.toLocaleString("fa-IR")} تومان. تاریخ‌های آزاد و نرخ هر شب را در تقویم اقامتگاه بررسی کنید.`;
       return {
         title, description,
         alternates: { canonical },
@@ -103,8 +103,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   // صفحه مقصد (شهر/منطقه)
   const canonical = `/stay/${encodeURIComponent(ref)}`;
   const indexable = resolved.count >= MIN_INDEXABLE_LISTINGS;
-  const title = { absolute: `اجاره روزانه ${resolved.place.name} | رزرو اقامتگاه در ${resolved.place.name} | ویلاسنتو` };
-  const description = `رزرو آنلاین ویلا، باغ‌ویلا و اقامتگاه در ${resolved.place.name}؛ ${resolved.count} اقامتگاه تأییدشده با قیمت شبانه واقعی، تقویم شمسی ورود/خروج و فیلتر امکانات.`;
+  const title = { absolute: `اجاره روزانه ویلا در ${resolved.place.name} | رزرو باغ‌ویلا و اقامتگاه | ویلاسنتو` };
+  const description = `اجاره روزانه ویلا و باغ‌ویلا در ${resolved.place.name}؛ ${resolved.count.toLocaleString("fa-IR")} اقامتگاه قابل رزرو با قیمت هر شب، تقویم شمسی ورود و خروج و فیلتر امکانات.`;
   return {
     title, description,
     alternates: { canonical },

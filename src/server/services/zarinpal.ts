@@ -8,7 +8,6 @@ async function config(modeOverride?: ZarinPalMode) {
   const saved = await getPaymentGatewayConfigPrivate();
   const mode = modeOverride ?? saved.mode;
   if (mode !== "sandbox" && mode !== "production") throw new Error("ZarinPal environment is invalid");
-  if (!saved.enabled) throw new Error("درگاه زرین‌پال توسط مدیر غیرفعال شده است");
   if (process.env.NODE_ENV === "production" && mode !== "production") {
     throw new Error("Sandbox در محیط Production مجاز نیست؛ از Staging استفاده کنید");
   }
@@ -22,7 +21,9 @@ async function config(modeOverride?: ZarinPalMode) {
 }
 
 export async function getZarinPalMode(): Promise<ZarinPalMode> {
-  return (await config()).mode;
+  const saved = await getPaymentGatewayConfigPrivate();
+  if (!saved.enabled) throw new Error("درگاه زرین‌پال توسط مدیر غیرفعال شده است");
+  return saved.mode;
 }
 
 export async function getZarinPalPaymentUrl(authority: string, mode?: ZarinPalMode) {
@@ -57,6 +58,7 @@ export async function requestZarinPalPayment(input: {
 }) {
   if (!Number.isSafeInteger(input.amountToman) || input.amountToman <= 0) throw badRequest("مبلغ پرداخت نامعتبر است");
   const cfg = await config();
+  if (!(await getPaymentGatewayConfigPrivate()).enabled) throw new Error("درگاه زرین‌پال توسط مدیر غیرفعال شده است");
   const payload = await postJson(cfg.apiBase + "/request.json", {
     merchant_id: cfg.merchantId, amount: input.amountToman, currency: "IRT",
     callback_url: input.callbackUrl, description: input.description.slice(0, 500),

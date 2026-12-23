@@ -16,6 +16,7 @@ import * as SeoFixes from "@/server/seo-autopilot/fixes";
 import * as Growth from "@/server/growth/service";
 import { limitOrThrow } from "@/server/rateLimit";
 import { z } from "zod";
+import { getPaymentGatewayConfigPublic, savePaymentGatewayConfig } from "@/server/services/payment-gateway-settings";
 
 type Ctx = { params: Promise<{ section: string }> };
 
@@ -46,6 +47,7 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "cms": return ok({ items: await Content.adminCmsPages(user) });
     case "regions": return ok(await Regions.adminListRegions(user, sp.get("q") ?? undefined));
     case "settings": return ok(await Admin.getSettings(user));
+    case "payment-gateway": return ok(await getPaymentGatewayConfigPublic());
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));
@@ -99,6 +101,15 @@ const actionSchema = z.object({
   url: z.string().max(500).optional(),
   feedPath: z.string().max(120).optional(),
   values: z.record(z.string(), z.string()).optional(),
+  mode: z.enum(["sandbox", "production"]).optional(),
+  sandboxMerchantId: z.string().max(200).optional(),
+  productionMerchantId: z.string().max(200).optional(),
+  apiBaseUrl: z.string().max(500).optional(),
+  paymentBaseUrl: z.string().max(500).optional(),
+  callbackBaseUrl: z.string().max(500).optional(),
+  timeoutSeconds: z.number().int().min(5).max(60).optional(),
+  minimumAmount: z.number().int().positive().optional(),
+  maximumAmount: z.number().int().positive().optional(),
 });
 
 /** POST /api/admin/[section] — action dispatch */

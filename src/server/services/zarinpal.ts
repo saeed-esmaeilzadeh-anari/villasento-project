@@ -98,6 +98,6 @@ export async function getPaymentCallbackUrl() {
   const base = saved.callbackBaseUrl.trim() || process.env.PAYMENT_CALLBACK_BASE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (!base) throw new Error("نشانی بازگشت پرداخت در تنظیمات درگاه تعریف نشده است");
   const url = new URL("/api/payments/zarinpal/callback", base);
-  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") throw new Error("ZarinPal callback URL must use HTTPS in production");
+  if (saved.mode === "production" && url.protocol !== "https:") throw new Error("ZarinPal callback URL must use HTTPS in Production mode");
   return url.toString();
 }

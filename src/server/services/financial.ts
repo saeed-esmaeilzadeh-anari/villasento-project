@@ -84,7 +84,7 @@ async function startProviderPayment(input: {
   try {
     const started = await requestZarinPalPayment({
       amountToman: payment.amount, callbackUrl: getPaymentCallbackUrl(), description: input.description,
-      mobile: input.user.phone, email: input.user.email, referrerId: payment.id,
+      mobile: input.user.phone, email: input.user.email,
     });
     await db.financialPayment.update({ where: { id: payment.id }, data: { authority: started.authority, providerCode: started.providerCode } });
     await audit({ actorId: input.user.id, action: "FINANCIAL_PAYMENT_START", entity: "FinancialPayment", entityId: payment.id, meta: { amount: payment.amount, purpose: payment.purpose } });

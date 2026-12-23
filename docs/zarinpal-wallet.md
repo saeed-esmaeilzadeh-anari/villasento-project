@@ -68,7 +68,7 @@
 5. تنها پس از موفقیت آزمون‌ها، Merchant ID واقعی و Production mode را فعال کنید.
 
 
-The production API and redirect base URLs follow the current official Node.js SDK configuration: `https://payment.zarinpal.com`. Payment request customer fields (`mobile`, `email`, `referrer_id`) are sent at the top level of the REST payload; `currency: IRT` is explicit on the request, while verification sends only the stored amount and Authority as required by the verification contract.
+The v4 request sends customer contact data under the `metadata` object (mobile/email), keeps `currency: "IRT"` explicit, and stores the internal reference in the application's own payment row rather than sending an undocumented top-level `referrer_id`. The API request/verify base remains `https://payment.zarinpal.com/pg/v4/payment`; the production customer redirect uses `https://www.zarinpal.com/pg/StartPay/{authority}`, while Sandbox uses `https://sandbox.zarinpal.com/pg/StartPay/{authority}`.
 
 
 ## جداسازی محیط آزمایشی (Sandbox)

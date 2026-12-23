@@ -75,7 +75,13 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
       toast.info("پرداخت آزمایشی زرین‌پال با موفقیت تأیید شد؛ هیچ موجودی واقعی یا رزرو قطعی تغییر نکرد.");
     } else if (paymentResult === "sandbox-failed") {
       toast.warning("پرداخت آزمایشی تأیید نشد. هیچ مبلغ یا موجودی واقعی تغییر نکرد.");
+    } else {
+      return;
     }
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("payment");
+    cleanUrl.searchParams.delete("transaction");
+    window.history.replaceState(window.history.state, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
   }, []);
 
   if (!me) {

@@ -123,6 +123,19 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const id = body.id ?? "";
 
   switch (section) {
+    case "payment-gateway": {
+      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");
+      if (body.action === "test") {
+        const config = await getPaymentGatewayConfigPublic();
+        const configured = config.enabled && (config.mode === "sandbox" ? config.sandboxConfigured : config.productionConfigured);
+        return ok({ success: Boolean(configured), mode: config.mode, message: configured ? "تنظیمات پایه کامل است؛ هیچ تراکنشی ایجاد نشد." : "درگاه غیرفعال است یا شناسه پذیرنده محیط انتخاب‌شده تنظیم نشده است." });
+      }
+      if (body.action === "save") {
+        const { action: _action, ...patch } = body;
+        return ok(await savePaymentGatewayConfig(user, patch));
+      }
+      break;
+    }
     case "properties": {
       if (body.action === "set-status") return ok(await Admin.setListingStatus(user, id, body.to ?? body.status!, body.reason, body.featured));
       if (body.action === "approve") return ok(await Admin.setListingStatus(user, id, "PUBLISHED"));

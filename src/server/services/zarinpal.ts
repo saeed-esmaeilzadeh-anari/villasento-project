@@ -1,5 +1,5 @@
 import { badRequest } from "../http";
-import { getPaymentGatewayConfigPrivate, type PaymentEnvironment } from "./payment-gateway-settings";
+import { getPaymentGatewayConfigPrivate, isSandboxRuntimeAllowed, type PaymentEnvironment } from "./payment-gateway-settings";
 
 export type ZarinPalMode = PaymentEnvironment;
 export type ZarinPalVerification = { ok: boolean; code: number; message: string; refId: string | null; cardMask: string | null };
@@ -8,8 +8,8 @@ async function config(modeOverride?: ZarinPalMode) {
   const saved = await getPaymentGatewayConfigPrivate();
   const mode = modeOverride ?? saved.mode;
   if (mode !== "sandbox" && mode !== "production") throw new Error("ZarinPal environment is invalid");
-  if (process.env.NODE_ENV === "production" && mode !== "production") {
-    throw new Error("Sandbox در محیط Production مجاز نیست؛ از Staging استفاده کنید");
+  if (mode === "sandbox" && !isSandboxRuntimeAllowed(saved.callbackBaseUrl)) {
+    throw new Error("Sandbox فقط در توسعه محلی یا Staging مجاز است؛ محیط Production اصلی نمی‌تواند Sandbox را فعال کند");
   }
   const merchantId = mode === "sandbox" ? saved.sandboxMerchantId.trim() : saved.productionMerchantId.trim();
   if (!merchantId) throw new Error(mode === "sandbox" ? "ZARINPAL_SANDBOX_MERCHANT_ID is not configured" : "ZARINPAL_MERCHANT_ID is not configured");

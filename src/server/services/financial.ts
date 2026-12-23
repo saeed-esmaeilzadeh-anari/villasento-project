@@ -4,10 +4,9 @@ import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import type { SafeUser } from "../session";
 import { requestZarinPalPayment, verifyZarinPalPayment, getPaymentCallbackUrl, getZarinPalMode, getZarinPalPaymentUrl } from "./zarinpal";
+import { getPaymentGatewayConfigPrivate } from "./payment-gateway-settings";
 
 const CURRENCY = "IRT";
-const TOPUP_MIN = () => Number.parseInt(process.env.WALLET_MIN_TOPUP_AMOUNT || "10000", 10);
-const TOPUP_MAX = () => Number.parseInt(process.env.WALLET_MAX_TOPUP_AMOUNT || "100000000", 10);
 const isAdmin = (role: string) => role === "ADMIN" || role === "SUPER_ADMIN";
 const assertMoney = (amount: number) => { if (!Number.isSafeInteger(amount) || amount <= 0) throw badRequest("مبلغ باید عدد صحیح و بزرگ‌تر از صفر باشد"); };
 const assertAdmin = (user: SafeUser) => { if (!isAdmin(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند"); };
@@ -98,7 +97,8 @@ async function startProviderPayment(input: {
 
 export async function startWalletTopup(user: SafeUser, amount: number, idempotencyKey: string) {
   assertMoney(amount);
-  const min = TOPUP_MIN(), max = TOPUP_MAX();
+  const gatewaySettings = await getPaymentGatewayConfigPrivate();
+  const min = gatewaySettings.minimumAmount, max = gatewaySettings.maximumAmount;
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 1 || max < min) throw new Error("Wallet top-up limits are invalid");
   if (amount < min || amount > max) throw badRequest(`مبلغ شارژ باید بین ${min.toLocaleString("fa-IR")} و ${max.toLocaleString("fa-IR")} تومان باشد`);
   const wallet = await ensureWallet(user.id);

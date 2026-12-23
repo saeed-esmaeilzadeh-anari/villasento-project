@@ -68,6 +68,16 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
     if (!loading && !me) navigate("/?auth=1");
   }, [loading, me]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentResult = params.get("payment");
+    if (paymentResult === "sandbox-success") {
+      toast.info("پرداخت آزمایشی زرین‌پال با موفقیت تأیید شد؛ هیچ موجودی واقعی یا رزرو قطعی تغییر نکرد.");
+    } else if (paymentResult === "sandbox-failed") {
+      toast.warning("پرداخت آزمایشی تأیید نشد. هیچ مبلغ یا موجودی واقعی تغییر نکرد.");
+    }
+  }, []);
+
   if (!me) {
     return (
       <div className="mx-auto max-w-lg px-4 py-24">

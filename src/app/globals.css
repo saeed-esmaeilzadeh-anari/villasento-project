@@ -1315,8 +1315,10 @@ body {
   --vs-atmo-glow: color-mix(in srgb, var(--gold-bg) 7%, transparent);
   --vs-atmo-axis: color-mix(in srgb, var(--user-primary) 9%, transparent);
   --vs-tt-tint: transparent;
+  --vs-atmo-base: color-mix(in srgb, var(--background) 96%, var(--card));
 }
 .dark {
+  --vs-atmo-base: color-mix(in srgb, var(--user-primary) 16%, #050b09);
   --vs-atmo-sun: color-mix(in srgb, var(--user-primary) 14%, transparent);
   --vs-atmo-glow: rgb(185 151 84 / 0.06);
   --vs-atmo-axis: rgb(217 189 124 / 0.08);
@@ -1333,10 +1335,10 @@ body {
     radial-gradient(66rem 40rem at 100% -10%, var(--vs-atmo-sun), transparent 70%),
     radial-gradient(46rem 30rem at 0% 38%, var(--vs-atmo-glow), transparent 72%),
     linear-gradient(180deg, var(--vs-tt-tint), transparent 20rem),
-    linear-gradient(180deg, color-mix(in srgb, var(--background) 96%, var(--card)), var(--background) 72%);
+    linear-gradient(180deg, var(--vs-atmo-base), var(--background) 72%);
 }
 :root[data-atmosphere="calm"] .vs-app-atmosphere {
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--background) 96%, var(--card)), var(--background) 72%);
+  background-image: linear-gradient(180deg, var(--vs-atmo-base), var(--background) 72%);
 }
 /* Full: two hairline axes (a charbagh plan) fade in from the top, over the soft layers. */
 :root[data-atmosphere="full"] .vs-app-atmosphere {
@@ -1346,7 +1348,7 @@ body {
     radial-gradient(66rem 40rem at 100% -10%, var(--vs-atmo-sun), transparent 70%),
     radial-gradient(46rem 30rem at 0% 38%, var(--vs-atmo-glow), transparent 72%),
     linear-gradient(180deg, var(--vs-tt-tint), transparent 20rem),
-    linear-gradient(180deg, color-mix(in srgb, var(--background) 96%, var(--card)), var(--background) 72%);
+    linear-gradient(180deg, var(--vs-atmo-base), var(--background) 72%);
   background-size: 100% 1px, 1px 44rem, auto, auto, auto, auto;
   background-position: 0 14rem, 50% 0, 0 0, 0 0, 0 0, 0 0;
 }

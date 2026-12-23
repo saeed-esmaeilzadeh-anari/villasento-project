@@ -100,7 +100,7 @@ export async function savePaymentGatewayConfig(user: SafeUser, input: Partial<St
   }
   if (next.enabled && next.mode === "sandbox" && !next.sandboxMerchantId.trim()) throw badRequest("شناسه پذیرنده Sandbox را وارد کنید");
   if (next.enabled && next.mode === "production" && !next.productionMerchantId.trim()) throw badRequest("شناسه پذیرنده Production را وارد کنید");
-  if (next.mode === "production" && process.env.NODE_ENV === "production" && !next.callbackBaseUrl.startsWith("https://")) throw badRequest("نشانی بازگشت در Production باید HTTPS باشد");
+  if (next.mode === "production" && !next.callbackBaseUrl.startsWith("https://")) throw badRequest("نشانی بازگشت در Production باید HTTPS باشد");
   const rowValue = encrypt(next);
   await db.systemSetting.upsert({ where: { key: KEY }, create: { key: KEY, value: rowValue }, update: { value: rowValue } });
   await audit({ actorId: user.id, action: "PAYMENT_GATEWAY_CONFIG_UPDATED", entity: "SystemSetting", entityId: KEY, meta: { mode: next.mode, enabled: next.enabled, changedFields: Object.keys(input).filter(k => !/merchant/i.test(k)), credentialsUpdated: Boolean(input.sandboxMerchantId || input.productionMerchantId) } });

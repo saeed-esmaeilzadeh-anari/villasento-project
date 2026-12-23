@@ -19,6 +19,16 @@ type StoredConfig = {
   updatedAt: string;
 };
 const KEY = "payment.gateway.zarinpal.v1";
+export function isSandboxRuntimeAllowed(callbackBaseUrl?: string) {
+  if (process.env.NODE_ENV !== "production") return true;
+  if (process.env.PAYMENT_RUNTIME_ENV !== "staging" || process.env.PAYMENT_ALLOW_SANDBOX_IN_STAGING !== "true") return false;
+  const expectedHost = process.env.PAYMENT_STAGING_HOST?.trim().toLowerCase();
+  if (!expectedHost || expectedHost === "vilasento.ir" || expectedHost === "www.vilasento.ir") return false;
+  try {
+    const base = callbackBaseUrl?.trim() || process.env.PAYMENT_CALLBACK_BASE_URL?.trim() || "";
+    return Boolean(base && new URL(base).hostname.toLowerCase() === expectedHost);
+  } catch { return false; }
+}
 const defaults = (): StoredConfig => ({
   enabled: true,
   mode: (process.env.ZARINPAL_MODE === "production" ? "production" : "sandbox"),
@@ -73,7 +83,7 @@ export async function getPaymentGatewayConfigPublic() {
     minimumAmount: c.minimumAmount, maximumAmount: c.maximumAmount,
     updatedAt: c.updatedAt,
     encryptionReady: (process.env.PAYMENT_CONFIG_ENCRYPTION_KEY?.trim() || process.env.AUTH_SECRET?.trim() || "").length >= 32,
-    productionRuntime: process.env.NODE_ENV === "production",
+    productionRuntime: process.env.NODE_ENV === "production",\n    sandboxAllowed: isSandboxRuntimeAllowed(c.callbackBaseUrl),
   };
 }
 export async function savePaymentGatewayConfig(user: SafeUser, input: Partial<StoredConfig>) {
@@ -81,7 +91,7 @@ export async function savePaymentGatewayConfig(user: SafeUser, input: Partial<St
   const previous = await getPaymentGatewayConfigPrivate();
   const next: StoredConfig = { ...previous, ...input, updatedAt: new Date().toISOString() };
   if (next.mode !== "sandbox" && next.mode !== "production") throw badRequest("محیط پرداخت نامعتبر است");
-  if (process.env.NODE_ENV === "production" && next.mode !== "production") throw badRequest("فعال‌سازی Sandbox روی محیط Production مجاز نیست؛ برای آزمایش از محیط Staging استفاده کنید");
+  if (next.mode === "sandbox" && !isSandboxRuntimeAllowed(next.callbackBaseUrl)) throw badRequest("Sandbox فقط در توسعه محلی یا Staging مجاز است؛ محیط Production اصلی نمی‌تواند Sandbox را فعال کند");
   if (!Number.isSafeInteger(next.timeoutSeconds) || next.timeoutSeconds < 5 || next.timeoutSeconds > 60) throw badRequest("مهلت پاسخ باید بین ۵ تا ۶۰ ثانیه باشد");
   if (!Number.isSafeInteger(next.minimumAmount) || !Number.isSafeInteger(next.maximumAmount) || next.minimumAmount < 1 || next.maximumAmount < next.minimumAmount) throw badRequest("محدوده مبلغ پرداخت معتبر نیست");
   for (const [label, url] of [["نشانی بازگشت", next.callbackBaseUrl], ["نشانی API", next.apiBaseUrl], ["نشانی پرداخت", next.paymentBaseUrl]] as const) {

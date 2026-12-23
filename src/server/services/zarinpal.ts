@@ -23,6 +23,7 @@ async function config(modeOverride?: ZarinPalMode) {
 export async function getZarinPalMode(): Promise<ZarinPalMode> {
   const saved = await getPaymentGatewayConfigPrivate();
   if (!saved.enabled) throw new Error("درگاه زرین‌پال توسط مدیر غیرفعال شده است");
+  if (saved.mode === "sandbox" && !isSandboxRuntimeAllowed(saved.callbackBaseUrl)) throw new Error("Sandbox در این محیط مجاز نیست؛ محیط Staging مستقل را تنظیم کنید");
   return saved.mode;
 }
 

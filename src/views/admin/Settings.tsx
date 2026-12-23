@@ -176,7 +176,7 @@ function PaymentGatewaySettingsCard() {
     onSuccess: (r) => { setTested(r.message); r.success ? toast.success(r.message) : toast.warning(r.message); },
     onError: (e) => toast.error((e as Error).message),
   });
-  const blockedSandbox = Boolean(data && !data.sandboxAllowed && mode === "sandbox");
+  const blockedSandbox = Boolean(data && !data.sandboxAllowed && mode === "sandbox" && enabled);
   return (
     <section className="overflow-hidden rounded-3xl border bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 p-5">

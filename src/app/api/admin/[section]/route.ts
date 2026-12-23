@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handler, ok, parseBody, badRequest } from "@/server/http";
+import { handler, ok, parseBody, badRequest, forbidden } from "@/server/http";
 import { requireUser } from "@/server/session";
 import * as Admin from "@/server/services/admin";
 import * as Stats from "@/server/services/stats";
@@ -47,7 +47,7 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "cms": return ok({ items: await Content.adminCmsPages(user) });
     case "regions": return ok(await Regions.adminListRegions(user, sp.get("q") ?? undefined));
     case "settings": return ok(await Admin.getSettings(user));
-    case "payment-gateway": return ok(await getPaymentGatewayConfigPublic());
+    case "payment-gateway": {\n      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");\n      return ok(await getPaymentGatewayConfigPublic());\n    }
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));

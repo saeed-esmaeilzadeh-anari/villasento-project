@@ -1621,22 +1621,6 @@ body {
     color-mix(in oklab, var(--user-primary) 25%, #06140f));
 }
 
-/* Inner pages: a faint four-part garden grid that fades before the content. */
-.vs-page { position: relative; isolation: isolate; }
-.vs-page::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 18rem;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    linear-gradient(color-mix(in srgb, var(--user-primary) 9%, transparent) 1px, transparent 1px) 0 0 / 3.5rem 3.5rem,
-    linear-gradient(90deg, color-mix(in srgb, var(--user-primary) 9%, transparent) 1px, transparent 1px) 0 0 / 3.5rem 3.5rem,
-    radial-gradient(ellipse at 80% 0%, color-mix(in srgb, var(--gold-bg) 14%, transparent), transparent 70%);
-  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
-  mask-image: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
-}
 
 /* Home: evening light in a garden villa. Single source for the hero. */
 .vs-home-hero{--hero-deep:color-mix(in oklab,var(--user-primary) 28%,#06140f);background:var(--hero-deep)}

@@ -97,7 +97,7 @@ export function RequestsView() {
   });
 
   return (
-    <div className="vs-page mx-auto max-w-6xl px-4 py-8" dir="rtl">
+    <div className="mx-auto max-w-6xl px-4 py-8" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">بازار معکوس املاک</h1>

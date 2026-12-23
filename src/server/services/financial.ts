@@ -124,12 +124,10 @@ async function notifyUser(userId: string, title: string, body: string, link = "/
 
 export async function processZarinPalCallback(authority: string, status: string) {
   if (!authority || authority.length > 128) throw badRequest("شناسه درگاه نامعتبر است");
-  const mode = getZarinPalMode();
   const payment = await db.financialPayment.findUnique({ where: { authority }, include: { booking: { include: { property: true } } } });
   if (!payment) throw notFound("تراکنش پرداخت یافت نشد");
 
-  const isSandboxPayment = payment.gateway === "ZARINPAL_SANDBOX" ||
-    (payment.gateway === "ZARINPAL" && mode === "sandbox");
+  const isSandboxPayment = payment.gateway === "ZARINPAL_SANDBOX";
   if (payment.gateway !== "ZARINPAL" && payment.gateway !== "ZARINPAL_SANDBOX") {
     throw badRequest("این تراکنش متعلق به درگاه زرین‌پال نیست");
   }

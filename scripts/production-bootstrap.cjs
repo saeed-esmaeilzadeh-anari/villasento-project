@@ -975,50 +975,6 @@ async function ensureGrowthSchema(client, databasePath) {
 }
 
 
-const FINANCIAL_TABLES_SQL = [
-  'CREATE TABLE IF NOT EXISTS "Wallet" (' +
-    '"id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, "balance" INTEGER NOT NULL DEFAULT 0, ' +
-    '"currency" TEXT NOT NULL DEFAULT \'IRT\', "status" TEXT NOT NULL DEFAULT \'ACTIVE\', ' +
-    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, ' +
-    'CONSTRAINT "Wallet_userId_key" UNIQUE ("userId"), ' +
-    'CONSTRAINT "Wallet_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
-  ')',
-  'CREATE TABLE IF NOT EXISTS "FinancialPayment" (' +
-    '"id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, "bookingId" TEXT, "amount" INTEGER NOT NULL, ' +
-    '"currency" TEXT NOT NULL DEFAULT \'IRT\', "purpose" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT \'PENDING\', ' +
-    '"gateway" TEXT NOT NULL DEFAULT \'ZARINPAL\', "authority" TEXT, "refId" TEXT, "providerCode" INTEGER, ' +
-    '"providerMessage" TEXT, "failureReason" TEXT, "idempotencyKey" TEXT NOT NULL, "refundedAmount" INTEGER NOT NULL DEFAULT 0, ' +
-    '"verifiedAt" DATETIME, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, ' +
-    'CONSTRAINT "FinancialPayment_authority_key" UNIQUE ("authority"), ' +
-    'CONSTRAINT "FinancialPayment_idempotencyKey_key" UNIQUE ("idempotencyKey"), ' +
-    'CONSTRAINT "FinancialPayment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
-    'CONSTRAINT "FinancialPayment_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
-  ')',
-  'CREATE TABLE IF NOT EXISTS "WalletTransaction" (' +
-    '"id" TEXT NOT NULL PRIMARY KEY, "walletId" TEXT NOT NULL, "userId" TEXT NOT NULL, "type" TEXT NOT NULL, ' +
-    '"creditAmount" INTEGER NOT NULL DEFAULT 0, "debitAmount" INTEGER NOT NULL DEFAULT 0, ' +
-    '"balanceBefore" INTEGER NOT NULL, "balanceAfter" INTEGER NOT NULL, "currency" TEXT NOT NULL DEFAULT \'IRT\', ' +
-    '"status" TEXT NOT NULL DEFAULT \'POSTED\', "financialPaymentId" TEXT, "bookingId" TEXT, ' +
-    '"description" TEXT NOT NULL, "idempotencyKey" TEXT NOT NULL, "createdById" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
-    'CONSTRAINT "WalletTransaction_idempotencyKey_key" UNIQUE ("idempotencyKey"), ' +
-    'CONSTRAINT "WalletTransaction_walletId_fkey" FOREIGN KEY ("walletId") REFERENCES "Wallet" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
-    'CONSTRAINT "WalletTransaction_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
-    'CONSTRAINT "WalletTransaction_financialPaymentId_fkey" FOREIGN KEY ("financialPaymentId") REFERENCES "FinancialPayment" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
-    'CONSTRAINT "WalletTransaction_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
-  ')',
-];
-const FINANCIAL_INDEXES_SQL = [
-  'CREATE INDEX IF NOT EXISTS "Wallet_status_idx" ON "Wallet" ("status")',
-  'CREATE INDEX IF NOT EXISTS "FinancialPayment_userId_createdAt_idx" ON "FinancialPayment" ("userId", "createdAt")',
-  'CREATE INDEX IF NOT EXISTS "FinancialPayment_bookingId_status_idx" ON "FinancialPayment" ("bookingId", "status")',
-  'CREATE INDEX IF NOT EXISTS "FinancialPayment_purpose_status_createdAt_idx" ON "FinancialPayment" ("purpose", "status", "createdAt")',
-  'CREATE INDEX IF NOT EXISTS "FinancialPayment_status_createdAt_idx" ON "FinancialPayment" ("status", "createdAt")',
-  'CREATE INDEX IF NOT EXISTS "WalletTransaction_walletId_createdAt_idx" ON "WalletTransaction" ("walletId", "createdAt")',
-  'CREATE INDEX IF NOT EXISTS "WalletTransaction_userId_createdAt_idx" ON "WalletTransaction" ("userId", "createdAt")',
-  'CREATE INDEX IF NOT EXISTS "WalletTransaction_financialPaymentId_idx" ON "WalletTransaction" ("financialPaymentId")',
-  'CREATE INDEX IF NOT EXISTS "WalletTransaction_bookingId_idx" ON "WalletTransaction" ("bookingId")',
-  'CREATE INDEX IF NOT EXISTS "WalletTransaction_type_status_createdAt_idx" ON "WalletTransaction" ("type", "status", "createdAt")',
-];
 const FINANCIAL_TABLE_NAMES = ["Wallet", "FinancialPayment", "WalletTransaction"];
 const FINANCIAL_EXPECTED_COLUMNS = {
   Wallet: ["id", "userId", "balance", "currency", "status", "createdAt", "updatedAt"],

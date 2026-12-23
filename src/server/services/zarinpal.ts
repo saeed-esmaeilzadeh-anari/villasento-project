@@ -54,10 +54,10 @@ async function postJson(url: string, body: Record<string, unknown>, timeoutSecon
 }
 
 export async function requestZarinPalPayment(input: {
-  amountToman: number; callbackUrl: string; description: string; mobile?: string; email?: string | null;
+  amountToman: number; callbackUrl: string; description: string; mobile?: string; email?: string | null; mode?: ZarinPalMode;
 }) {
   if (!Number.isSafeInteger(input.amountToman) || input.amountToman <= 0) throw badRequest("مبلغ پرداخت نامعتبر است");
-  const cfg = await config();
+  const cfg = await config(input.mode);
   if (!(await getPaymentGatewayConfigPrivate()).enabled) throw new Error("درگاه زرین‌پال توسط مدیر غیرفعال شده است");
   const payload = await postJson(cfg.apiBase + "/request.json", {
     merchant_id: cfg.merchantId, amount: input.amountToman, currency: "IRT",

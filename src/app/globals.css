@@ -131,7 +131,7 @@
 }
 
 .dark {
-  --primary: color-mix(in oklab, var(--user-primary) 72%, white);
+  --primary: color-mix(in oklab, var(--user-primary) 58%, white);
   --primary-foreground: var(--custom-primary-fg-dark, oklch(0.205 0.02 150));
   --ring: color-mix(in oklab, var(--user-primary) 55%, white);
   --sidebar-primary: color-mix(in oklab, var(--user-primary) 72%, white);
@@ -194,7 +194,7 @@ html[data-radius="l"] { --radius: 1.1rem; }
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: color-mix(in oklab, var(--user-primary) 72%, white);
+  --primary: color-mix(in oklab, var(--user-primary) 58%, white);
   --primary-foreground: var(--custom-primary-fg-dark, oklch(0.205 0.02 150));
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);

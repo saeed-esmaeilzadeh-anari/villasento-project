@@ -1037,9 +1037,12 @@ const FINANCIAL_EXPECTED_COLUMNS = {
 // These fields cannot be safely reconstructed when absent from a populated legacy
 // table. Bootstrap must stop rather than inventing ownership, amount or ledger values.
 const FINANCIAL_REQUIRED_COLUMNS = {
-  Wallet: ["id", "userId"],
-  FinancialPayment: ["id", "userId", "amount", "purpose", "gateway"],
-  WalletTransaction: ["id", "walletId", "userId", "type", "balanceBefore", "balanceAfter", "description"],
+  Wallet: ["id", "userId", "balance"],
+  FinancialPayment: ["id", "userId", "amount", "purpose", "status", "gateway", "refundedAmount"],
+  WalletTransaction: [
+    "id", "walletId", "userId", "type", "creditAmount", "debitAmount",
+    "balanceBefore", "balanceAfter", "description",
+  ],
 };
 
 // Only additive fields whose meaning is safe to backfill are eligible for automatic repair.

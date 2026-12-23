@@ -19,7 +19,7 @@ const CSS = `
     radial-gradient(920px 540px at 6% 118%, rgba(46,124,80,.40), transparent 62%),
     radial-gradient(760px 460px at 42% -34%, rgba(255,255,255,.11), transparent 60%),
     radial-gradient(560px 560px at 97% 16%, rgba(9,44,24,.92), transparent 66%),
-    linear-gradient(115deg, #1d6a45 0%, #175a39 46%, #0f3d21 100%);}
+    linear-gradient(115deg, color-mix(in oklab, var(--user-primary) 72%, #05140f) 0%, color-mix(in oklab, var(--user-primary) 58%, #05140f) 46%, color-mix(in oklab, var(--user-primary) 38%, #05140f) 100%);}
 .vsfb-dots{position:absolute;inset:0;z-index:1;
   background-image:radial-gradient(rgba(255,255,255,.15) 1.4px,transparent 1.4px);background-size:27px 27px;
   -webkit-mask-image:linear-gradient(to left,transparent 58%,#000 94%);

@@ -83,7 +83,8 @@ export async function getPaymentGatewayConfigPublic() {
     minimumAmount: c.minimumAmount, maximumAmount: c.maximumAmount,
     updatedAt: c.updatedAt,
     encryptionReady: (process.env.PAYMENT_CONFIG_ENCRYPTION_KEY?.trim() || process.env.AUTH_SECRET?.trim() || "").length >= 32,
-    productionRuntime: process.env.NODE_ENV === "production",\n    sandboxAllowed: isSandboxRuntimeAllowed(c.callbackBaseUrl),
+    productionRuntime: process.env.NODE_ENV === "production",
+    sandboxAllowed: isSandboxRuntimeAllowed(c.callbackBaseUrl),
   };
 }
 export async function savePaymentGatewayConfig(user: SafeUser, input: Partial<StoredConfig>) {

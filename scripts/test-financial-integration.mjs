@@ -21,7 +21,7 @@ for (const model of ["Wallet", "FinancialPayment", "WalletTransaction"]) {
 }
 assert.match(provider, /currency: "IRT"/);
 assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/v4\/payment/);
-assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/StartPay/);
+assert.match(provider, /https:\/\/www\.zarinpal\.com\/pg\/StartPay/);
 assert.match(provider, /code === 100 \|\| code === 101/);
 assert.match(provider, /ZARINPAL_SANDBOX_MERCHANT_ID/);
 assert.match(service, /gateway = mode === "sandbox" \? "ZARINPAL_SANDBOX" : "ZARINPAL"/);

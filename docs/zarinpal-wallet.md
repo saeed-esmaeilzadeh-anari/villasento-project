@@ -20,7 +20,7 @@
 - `ZARINPAL_PAYMENT_BASE_URL`: اختیاری، آدرس صفحه انتقال به درگاه.
 - `WALLET_MIN_TOPUP_AMOUNT`: حداقل شارژ به تومان؛ پیش‌فرض ۱۰٬۰۰۰.
 - `WALLET_MAX_TOPUP_AMOUNT`: حداکثر شارژ به تومان؛ پیش‌فرض ۱۰۰٬۰۰۰٬۰۰۰.
-- `PAYMENT_CALLBACK_BASE_URL`: مبدأ عمومی سایت؛ نمونه `https://www.vilasento.ir`.
+- `PAYMENT_CALLBACK_BASE_URL`: مبدأ callback. برای توسعه محلی `http://localhost:3000` و برای Production مبدأ عمومی HTTPS مانند `https://www.vilasento.ir`.
 
 در محیط Production، `ZARINPAL_MODE=production` باید صریح باشد و callback فقط با HTTPS پذیرفته می‌شود. Merchant ID را در Git یا متغیرهای `NEXT_PUBLIC_` قرار ندهید.
 

@@ -140,7 +140,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
             aria-pressed={isFav}
             className={cn(
               "rounded-full p-2 shadow-sm backdrop-blur transition-all active:scale-90",
-              isFav ? "bg-red-500 text-white" : "bg-white/90 text-foreground hover:bg-white"
+              isFav ? "bg-red-500 text-white" : "bg-card/90 text-foreground hover:bg-card"
             )}
           >
             <Heart className={cn("h-4 w-4", isFav && "fill-current")} />
@@ -151,7 +151,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
             aria-pressed={isCompared}
             className={cn(
               "rounded-full p-2 shadow-sm backdrop-blur transition-all active:scale-90",
-              isCompared ? "bg-primary text-primary-foreground" : "bg-white/90 text-foreground hover:bg-white"
+              isCompared ? "bg-primary text-primary-foreground" : "bg-card/90 text-foreground hover:bg-card"
             )}
           >
             <GitCompareArrows className="h-4 w-4" />
@@ -159,7 +159,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
           <button
             onClick={share}
             aria-label="اشتراک‌گذاری آگهی"
-            className="rounded-full p-2 bg-white/90 shadow-sm backdrop-blur text-foreground hover:bg-white transition-all active:scale-90"
+            className="rounded-full p-2 bg-card/90 shadow-sm backdrop-blur text-foreground hover:bg-card transition-all active:scale-90"
           >
             <Share2 className="h-4 w-4" />
           </button>

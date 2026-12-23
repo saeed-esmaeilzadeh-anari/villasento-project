@@ -6,7 +6,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const authority = url.searchParams.get("Authority") ?? "";
   const status = url.searchParams.get("Status") ?? "";
-  const base = new URL(getPaymentCallbackUrl()).origin;
+  const base = new URL(await getPaymentCallbackUrl()).origin;
   try {
     const result = await processZarinPalCallback(authority, status);
     const paymentStatus = result.sandbox

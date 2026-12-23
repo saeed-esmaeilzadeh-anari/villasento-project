@@ -24,7 +24,7 @@ function config(modeOverride?: ZarinPalMode) {
   const apiBase = (process.env.ZARINPAL_API_BASE_URL?.trim() ||
     (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/v4/payment" : "https://payment.zarinpal.com/pg/v4/payment")).replace(/\/+$/, "");
   const paymentBase = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() ||
-    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/StartPay" : "https://payment.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
+    (mode === "sandbox" ? "https://sandbox.zarinpal.com/pg/StartPay" : "https://www.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
   return { merchantId, apiBase, paymentBase, mode };
 }
 
@@ -60,16 +60,19 @@ async function postJson(url: string, body: Record<string, unknown>) {
 }
 
 export async function requestZarinPalPayment(input: {
-  amountToman: number; callbackUrl: string; description: string; mobile?: string; email?: string | null; referrerId?: string;
+  amountToman: number; callbackUrl: string; description: string; mobile?: string; email?: string | null;
 }) {
   if (!Number.isSafeInteger(input.amountToman) || input.amountToman <= 0) throw badRequest("مبلغ پرداخت نامعتبر است");
   const { merchantId, apiBase, mode } = config();
   const payload = await postJson(apiBase + "/request.json", {
     merchant_id: merchantId, amount: input.amountToman, currency: "IRT",
     callback_url: input.callbackUrl, description: input.description.slice(0, 500),
-    ...(input.mobile ? { mobile: input.mobile } : {}),
-    ...(input.email ? { email: input.email } : {}),
-    ...(input.referrerId ? { referrer_id: input.referrerId } : {}),
+    ...((input.mobile || input.email) ? {
+      metadata: {
+        ...(input.mobile ? { mobile: input.mobile } : {}),
+        ...(input.email ? { email: input.email } : {}),
+      },
+    } : {}),
   });
   const data = payload.data ?? {};
   const code = Number(data.code);

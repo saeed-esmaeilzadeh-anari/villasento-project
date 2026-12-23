@@ -132,7 +132,7 @@ type GatewaySettings = {
   sandboxConfigured: boolean; productionConfigured: boolean; activeMerchantMasked: string;
   apiBaseUrl: string; paymentBaseUrl: string; callbackBaseUrl: string;
   timeoutSeconds: number; minimumAmount: number; maximumAmount: number;
-  updatedAt: string; encryptionReady: boolean; productionRuntime: boolean;
+  updatedAt: string; encryptionReady: boolean; productionRuntime: boolean; sandboxAllowed: boolean;
 };
 
 function PaymentGatewaySettingsCard() {
@@ -176,7 +176,7 @@ function PaymentGatewaySettingsCard() {
     onSuccess: (r) => { setTested(r.message); r.success ? toast.success(r.message) : toast.warning(r.message); },
     onError: (e) => toast.error((e as Error).message),
   });
-  const blockedSandbox = Boolean(data?.productionRuntime && mode === "sandbox");
+  const blockedSandbox = Boolean(data && !data.sandboxAllowed && mode === "sandbox");
   return (
     <section className="overflow-hidden rounded-3xl border bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 p-5">
@@ -200,7 +200,7 @@ function PaymentGatewaySettingsCard() {
               <p className="mt-2 text-[11px] font-bold">{data?.productionConfigured ? "شناسه پذیرنده ثبت شده" : "شناسه پذیرنده ثبت نشده"}</p>
             </button>
           </div>
-          {blockedSandbox && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-6 text-destructive">برای جلوگیری از پرداخت آزمایشی روی سایت زنده، Sandbox در محیط Production قابل فعال‌سازی نیست. آزمایش را روی Staging انجام دهید.</div>}
+          {blockedSandbox && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-6 text-destructive">Sandbox در این محیط مجاز نیست. برای میزبانی آزمایشی، Staging مستقل با PAYMENT_RUNTIME_ENV=staging، PAYMENT_ALLOW_SANDBOX_IN_STAGING=true و PAYMENT_STAGING_HOST دقیقاً برابر دامنه Callback تنظیم کنید.</div>}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
             <div><p className="text-sm font-bold">وضعیت درگاه</p><p className="text-[11px] text-muted-foreground">درگاه غیرفعال، درخواست پرداخت جدید نمی‌پذیرد.</p></div>
             <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled(v => !v)} className={`relative h-7 w-12 rounded-full transition ${enabled ? "bg-primary" : "bg-muted-foreground/30"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${enabled ? "right-1" : "left-1"}`} /></button>

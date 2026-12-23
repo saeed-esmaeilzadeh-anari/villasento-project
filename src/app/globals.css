@@ -1081,13 +1081,6 @@ input[type="number"] {
    VILASENTO PREMIUM PUBLIC HOMEPAGE
    Scoped to public-site components; dashboard and admin styling is isolated.
    ═══════════════════════════════════════════════════════════════════════ */
-.vs-site-header {
-  background: color-mix(in srgb, var(--background) 88%, transparent);
-  border-color: color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
-  box-shadow: 0 8px 28px -24px rgb(8 42 31 / 0.55);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
-}
 .vs-site-header > div {
   min-height: 4.15rem;
 }
@@ -1108,12 +1101,6 @@ input[type="number"] {
 }
 .vs-destination-card:focus-visible {
   outline-offset: 4px;
-}
-.vs-site-footer {
-  background:
-    radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 36%),
-    var(--card);
-  border-color: color-mix(in srgb, var(--border) 75%, var(--primary) 25%);
 }
 .vs-site-footer a {
   transition: color 160ms ease;

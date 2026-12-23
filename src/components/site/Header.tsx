@@ -179,7 +179,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
             {/* Mobile menu */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="منو">
+                <Button variant="ghost" size="icon" className="xl:hidden" aria-label="منو">
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
@@ -247,7 +247,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
               <span className="text-xl font-black text-primary hidden sm:block">{BRAND}</span>
             </Link>
 
-            <nav aria-label="ناوبری اصلی" className="hidden lg:flex items-center gap-1 mr-4">
+            <nav aria-label="ناوبری اصلی" className="hidden xl:flex items-center gap-1 mr-4">
               {links.map((l) => {
                 const active = isMenuItemActive(l);
                 return (

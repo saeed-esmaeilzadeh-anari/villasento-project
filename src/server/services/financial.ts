@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import type { SafeUser } from "../session";
-import { requestZarinPalPayment, verifyZarinPalPayment, getPaymentCallbackUrl } from "./zarinpal";
+import { requestZarinPalPayment, verifyZarinPalPayment, getPaymentCallbackUrl, getZarinPalMode, getZarinPalPaymentUrl } from "./zarinpal";
 
 const CURRENCY = "IRT";
 const TOPUP_MIN = () => Number.parseInt(process.env.WALLET_MIN_TOPUP_AMOUNT || "10000", 10);
@@ -63,24 +63,28 @@ async function startProviderPayment(input: {
 }) {
   assertMoney(input.amount);
   if (!input.idempotencyKey || input.idempotencyKey.length > 100) throw badRequest("شناسه یکتای درخواست نامعتبر است");
+  const mode = getZarinPalMode();
+  const gateway = mode === "sandbox" ? "ZARINPAL_SANDBOX" : "ZARINPAL";
   const existing = await db.financialPayment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
     if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose || existing.bookingId !== (input.bookingId ?? null)) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
+    if (existing.gateway !== gateway) throw badRequest("محیط این درخواست پرداخت با محیط فعلی متفاوت است؛ برای پرداخت جدید دوباره تلاش کنید");
     if (existing.authority && existing.status === "PENDING") {
-      const root = (process.env.ZARINPAL_PAYMENT_BASE_URL?.trim() || (process.env.ZARINPAL_MODE === "production" ? "https://payment.zarinpal.com/pg/StartPay" : "https://sandbox.zarinpal.com/pg/StartPay")).replace(/\/+$/, "");
-      return { paymentId: existing.id, authority: existing.authority, redirectUrl: `${root}/${encodeURIComponent(existing.authority)}`, amount: existing.amount, idempotent: true };
+      return { paymentId: existing.id, authority: existing.authority, redirectUrl: getZarinPalPaymentUrl(existing.authority, mode), amount: existing.amount, idempotent: true, mode };
     }
-    if (existing.status === "SUCCESS") return { paymentId: existing.id, authority: existing.authority, redirectUrl: null, amount: existing.amount, idempotent: true };
+    if (existing.status === "SUCCESS" || existing.status === "SANDBOX_SUCCESS") {
+      return { paymentId: existing.id, authority: existing.authority, redirectUrl: null, amount: existing.amount, idempotent: true, mode };
+    }
     throw badRequest("این درخواست قبلاً ثبت شده است؛ سوابق پرداخت را بررسی کنید");
   }
   const payment = await db.financialPayment.create({ data: {
     userId: input.user.id, bookingId: input.bookingId ?? null, amount: input.amount, currency: CURRENCY,
-    purpose: input.purpose, status: "PENDING", gateway: "ZARINPAL", idempotencyKey: input.idempotencyKey,
+    purpose: input.purpose, status: "PENDING", gateway, idempotencyKey: input.idempotencyKey,
   }});
   try {
     const started = await requestZarinPalPayment({
       amountToman: payment.amount, callbackUrl: getPaymentCallbackUrl(), description: input.description,
-      mobile: input.user.phone, email: input.user.email, referrerId: payment.id,
+      mobile: input.user.phone, email: input.user.email,
     });
     await db.financialPayment.update({ where: { id: payment.id }, data: { authority: started.authority, providerCode: started.providerCode } });
     await audit({ actorId: input.user.id, action: "FINANCIAL_PAYMENT_START", entity: "FinancialPayment", entityId: payment.id, meta: { amount: payment.amount, purpose: payment.purpose } });
@@ -120,21 +124,70 @@ async function notifyUser(userId: string, title: string, body: string, link = "/
 
 export async function processZarinPalCallback(authority: string, status: string) {
   if (!authority || authority.length > 128) throw badRequest("شناسه درگاه نامعتبر است");
+  const mode = getZarinPalMode();
   const payment = await db.financialPayment.findUnique({ where: { authority }, include: { booking: { include: { property: true } } } });
   if (!payment) throw notFound("تراکنش پرداخت یافت نشد");
-  if (["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"].includes(payment.status)) {
-    return { paymentId: payment.id, purpose: payment.purpose, success: true, creditedToWallet: payment.purpose === "WALLET_TOPUP", alreadyProcessed: true };
+
+  const isSandboxPayment = payment.gateway === "ZARINPAL_SANDBOX" ||
+    (payment.gateway === "ZARINPAL" && mode === "sandbox");
+  if (payment.gateway !== "ZARINPAL" && payment.gateway !== "ZARINPAL_SANDBOX") {
+    throw badRequest("این تراکنش متعلق به درگاه زرین‌پال نیست");
   }
-  if (payment.status !== "PENDING" && payment.status !== "PROCESSING") return { paymentId: payment.id, purpose: payment.purpose, success: false, creditedToWallet: false, alreadyProcessed: true };
-  // Status is a query-string value and is not an authenticity proof. Always ask ZarinPal
-  // to verify the stored Authority + amount, even when a caller sends Status=NOK.
-  const verified = await verifyZarinPalPayment(authority, payment.amount);
+  if (payment.gateway === "ZARINPAL_SANDBOX" && mode !== "sandbox") {
+    throw badRequest("تراکنش آزمایشی فقط در محیط Sandbox قابل تأیید است");
+  }
+
+  if (payment.status === "SANDBOX_SUCCESS") {
+    return { paymentId: payment.id, purpose: payment.purpose, success: true, sandbox: true, creditedToWallet: false, alreadyProcessed: true };
+  }
+  if (["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"].includes(payment.status)) {
+    return { paymentId: payment.id, purpose: payment.purpose, success: true, sandbox: false, creditedToWallet: payment.purpose === "WALLET_TOPUP", alreadyProcessed: true };
+  }
+  if (payment.status !== "PENDING" && payment.status !== "PROCESSING") {
+    return { paymentId: payment.id, purpose: payment.purpose, success: false, sandbox: isSandboxPayment, creditedToWallet: false, alreadyProcessed: true };
+  }
+
+  // Callback query parameters are never proof of payment. Even Status=NOK is
+  // sent through server-side verification; the stored amount and environment win.
+  const verified = await verifyZarinPalPayment(authority, payment.amount, isSandboxPayment ? "sandbox" : "production");
   if (!verified.ok) {
     await db.financialPayment.updateMany({
       where: { id: payment.id, status: { in: ["PENDING", "PROCESSING"] } },
       data: { status: "FAILED", providerCode: verified.code, providerMessage: verified.message.slice(0, 300), failureReason: status === "OK" ? "تأیید پرداخت توسط زرین‌پال ناموفق بود" : "زرین‌پال پرداخت را تأیید نکرد (callback status غیرموفق)" },
     });
-    return { paymentId: payment.id, purpose: payment.purpose, success: false, creditedToWallet: false, alreadyProcessed: false };
+    return { paymentId: payment.id, purpose: payment.purpose, success: false, sandbox: isSandboxPayment, creditedToWallet: false, alreadyProcessed: false };
+  }
+
+  if (isSandboxPayment) {
+    const claim = await db.financialPayment.updateMany({
+      where: { id: payment.id, status: { in: ["PENDING", "PROCESSING"] } },
+      data: {
+        status: "SANDBOX_SUCCESS",
+        refId: verified.refId,
+        providerCode: verified.code,
+        providerMessage: verified.message.slice(0, 300),
+        verifiedAt: new Date(),
+      },
+    });
+    if (claim.count === 1) {
+      await audit({
+        actorId: payment.userId,
+        action: "FINANCIAL_PAYMENT_SANDBOX_SUCCESS",
+        entity: "FinancialPayment",
+        entityId: payment.id,
+        meta: { amount: payment.amount, purpose: payment.purpose, providerCode: verified.code },
+      });
+    }
+    // A verified Sandbox transaction is recorded for testing only. It must not
+    // credit a wallet, confirm a booking, release funds, or create a payout.
+    return {
+      paymentId: payment.id,
+      purpose: payment.purpose,
+      success: true,
+      sandbox: true,
+      creditedToWallet: false,
+      alreadyProcessed: claim.count !== 1,
+    };
   }
 
   const result = await db.$transaction(async tx => {
@@ -144,7 +197,6 @@ export async function processZarinPalCallback(authority: string, status: string)
     });
     if (claim.count !== 1) return { creditedToWallet: false, duplicate: true, bookingStatus: null as string | null };
     if (payment.purpose === "WALLET_TOPUP") {
-      // A verified external payment must never be stranded just because the wallet was suspended after checkout began.
       await credit(tx, { userId: payment.userId, amount: payment.amount, type: "DEPOSIT", description: "شارژ کیف پول از طریق زرین‌پال", idempotencyKey: `payment:${payment.id}`, financialPaymentId: payment.id, allowInactive: true });
       return { creditedToWallet: true, duplicate: false, bookingStatus: null };
     }
@@ -168,7 +220,7 @@ export async function processZarinPalCallback(authority: string, status: string)
     }
     await audit({ actorId: payment.userId, action: "FINANCIAL_PAYMENT_SUCCESS", entity: "FinancialPayment", entityId: payment.id, meta: { amount: payment.amount, purpose: payment.purpose, refId: verified.refId, providerCode: verified.code } });
   }
-  return { paymentId: payment.id, purpose: payment.purpose, success: true, creditedToWallet: result.creditedToWallet, alreadyProcessed: result.duplicate };
+  return { paymentId: payment.id, purpose: payment.purpose, success: true, sandbox: false, creditedToWallet: result.creditedToWallet, alreadyProcessed: result.duplicate };
 }
 
 export async function getWalletDashboard(user: SafeUser, input: {

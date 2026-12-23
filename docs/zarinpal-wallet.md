@@ -13,13 +13,14 @@
 
 ## متغیرهای محیطی
 این متغیرها فقط روی سرور تنظیم شوند:
-- `ZARINPAL_MERCHANT_ID`: شناسه پذیرنده واقعی یا آزمایشی.
-- `ZARINPAL_MODE=sandbox` برای آزمایش؛ `production` برای درگاه واقعی.
+- `ZARINPAL_MERCHANT_ID`: شناسه پذیرنده Production.
+- `ZARINPAL_SANDBOX_MERCHANT_ID`: شناسه پذیرنده Sandbox؛ در صورت خالی بودن، برای سازگاری با تنظیمات قدیمی از `ZARINPAL_MERCHANT_ID` استفاده می‌شود.
+- `ZARINPAL_MODE=sandbox` برای آزمایش محلی؛ `production` برای درگاه واقعی.
 - `ZARINPAL_API_BASE_URL`: اختیاری، آدرس API سفارشی.
 - `ZARINPAL_PAYMENT_BASE_URL`: اختیاری، آدرس صفحه انتقال به درگاه.
 - `WALLET_MIN_TOPUP_AMOUNT`: حداقل شارژ به تومان؛ پیش‌فرض ۱۰٬۰۰۰.
 - `WALLET_MAX_TOPUP_AMOUNT`: حداکثر شارژ به تومان؛ پیش‌فرض ۱۰۰٬۰۰۰٬۰۰۰.
-- `PAYMENT_CALLBACK_BASE_URL`: مبدأ عمومی سایت؛ نمونه `https://www.vilasento.ir`.
+- `PAYMENT_CALLBACK_BASE_URL`: مبدأ callback. برای توسعه محلی `http://localhost:3000` و برای Production مبدأ عمومی HTTPS مانند `https://www.vilasento.ir`.
 
 در محیط Production، `ZARINPAL_MODE=production` باید صریح باشد و callback فقط با HTTPS پذیرفته می‌شود. Merchant ID را در Git یا متغیرهای `NEXT_PUBLIC_` قرار ندهید.
 
@@ -28,7 +29,8 @@
 2. درخواست زرین‌پال صادر و Authority در دیتابیس ذخیره می‌شود.
 3. callback فقط Authority/Status را دریافت می‌کند؛ Status=OK مدرک پرداخت نیست.
 4. سرور با همان مبلغ ذخیره‌شده، Verify را مستقیماً صدا می‌زند.
-5. فقط کد ۱۰۰ یا ۱۰۱ به‌عنوان تأیید قابل پردازش پذیرفته می‌شود؛ تغییر وضعیت پرداخت و ثبت دفترکل در یک تراکنش دیتابیس انجام می‌شود.
+5. فقط کد ۱۰۰ یا ۱۰۱ به‌عنوان تأیید درگاه پذیرفته می‌شود. در Production، تغییر وضعیت پرداخت و ثبت دفترکل در یک تراکنش دیتابیس انجام می‌شود.
+6. در Sandbox، پرداخت با وضعیت مستقل `SANDBOX_SUCCESS` ثبت می‌شود و هرگز موجودی کیف پول را تغییر نمی‌دهد، رزرو را تأیید نمی‌کند یا تعهد تسویه برای مالک نمی‌سازد.
 6. unique idempotency key و انتقال شرطی وضعیت مانع شارژ دوباره در callback تکراری می‌شود.
 7. اگر پرداخت رزرو پس از انقضای hold تأیید شود، مبلغ به کیف پول کاربر بازمی‌گردد.
 
@@ -47,6 +49,7 @@
 - `GET /api/payments?authority=...`: وضعیت پرداخت برای مالک یا مدیر.
 - `GET /api/payments/zarinpal/callback`: callback و تأیید سروربه‌سرور.
 - `GET/POST /api/admin/finance`: گزارش مالی، اصلاح کیف پول، بازپرداخت به کیف پول و تطبیق مالی.
+- تراکنش‌های Sandbox در فهرست مدیریتی قابل مشاهده‌اند، اما در حجم پرداخت‌های موفق، مانده کیف پول و تطبیق مالی Production وارد نمی‌شوند.
 
 ## مهاجرت و استقرار
 اسکریپت `scripts/production-bootstrap.cjs` بعد از تهیه بکاپ، جداول و indexهای جدید را به SQLite اضافه می‌کند و به مدل‌های قدیمی پرداخت دست نمی‌زند. از روند build/package فعلی پروژه استفاده کنید و پیش از restart از دیتابیس production نسخه پشتیبان داشته باشید.
@@ -55,6 +58,7 @@
 - پرداخت ترکیبی بخشی از کیف پول و بخشی از زرین‌پال.
 - استرداد مستقیم به کارت بانکی از API زرین‌پال؛ بازپرداخت فعلی به کیف پول انجام می‌شود.
 - پرداخت هزینه سایر سرویس‌ها به‌جز رزرو اقامتگاه؛ این سرویس‌ها هنوز flow پرداخت مستقلی در دامنه اصلی ندارند.
+- درخواست و تسویه بانکی خودکار مالک؛ مدل درآمد میزبان و جدول پایه `Payout` موجودند، اما چرخه عملیاتی درخواست، تأیید و انتقال وجه بانکی کامل نیست.
 
 ## چک‌لیست عملیاتی
 1. ابتدا Sandbox را روی دامنه آزمایشی بررسی کنید.
@@ -64,4 +68,13 @@
 5. تنها پس از موفقیت آزمون‌ها، Merchant ID واقعی و Production mode را فعال کنید.
 
 
-The production API and redirect base URLs follow the current official Node.js SDK configuration: `https://payment.zarinpal.com`. Payment request customer fields (`mobile`, `email`, `referrer_id`) are sent at the top level of the REST payload; `currency: IRT` is explicit on the request, while verification sends only the stored amount and Authority as required by the verification contract.
+The v4 request sends customer contact data under the `metadata` object (mobile/email), keeps `currency: "IRT"` explicit, and stores the internal reference in the application's own payment row rather than sending an undocumented top-level `referrer_id`. The API request/verify base remains `https://payment.zarinpal.com/pg/v4/payment`; the production customer redirect uses `https://www.zarinpal.com/pg/StartPay/{authority}`, while Sandbox uses `https://sandbox.zarinpal.com/pg/StartPay/{authority}`.
+
+
+## جداسازی محیط آزمایشی (Sandbox)
+- پرداخت‌های جدید با `gateway=ZARINPAL_SANDBOX` ذخیره می‌شوند.
+- پس از Verify موفق، وضعیت آن‌ها `SANDBOX_SUCCESS` است؛ این وضعیت معادل پرداخت مالی Production نیست.
+- callback تکراری Sandbox هیچ اعتبار کیف پول یا تأیید رزروی ایجاد نمی‌کند.
+- هنگام تغییر محیط از Sandbox به Production، پرداخت آزمایشی قبلی در Production قابل تأیید نیست.
+- برای آزمون کامل UI، صفحه حساب پس از بازگشت پیام «پرداخت آزمایشی با موفقیت تأیید شد؛ هیچ موجودی واقعی یا رزرو قطعی تغییر نکرد» را نشان می‌دهد.
+- هرگز `ZARINPAL_MODE=sandbox` را روی هاست Production تنظیم نکنید.

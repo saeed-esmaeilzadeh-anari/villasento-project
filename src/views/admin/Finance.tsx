@@ -153,10 +153,10 @@ export function FinanceSection() {
                 <div className="min-w-0">
                   <div className="text-xs font-bold">{p.user.fullName || p.user.phone} · {p.purpose === "WALLET_TOPUP" ? "شارژ کیف پول" : "پرداخت رزرو"}</div>
                   <div className="mt-1 break-all text-[10px] text-muted-foreground">{p.authority || p.id} {p.booking?.code ? "· " + p.booking.code : ""}</div>
-                  <div className="mt-1 text-[10px] text-muted-foreground">{faDateTime(p.createdAt)} · {p.gateway}</div>
+                  <div className="mt-1 text-[10px] text-muted-foreground">{faDateTime(p.createdAt)} · {p.gateway === "ZARINPAL_SANDBOX" ? "زرین‌پال آزمایشی · بدون اثر مالی" : p.gateway}</div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="text-left"><div className="text-sm font-black">{money(p.amount)} تومان</div><div className="text-[10px] text-muted-foreground">{p.status}</div></div>
+                  <div className="text-left"><div className="text-sm font-black">{money(p.amount)} تومان</div><div className="text-[10px] text-muted-foreground">{p.status === "SANDBOX_SUCCESS" ? "موفق آزمایشی · بدون ثبت مالی" : p.status}</div></div>
                   {p.purpose === "BOOKING" && ["SUCCESS", "PARTIALLY_REFUNDED"].includes(p.status) && p.refundedAmount < p.amount && (
                     <Button size="sm" variant="outline" onClick={() => { setRefundPayment(p); setRefundAmount(String(p.amount - p.refundedAmount)); }}>
                       بازپرداخت به کیف پول

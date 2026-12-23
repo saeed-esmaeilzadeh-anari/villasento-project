@@ -9,9 +9,12 @@ export async function GET(req: Request) {
   const base = new URL(getPaymentCallbackUrl()).origin;
   try {
     const result = await processZarinPalCallback(authority, status);
+    const paymentStatus = result.sandbox
+      ? (result.success ? "sandbox-success" : "sandbox-failed")
+      : (result.success ? "success" : "failed");
     const target = result.purpose === "WALLET_TOPUP" || result.creditedToWallet
-      ? new URL(`/account?tab=wallet&payment=${result.success ? "success" : "failed"}`, base)
-      : new URL(`/account?tab=bookings&payment=${result.success ? "success" : "failed"}`, base);
+      ? new URL(`/account?tab=wallet&payment=${paymentStatus}`, base)
+      : new URL(`/account?tab=bookings&payment=${paymentStatus}`, base);
     target.searchParams.set("transaction", result.paymentId);
     return NextResponse.redirect(target);
   } catch (error) {

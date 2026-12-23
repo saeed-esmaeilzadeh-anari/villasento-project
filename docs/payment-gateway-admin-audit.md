@@ -9,7 +9,7 @@
 - The environment used to create a payment is persisted through the existing gateway classification (`ZARINPAL_SANDBOX` / `ZARINPAL`). Callback verification uses that persisted environment rather than whichever environment the administrator has selected later.
 - Disabling the gateway blocks new payment requests but does not prevent verification of an already-created transaction.
 - Sandbox callback verification remains server-side and its existing `SANDBOX_SUCCESS` path has no wallet, booking, commission, payout, or revenue side effects.
-- A production runtime rejects Sandbox mode. Use a separate staging deployment for hosted Sandbox tests.
+- The live production hostname rejects Sandbox mode. Hosted Sandbox is permitted only on an explicitly isolated staging deployment with PAYMENT_RUNTIME_ENV=staging, PAYMENT_ALLOW_SANDBOX_IN_STAGING=true, and PAYMENT_STAGING_HOST exactly matching the callback hostname. Never set these flags on the live production deployment.
 
 ## Payment entry-point inventory
 

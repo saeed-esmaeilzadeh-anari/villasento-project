@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useRoute } from "@/lib/router";
 
 type Atmosphere = "calm" | "soft" | "full";
 
@@ -24,23 +23,36 @@ function atmosphereFor(path: string): Atmosphere {
   return "soft";
 }
 
+/** Reads the hash route the same way the root page does: "#/path?query". */
+function readHashRoute(): { path: string; params: URLSearchParams } {
+  const raw = window.location.hash.replace(/^#/, "") || "/";
+  const [path, ...query] = raw.split("?");
+  return { path: path || "/", params: new URLSearchParams(query.join("?")) };
+}
+
 /**
- * Sets the site atmosphere on <html> after mount. Next routes use the pathname;
- * views shown on "/" use the hash route. Renders nothing.
+ * Sets the site atmosphere on <html> from the current route. Next routes use the
+ * pathname; views on "/" use the hash route, read directly so the first paint is right.
+ * Renders nothing.
  */
 export function AtmosphereSync() {
   const pathname = usePathname() ?? "/";
-  const route = useRoute();
 
   useEffect(() => {
-    const path = pathname === "/" ? route.path : pathname;
-    const root = document.documentElement;
-    root.dataset.atmosphere = atmosphereFor(path);
-    const tone: string | undefined =
-      path === "/search" ? TONE_BY_TYPE[route.params.get("tt") ?? ""] : undefined;
-    if (tone) root.dataset.tt = tone;
-    else delete root.dataset.tt;
-  }, [pathname, route]);
+    const apply = () => {
+      const route = readHashRoute();
+      const path = pathname === "/" ? route.path : pathname;
+      const root = document.documentElement;
+      root.dataset.atmosphere = atmosphereFor(path);
+      const tone: string | undefined =
+        path === "/search" ? TONE_BY_TYPE[route.params.get("tt") ?? ""] : undefined;
+      if (tone) root.dataset.tt = tone;
+      else delete root.dataset.tt;
+    };
+    apply();
+    window.addEventListener("hashchange", apply);
+    return () => window.removeEventListener("hashchange", apply);
+  }, [pathname]);
 
   return null;
 }

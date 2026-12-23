@@ -4,6 +4,7 @@ import { cache } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
+import { AtmosphereSync } from "@/components/site/AtmosphereSync";
 import { GoogleAnalyticsTracker } from "@/components/analytics/GoogleAnalyticsTracker";
 import { GrowthFunnelTracker } from "@/components/analytics/GrowthFunnelTracker";
 import { RetargetingEventTracker } from "@/components/analytics/RetargetingEventTracker";
@@ -170,6 +171,7 @@ export default function RootLayout({
       <body className="vs-app-atmosphere antialiased bg-background text-foreground font-sans min-h-screen">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <QueryProvider>
+          <AtmosphereSync />
           {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}
           <GrowthFunnelTracker />
           <RetargetingEventTracker />

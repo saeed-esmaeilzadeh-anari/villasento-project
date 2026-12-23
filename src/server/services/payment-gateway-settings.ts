@@ -92,14 +92,14 @@ export async function savePaymentGatewayConfig(user: SafeUser, input: Partial<St
   const previous = await getPaymentGatewayConfigPrivate();
   const next: StoredConfig = { ...previous, ...input, updatedAt: new Date().toISOString() };
   if (next.mode !== "sandbox" && next.mode !== "production") throw badRequest("محیط پرداخت نامعتبر است");
-  if (next.mode === "sandbox" && !isSandboxRuntimeAllowed(next.callbackBaseUrl)) throw badRequest("Sandbox فقط در توسعه محلی یا Staging مجاز است؛ محیط Production اصلی نمی‌تواند Sandbox را فعال کند");
+  if (next.enabled && next.mode === "sandbox" && !isSandboxRuntimeAllowed(next.callbackBaseUrl)) throw badRequest("Sandbox فقط در توسعه محلی یا Staging مجاز است؛ محیط Production اصلی نمی‌تواند Sandbox را فعال کند");
   if (!Number.isSafeInteger(next.timeoutSeconds) || next.timeoutSeconds < 5 || next.timeoutSeconds > 60) throw badRequest("مهلت پاسخ باید بین ۵ تا ۶۰ ثانیه باشد");
   if (!Number.isSafeInteger(next.minimumAmount) || !Number.isSafeInteger(next.maximumAmount) || next.minimumAmount < 1 || next.maximumAmount < next.minimumAmount) throw badRequest("محدوده مبلغ پرداخت معتبر نیست");
   for (const [label, url] of [["نشانی بازگشت", next.callbackBaseUrl], ["نشانی API", next.apiBaseUrl], ["نشانی پرداخت", next.paymentBaseUrl]] as const) {
     if (url) { try { const parsed = new URL(url); if (!["https:", "http:"].includes(parsed.protocol)) throw new Error(); } catch { throw badRequest(label + " معتبر نیست"); } }
   }
-  if (next.mode === "sandbox" && !next.sandboxMerchantId.trim()) throw badRequest("شناسه پذیرنده Sandbox را وارد کنید");
-  if (next.mode === "production" && !next.productionMerchantId.trim()) throw badRequest("شناسه پذیرنده Production را وارد کنید");
+  if (next.enabled && next.mode === "sandbox" && !next.sandboxMerchantId.trim()) throw badRequest("شناسه پذیرنده Sandbox را وارد کنید");
+  if (next.enabled && next.mode === "production" && !next.productionMerchantId.trim()) throw badRequest("شناسه پذیرنده Production را وارد کنید");
   if (next.mode === "production" && process.env.NODE_ENV === "production" && !next.callbackBaseUrl.startsWith("https://")) throw badRequest("نشانی بازگشت در Production باید HTTPS باشد");
   const rowValue = encrypt(next);
   await db.systemSetting.upsert({ where: { key: KEY }, create: { key: KEY, value: rowValue }, update: { value: rowValue } });

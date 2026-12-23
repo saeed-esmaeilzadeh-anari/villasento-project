@@ -4,10 +4,9 @@ import { badRequest, forbidden, notFound } from "../http";
 import { audit } from "../audit";
 import type { SafeUser } from "../session";
 import { requestZarinPalPayment, verifyZarinPalPayment, getPaymentCallbackUrl, getZarinPalMode, getZarinPalPaymentUrl } from "./zarinpal";
+import { getPaymentGatewayConfigPrivate } from "./payment-gateway-settings";
 
 const CURRENCY = "IRT";
-const TOPUP_MIN = () => Number.parseInt(process.env.WALLET_MIN_TOPUP_AMOUNT || "10000", 10);
-const TOPUP_MAX = () => Number.parseInt(process.env.WALLET_MAX_TOPUP_AMOUNT || "100000000", 10);
 const isAdmin = (role: string) => role === "ADMIN" || role === "SUPER_ADMIN";
 const assertMoney = (amount: number) => { if (!Number.isSafeInteger(amount) || amount <= 0) throw badRequest("مبلغ باید عدد صحیح و بزرگ‌تر از صفر باشد"); };
 const assertAdmin = (user: SafeUser) => { if (!isAdmin(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند"); };
@@ -63,14 +62,14 @@ async function startProviderPayment(input: {
 }) {
   assertMoney(input.amount);
   if (!input.idempotencyKey || input.idempotencyKey.length > 100) throw badRequest("شناسه یکتای درخواست نامعتبر است");
-  const mode = getZarinPalMode();
+  const mode = await getZarinPalMode();
   const gateway = mode === "sandbox" ? "ZARINPAL_SANDBOX" : "ZARINPAL";
   const existing = await db.financialPayment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
     if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose || existing.bookingId !== (input.bookingId ?? null)) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
     if (existing.gateway !== gateway) throw badRequest("محیط این درخواست پرداخت با محیط فعلی متفاوت است؛ برای پرداخت جدید دوباره تلاش کنید");
     if (existing.authority && existing.status === "PENDING") {
-      return { paymentId: existing.id, authority: existing.authority, redirectUrl: getZarinPalPaymentUrl(existing.authority, mode), amount: existing.amount, idempotent: true, mode };
+      return { paymentId: existing.id, authority: existing.authority, redirectUrl: await getZarinPalPaymentUrl(existing.authority, mode), amount: existing.amount, idempotent: true, mode };
     }
     if (existing.status === "SUCCESS" || existing.status === "SANDBOX_SUCCESS") {
       return { paymentId: existing.id, authority: existing.authority, redirectUrl: null, amount: existing.amount, idempotent: true, mode };
@@ -83,7 +82,7 @@ async function startProviderPayment(input: {
   }});
   try {
     const started = await requestZarinPalPayment({
-      amountToman: payment.amount, callbackUrl: getPaymentCallbackUrl(), description: input.description,
+      amountToman: payment.amount, callbackUrl: await getPaymentCallbackUrl(), description: input.description, mode,
       mobile: input.user.phone, email: input.user.email,
     });
     await db.financialPayment.update({ where: { id: payment.id }, data: { authority: started.authority, providerCode: started.providerCode } });
@@ -98,7 +97,8 @@ async function startProviderPayment(input: {
 
 export async function startWalletTopup(user: SafeUser, amount: number, idempotencyKey: string) {
   assertMoney(amount);
-  const min = TOPUP_MIN(), max = TOPUP_MAX();
+  const gatewaySettings = await getPaymentGatewayConfigPrivate();
+  const min = gatewaySettings.minimumAmount, max = gatewaySettings.maximumAmount;
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 1 || max < min) throw new Error("Wallet top-up limits are invalid");
   if (amount < min || amount > max) throw badRequest(`مبلغ شارژ باید بین ${min.toLocaleString("fa-IR")} و ${max.toLocaleString("fa-IR")} تومان باشد`);
   const wallet = await ensureWallet(user.id);
@@ -124,17 +124,12 @@ async function notifyUser(userId: string, title: string, body: string, link = "/
 
 export async function processZarinPalCallback(authority: string, status: string) {
   if (!authority || authority.length > 128) throw badRequest("شناسه درگاه نامعتبر است");
-  const mode = getZarinPalMode();
   const payment = await db.financialPayment.findUnique({ where: { authority }, include: { booking: { include: { property: true } } } });
   if (!payment) throw notFound("تراکنش پرداخت یافت نشد");
 
-  const isSandboxPayment = payment.gateway === "ZARINPAL_SANDBOX" ||
-    (payment.gateway === "ZARINPAL" && mode === "sandbox");
+  const isSandboxPayment = payment.gateway === "ZARINPAL_SANDBOX";
   if (payment.gateway !== "ZARINPAL" && payment.gateway !== "ZARINPAL_SANDBOX") {
     throw badRequest("این تراکنش متعلق به درگاه زرین‌پال نیست");
-  }
-  if (payment.gateway === "ZARINPAL_SANDBOX" && mode !== "sandbox") {
-    throw badRequest("تراکنش آزمایشی فقط در محیط Sandbox قابل تأیید است");
   }
 
   if (payment.status === "SANDBOX_SUCCESS") {
@@ -251,6 +246,7 @@ export async function getWalletDashboard(user: SafeUser, input: {
     ...(input.status ? { status: input.status } : {}),
     ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
   };
+  const gatewaySettings = await getPaymentGatewayConfigPrivate();
   const [transactions, total, totals] = await Promise.all([
     db.walletTransaction.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
     db.walletTransaction.count({ where }),
@@ -261,7 +257,7 @@ export async function getWalletDashboard(user: SafeUser, input: {
     summary: { totalCredits: totals._sum.creditAmount ?? 0, totalDebits: totals._sum.debitAmount ?? 0 },
     transactions,
     pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
-    limits: { minimum: TOPUP_MIN(), maximum: TOPUP_MAX(), suggested: [100000, 200000, 500000, 1000000, 2000000] },
+    limits: { minimum: gatewaySettings.minimumAmount, maximum: gatewaySettings.maximumAmount, suggested: [100000, 200000, 500000, 1000000, 2000000] },
   };
 }
 

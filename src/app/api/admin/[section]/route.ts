@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handler, ok, parseBody, badRequest } from "@/server/http";
+import { handler, ok, parseBody, badRequest, forbidden } from "@/server/http";
 import { requireUser } from "@/server/session";
 import * as Admin from "@/server/services/admin";
 import * as Stats from "@/server/services/stats";
@@ -16,6 +16,7 @@ import * as SeoFixes from "@/server/seo-autopilot/fixes";
 import * as Growth from "@/server/growth/service";
 import { limitOrThrow } from "@/server/rateLimit";
 import { z } from "zod";
+import { getPaymentGatewayConfigPublic, savePaymentGatewayConfig } from "@/server/services/payment-gateway-settings";
 
 type Ctx = { params: Promise<{ section: string }> };
 
@@ -46,6 +47,10 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "cms": return ok({ items: await Content.adminCmsPages(user) });
     case "regions": return ok(await Regions.adminListRegions(user, sp.get("q") ?? undefined));
     case "settings": return ok(await Admin.getSettings(user));
+    case "payment-gateway": {
+      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");
+      return ok(await getPaymentGatewayConfigPublic());
+    }
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));
@@ -99,6 +104,15 @@ const actionSchema = z.object({
   url: z.string().max(500).optional(),
   feedPath: z.string().max(120).optional(),
   values: z.record(z.string(), z.string()).optional(),
+  mode: z.enum(["sandbox", "production"]).optional(),
+  sandboxMerchantId: z.string().max(200).optional(),
+  productionMerchantId: z.string().max(200).optional(),
+  apiBaseUrl: z.string().max(500).optional(),
+  paymentBaseUrl: z.string().max(500).optional(),
+  callbackBaseUrl: z.string().max(500).optional(),
+  timeoutSeconds: z.number().int().min(5).max(60).optional(),
+  minimumAmount: z.number().int().positive().optional(),
+  maximumAmount: z.number().int().positive().optional(),
 });
 
 /** POST /api/admin/[section] — action dispatch */
@@ -109,6 +123,19 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const id = body.id ?? "";
 
   switch (section) {
+    case "payment-gateway": {
+      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");
+      if (body.action === "test") {
+        const config = await getPaymentGatewayConfigPublic();
+        const configured = config.enabled && (config.mode === "sandbox" ? config.sandboxConfigured : config.productionConfigured);
+        return ok({ success: Boolean(configured), mode: config.mode, message: configured ? "تنظیمات پایه کامل است؛ هیچ تراکنشی ایجاد نشد." : "درگاه غیرفعال است یا شناسه پذیرنده محیط انتخاب‌شده تنظیم نشده است." });
+      }
+      if (body.action === "save") {
+        const { action: _action, ...patch } = body;
+        return ok(await savePaymentGatewayConfig(user, patch));
+      }
+      break;
+    }
     case "properties": {
       if (body.action === "set-status") return ok(await Admin.setListingStatus(user, id, body.to ?? body.status!, body.reason, body.featured));
       if (body.action === "approve") return ok(await Admin.setListingStatus(user, id, "PUBLISHED"));

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Save, Loader2 } from "lucide-react";
+import { Save, Loader2, CreditCard, ShieldCheck, FlaskConical, Globe2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 type SettingsMap = Record<string, string>;
@@ -125,6 +125,112 @@ const GROUPS: { title: string; keys: SettingField[] }[] = [
     ],
   },
 ];
+
+
+type GatewaySettings = {
+  enabled: boolean; mode: "sandbox" | "production";
+  sandboxConfigured: boolean; productionConfigured: boolean; activeMerchantMasked: string;
+  apiBaseUrl: string; paymentBaseUrl: string; callbackBaseUrl: string;
+  timeoutSeconds: number; minimumAmount: number; maximumAmount: number;
+  updatedAt: string; encryptionReady: boolean; productionRuntime: boolean; sandboxAllowed: boolean;
+};
+
+function PaymentGatewaySettingsCard() {
+  const qc = useQueryClient();
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: ["admin-payment-gateway"],
+    queryFn: () => api.get<GatewaySettings>("/api/admin/payment-gateway"),
+  });
+  const [mode, setMode] = useState<"sandbox" | "production">("sandbox");
+  const [enabled, setEnabled] = useState(true);
+  const [sandboxMerchantId, setSandboxMerchantId] = useState("");
+  const [productionMerchantId, setProductionMerchantId] = useState("");
+  const [apiBaseUrl, setApiBaseUrl] = useState("");
+  const [paymentBaseUrl, setPaymentBaseUrl] = useState("");
+  const [callbackBaseUrl, setCallbackBaseUrl] = useState("");
+  const [timeoutSeconds, setTimeoutSeconds] = useState("15");
+  const [minimumAmount, setMinimumAmount] = useState("10000");
+  const [maximumAmount, setMaximumAmount] = useState("100000000");
+  const [tested, setTested] = useState<string | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    setMode(data.mode); setEnabled(data.enabled);
+    setApiBaseUrl(data.apiBaseUrl); setPaymentBaseUrl(data.paymentBaseUrl);
+    setCallbackBaseUrl(data.callbackBaseUrl);
+    setTimeoutSeconds(String(data.timeoutSeconds));
+    setMinimumAmount(String(data.minimumAmount)); setMaximumAmount(String(data.maximumAmount));
+  }, [data]);
+  const save = useMutation({
+    mutationFn: () => api.post<GatewaySettings>("/api/admin/payment-gateway", {
+      action: "save", mode, enabled,
+      ...(sandboxMerchantId.trim() ? { sandboxMerchantId: sandboxMerchantId.trim() } : {}),
+      ...(productionMerchantId.trim() ? { productionMerchantId: productionMerchantId.trim() } : {}),
+      apiBaseUrl, paymentBaseUrl, callbackBaseUrl,
+      timeoutSeconds: Number(timeoutSeconds), minimumAmount: Number(minimumAmount), maximumAmount: Number(maximumAmount),
+    }),
+    onSuccess: () => { toast.success("تنظیمات امن درگاه ذخیره شد"); setSandboxMerchantId(""); setProductionMerchantId(""); setTested(null); qc.invalidateQueries({ queryKey: ["admin-payment-gateway"] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const test = useMutation({
+    mutationFn: () => api.post<{success:boolean;message:string}>("/api/admin/payment-gateway", { action: "test" }),
+    onSuccess: (r) => { setTested(r.message); if (r.success) toast.success(r.message); else toast.warning(r.message); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const blockedSandbox = Boolean(data && !data.sandboxAllowed && mode === "sandbox" && enabled);
+  return (
+    <section className="overflow-hidden rounded-3xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 p-5">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary/10 text-primary"><CreditCard className="h-5 w-5" /></span>
+          <div><h3 className="font-black">مدیریت درگاه پرداخت زرین‌پال</h3><p className="mt-1 text-xs text-muted-foreground">پیکربندی متمرکز، رمزگذاری‌شده و سمت سرور</p></div>
+        </div>
+        <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${mode === "sandbox" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{mode === "sandbox" ? "محیط آزمایشی" : "محیط واقعی"}</span>
+      </div>
+      {isLoading ? <div className="p-5"><Skeleton className="h-36 rounded-2xl" /></div> : (
+        <div className="space-y-5 p-5">
+          <div className="grid gap-3 md:grid-cols-2">
+            <button type="button" onClick={() => { setMode("sandbox"); setTested(null); }} className={`rounded-2xl border p-4 text-right transition ${mode === "sandbox" ? "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500/30" : "hover:bg-muted/50"}`}>
+              <div className="mb-2 flex items-center gap-2 font-black"><FlaskConical className="h-4 w-4" /> Sandbox · آزمایشی</div>
+              <p className="text-xs leading-6 text-muted-foreground">برای توسعه و تست درگاه؛ تراکنش‌ها نباید اثر مالی واقعی داشته باشند.</p>
+              <p className="mt-2 text-[11px] font-bold">{data?.sandboxConfigured ? "شناسه پذیرنده ثبت شده" : "شناسه پذیرنده ثبت نشده"}</p>
+            </button>
+            <button type="button" onClick={() => { setMode("production"); setTested(null); }} className={`rounded-2xl border p-4 text-right transition ${mode === "production" ? "border-emerald-600 bg-emerald-500/5 ring-1 ring-emerald-600/30" : "hover:bg-muted/50"}`}>
+              <div className="mb-2 flex items-center gap-2 font-black"><Globe2 className="h-4 w-4" /> Production · واقعی</div>
+              <p className="text-xs leading-6 text-muted-foreground">پرداخت واقعی کاربران؛ فقط پس از تکمیل پذیرندگی و بررسی عملیاتی فعال شود.</p>
+              <p className="mt-2 text-[11px] font-bold">{data?.productionConfigured ? "شناسه پذیرنده ثبت شده" : "شناسه پذیرنده ثبت نشده"}</p>
+            </button>
+          </div>
+          {blockedSandbox && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-6 text-destructive">Sandbox در این محیط مجاز نیست. برای میزبانی آزمایشی، Staging مستقل با PAYMENT_RUNTIME_ENV=staging، PAYMENT_ALLOW_SANDBOX_IN_STAGING=true و PAYMENT_STAGING_HOST دقیقاً برابر دامنه Callback تنظیم کنید.</div>}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
+            <div><p className="text-sm font-bold">وضعیت درگاه</p><p className="text-[11px] text-muted-foreground">درگاه غیرفعال، درخواست پرداخت جدید نمی‌پذیرد.</p></div>
+            <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled(v => !v)} className={`relative h-7 w-12 rounded-full transition ${enabled ? "bg-primary" : "bg-muted-foreground/30"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${enabled ? "right-1" : "left-1"}`} /></button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5"><Label>شناسه پذیرنده Sandbox</Label><Input dir="ltr" type="password" autoComplete="new-password" placeholder={data?.sandboxConfigured ? "برای حفظ امنیت، مقدار ذخیره‌شده مخفی است" : "Merchant ID آزمایشی"} value={sandboxMerchantId} onChange={e => setSandboxMerchantId(e.target.value)} /><p className="text-[10px] text-muted-foreground">برای تغییر شناسه، مقدار جدید را وارد کنید؛ مقدار فعلی به مرورگر ارسال نمی‌شود.</p></div>
+            <div className="space-y-1.5"><Label>شناسه پذیرنده Production</Label><Input dir="ltr" type="password" autoComplete="new-password" placeholder={data?.productionConfigured ? "برای حفظ امنیت، مقدار ذخیره‌شده مخفی است" : "Merchant ID واقعی"} value={productionMerchantId} onChange={e => setProductionMerchantId(e.target.value)} /><p className="text-[10px] text-muted-foreground">کلید واقعی فقط روی سرور ذخیره و رمزگذاری می‌شود.</p></div>
+            <div className="space-y-1.5"><Label>نشانی API (اختیاری)</Label><Input dir="ltr" placeholder="خالی = آدرس استاندارد محیط انتخاب‌شده" value={apiBaseUrl} onChange={e => setApiBaseUrl(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>نشانی انتقال به درگاه (اختیاری)</Label><Input dir="ltr" placeholder="خالی = آدرس استاندارد محیط انتخاب‌شده" value={paymentBaseUrl} onChange={e => setPaymentBaseUrl(e.target.value)} /></div>
+            <div className="space-y-1.5 md:col-span-2"><Label>دامنه بازگشت پرداخت</Label><Input dir="ltr" placeholder="https://www.vilasento.ir" value={callbackBaseUrl} onChange={e => setCallbackBaseUrl(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>مهلت ارتباط (ثانیه)</Label><Input type="number" min="5" max="60" dir="ltr" value={timeoutSeconds} onChange={e => setTimeoutSeconds(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>حداقل شارژ کیف پول (تومان)</Label><Input type="number" dir="ltr" value={minimumAmount} onChange={e => setMinimumAmount(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>حداکثر مبلغ پرداخت (تومان)</Label><Input type="number" dir="ltr" value={maximumAmount} onChange={e => setMaximumAmount(e.target.value)} /></div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+            <Button disabled={save.isPending || blockedSandbox || !data?.encryptionReady} onClick={() => {
+              if (mode === "production" && !window.confirm("توجه: با فعال‌سازی Production، پرداخت واقعی کاربران انجام می‌شود. از صحت Merchant ID و نشانی بازگشت HTTPS مطمئن هستید؟")) return;
+              save.mutate();
+            }}><Save className="ml-2 h-4 w-4" />{save.isPending ? "در حال ذخیره..." : "ذخیره تنظیمات درگاه"}</Button>
+            <Button type="button" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}><ShieldCheck className="ml-2 h-4 w-4" />{test.isPending ? "بررسی..." : "بررسی پیکربندی"}</Button>
+            <Button type="button" variant="ghost" onClick={() => { setSandboxMerchantId(""); setProductionMerchantId(""); refetch(); }}><RefreshCw className="ml-2 h-4 w-4" />بازیابی</Button>
+          </div>
+          {!data?.encryptionReady && <p className="text-xs text-destructive">برای ذخیره امن شناسه‌ها، متغیر PAYMENT_CONFIG_ENCRYPTION_KEY با حداقل ۳۲ کاراکتر (یا AUTH_SECRET معتبر) باید در محیط سرور تنظیم شود.</p>}
+          {tested && <p className="rounded-xl bg-muted p-3 text-xs leading-6">{tested}</p>}
+          <div className="flex items-start gap-2 rounded-xl border p-3 text-[11px] leading-6 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>شناسه‌ها به‌صورت رمزگذاری‌شده در دیتابیس نگهداری می‌شوند و مقدار خام آن‌ها در API تنظیمات یا رابط کاربری بازگردانده نمی‌شود. «بررسی پیکربندی» هیچ پرداخت واقعی یا آزمایشی ایجاد نمی‌کند.</span></div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function SettingsSection() {
   const qc = useQueryClient();

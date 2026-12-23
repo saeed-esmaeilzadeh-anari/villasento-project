@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCcw, Wallet, Receipt, CheckCircle2, RotateCcw, Ban, Unlock } from "lucide-react";
+import { AlertTriangle, RefreshCcw, Wallet, Receipt, CheckCircle2, RotateCcw, Ban, Unlock, FlaskConical, Globe2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDateTime, money, faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+
+type GatewayStatus = { mode: "sandbox" | "production"; enabled: boolean; sandboxAllowed: boolean; sandboxConfigured: boolean; productionConfigured: boolean };
 
 type FinanceData = {
   summary: {
@@ -35,6 +37,7 @@ export function FinanceSection() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const queryClient = useQueryClient();
+  const gatewayQuery = useQuery({ queryKey: ["admin-payment-gateway"], queryFn: () => api.get<GatewayStatus>("/api/admin/payment-gateway"), retry: 1 });
   const query = useQuery({
     queryKey: ["admin-finance", search],
     queryFn: () => api.get<FinanceData>(`/api/admin/finance?q=${encodeURIComponent(search)}`),
@@ -88,6 +91,15 @@ export function FinanceSection() {
           </Button>
         </div>
       </div>
+
+      {gatewayQuery.data && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-xs">
+        <span className="font-bold">محیط فعال درگاه زرین‌پال</span>
+        <span className={gatewayQuery.data.mode === "sandbox" ? "inline-flex items-center gap-2 rounded-full bg-amber-500/10 px-3 py-1.5 font-bold text-amber-700" : "inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5 font-bold text-emerald-700"}>
+          {gatewayQuery.data.mode === "sandbox" ? <FlaskConical className="h-3.5 w-3.5" /> : <Globe2 className="h-3.5 w-3.5" />}
+          {gatewayQuery.data.mode === "sandbox" ? "Sandbox · آزمایشی" : "Production · واقعی"}
+          · {gatewayQuery.data.enabled ? "فعال" : "غیرفعال"}
+        </span>
+      </div>}
 
       {query.isLoading ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/40" /> :
        query.isError ? <div className="rounded-xl border border-destructive/30 p-4 text-sm">دریافت گزارش مالی ناموفق بود.</div> : data && <>

@@ -106,7 +106,11 @@ export async function setSetting(key: string, value: string) {
 export async function getAllSettings(): Promise<Record<string, string>> {
   const rows = await db.systemSetting.findMany();
   const out: Record<string, string> = { ...SETTING_DEFAULTS };
-  for (const r of rows) out[r.key] = r.value;
+  for (const r of rows) {
+    // Encrypted payment credentials are intentionally excluded from generic settings payloads.
+    if (r.key.startsWith("payment.gateway.")) continue;
+    out[r.key] = r.value;
+  }
   return out;
 }
 

@@ -246,6 +246,7 @@ export async function getWalletDashboard(user: SafeUser, input: {
     ...(input.status ? { status: input.status } : {}),
     ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
   };
+  const gatewaySettings = await getPaymentGatewayConfigPrivate();
   const [transactions, total, totals] = await Promise.all([
     db.walletTransaction.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
     db.walletTransaction.count({ where }),
@@ -256,7 +257,7 @@ export async function getWalletDashboard(user: SafeUser, input: {
     summary: { totalCredits: totals._sum.creditAmount ?? 0, totalDebits: totals._sum.debitAmount ?? 0 },
     transactions,
     pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
-    limits: { minimum: TOPUP_MIN(), maximum: TOPUP_MAX(), suggested: [100000, 200000, 500000, 1000000, 2000000] },
+    limits: { minimum: gatewaySettings.minimumAmount, maximum: gatewaySettings.maximumAmount, suggested: [100000, 200000, 500000, 1000000, 2000000] },
   };
 }
 

@@ -36,6 +36,7 @@ assert.match(gatewaySettingsView, /مدیریت درگاه پرداخت زرین
 assert.match(gatewaySettingsView, /Sandbox · آزمایشی/);
 assert.match(gatewaySettingsView, /Production · واقعی/);
 assert.match(gatewaySettingsView, /api\/admin\/payment-gateway/);
+assert.match(financeView, /محیط فعال درگاه زرین‌پال/);
 assert.match(service, /gateway = mode === "sandbox" \? "ZARINPAL_SANDBOX" : "ZARINPAL"/);
 assert.match(service, /status: "SANDBOX_SUCCESS"/);
 assert.match(service, /creditedToWallet: false/);

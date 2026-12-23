@@ -72,7 +72,7 @@ export async function getPaymentGatewayConfigPublic() {
     callbackBaseUrl: c.callbackBaseUrl, timeoutSeconds: c.timeoutSeconds,
     minimumAmount: c.minimumAmount, maximumAmount: c.maximumAmount,
     updatedAt: c.updatedAt,
-    encryptionReady: Boolean(process.env.PAYMENT_CONFIG_ENCRYPTION_KEY?.trim() || process.env.AUTH_SECRET?.trim()),
+    encryptionReady: (process.env.PAYMENT_CONFIG_ENCRYPTION_KEY?.trim() || process.env.AUTH_SECRET?.trim() || "").length >= 32,
     productionRuntime: process.env.NODE_ENV === "production",
   };
 }

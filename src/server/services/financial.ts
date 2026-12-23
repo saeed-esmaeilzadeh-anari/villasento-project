@@ -63,14 +63,14 @@ async function startProviderPayment(input: {
 }) {
   assertMoney(input.amount);
   if (!input.idempotencyKey || input.idempotencyKey.length > 100) throw badRequest("شناسه یکتای درخواست نامعتبر است");
-  const mode = getZarinPalMode();
+  const mode = await getZarinPalMode();
   const gateway = mode === "sandbox" ? "ZARINPAL_SANDBOX" : "ZARINPAL";
   const existing = await db.financialPayment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
     if (existing.userId !== input.user.id || existing.amount !== input.amount || existing.purpose !== input.purpose || existing.bookingId !== (input.bookingId ?? null)) throw badRequest("شناسه درخواست قبلاً برای تراکنش دیگری استفاده شده است");
     if (existing.gateway !== gateway) throw badRequest("محیط این درخواست پرداخت با محیط فعلی متفاوت است؛ برای پرداخت جدید دوباره تلاش کنید");
     if (existing.authority && existing.status === "PENDING") {
-      return { paymentId: existing.id, authority: existing.authority, redirectUrl: getZarinPalPaymentUrl(existing.authority, mode), amount: existing.amount, idempotent: true, mode };
+      return { paymentId: existing.id, authority: existing.authority, redirectUrl: await getZarinPalPaymentUrl(existing.authority, mode), amount: existing.amount, idempotent: true, mode };
     }
     if (existing.status === "SUCCESS" || existing.status === "SANDBOX_SUCCESS") {
       return { paymentId: existing.id, authority: existing.authority, redirectUrl: null, amount: existing.amount, idempotent: true, mode };
@@ -83,7 +83,7 @@ async function startProviderPayment(input: {
   }});
   try {
     const started = await requestZarinPalPayment({
-      amountToman: payment.amount, callbackUrl: getPaymentCallbackUrl(), description: input.description,
+      amountToman: payment.amount, callbackUrl: await getPaymentCallbackUrl(), description: input.description,
       mobile: input.user.phone, email: input.user.email,
     });
     await db.financialPayment.update({ where: { id: payment.id }, data: { authority: started.authority, providerCode: started.providerCode } });
@@ -132,9 +132,6 @@ export async function processZarinPalCallback(authority: string, status: string)
     (payment.gateway === "ZARINPAL" && mode === "sandbox");
   if (payment.gateway !== "ZARINPAL" && payment.gateway !== "ZARINPAL_SANDBOX") {
     throw badRequest("این تراکنش متعلق به درگاه زرین‌پال نیست");
-  }
-  if (payment.gateway === "ZARINPAL_SANDBOX" && mode !== "sandbox") {
-    throw badRequest("تراکنش آزمایشی فقط در محیط Sandbox قابل تأیید است");
   }
 
   if (payment.status === "SANDBOX_SUCCESS") {

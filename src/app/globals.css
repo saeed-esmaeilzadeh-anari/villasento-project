@@ -1322,9 +1322,9 @@ body {
   --vs-atmo-axis: rgb(217 189 124 / 0.08);
 }
 /* Transaction tint on search results: AtmosphereSync sets data-tt from the tt filter. */
-:root[data-tt="sale"] { --vs-tt-tint: color-mix(in srgb, var(--user-primary) 12%, transparent); }
-:root[data-tt="rent"] { --vs-tt-tint: color-mix(in srgb, var(--muted-foreground) 14%, transparent); }
-:root[data-tt="stay"] { --vs-tt-tint: color-mix(in srgb, var(--gold-bg) 13%, transparent); }
+:root[data-tt="sale"] { --vs-tt-tint: color-mix(in srgb, var(--user-primary) 18%, transparent); }
+:root[data-tt="rent"] { --vs-tt-tint: color-mix(in srgb, var(--muted-foreground) 16%, transparent); }
+:root[data-tt="stay"] { --vs-tt-tint: color-mix(in srgb, var(--gold-bg) 18%, transparent); }
 
 .vs-app-atmosphere {
   background-color: var(--background);
@@ -1332,7 +1332,7 @@ body {
   background-image:
     radial-gradient(66rem 40rem at 100% -10%, var(--vs-atmo-sun), transparent 70%),
     radial-gradient(46rem 30rem at 0% 38%, var(--vs-atmo-glow), transparent 72%),
-    radial-gradient(60rem 24rem at 50% 0%, var(--vs-tt-tint), transparent 72%),
+    linear-gradient(180deg, var(--vs-tt-tint), transparent 20rem),
     linear-gradient(180deg, color-mix(in srgb, var(--background) 96%, var(--card)), var(--background) 72%);
 }
 :root[data-atmosphere="calm"] .vs-app-atmosphere {
@@ -1345,7 +1345,7 @@ body {
     linear-gradient(180deg, transparent, var(--vs-atmo-axis) 40%, transparent),
     radial-gradient(66rem 40rem at 100% -10%, var(--vs-atmo-sun), transparent 70%),
     radial-gradient(46rem 30rem at 0% 38%, var(--vs-atmo-glow), transparent 72%),
-    radial-gradient(60rem 24rem at 50% 0%, var(--vs-tt-tint), transparent 72%),
+    linear-gradient(180deg, var(--vs-tt-tint), transparent 20rem),
     linear-gradient(180deg, color-mix(in srgb, var(--background) 96%, var(--card)), var(--background) 72%);
   background-size: 100% 1px, 1px 44rem, auto, auto, auto, auto;
   background-position: 0 14rem, 50% 0, 0 0, 0 0, 0 0, 0 0;

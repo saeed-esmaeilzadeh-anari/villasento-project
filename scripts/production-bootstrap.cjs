@@ -1020,32 +1020,221 @@ const FINANCIAL_INDEXES_SQL = [
   'CREATE INDEX IF NOT EXISTS "WalletTransaction_type_status_createdAt_idx" ON "WalletTransaction" ("type", "status", "createdAt")',
 ];
 const FINANCIAL_TABLE_NAMES = ["Wallet", "FinancialPayment", "WalletTransaction"];
+const FINANCIAL_EXPECTED_COLUMNS = {
+  Wallet: ["id", "userId", "balance", "currency", "status", "createdAt", "updatedAt"],
+  FinancialPayment: [
+    "id", "userId", "bookingId", "amount", "currency", "purpose", "status", "gateway",
+    "authority", "refId", "providerCode", "providerMessage", "failureReason", "idempotencyKey",
+    "refundedAmount", "verifiedAt", "createdAt", "updatedAt",
+  ],
+  WalletTransaction: [
+    "id", "walletId", "userId", "type", "creditAmount", "debitAmount", "balanceBefore",
+    "balanceAfter", "currency", "status", "financialPaymentId", "bookingId", "description",
+    "idempotencyKey", "createdById", "createdAt",
+  ],
+};
+
+// These fields cannot be safely reconstructed when absent from a populated legacy
+// table. Bootstrap must stop rather than inventing ownership, amount or ledger values.
+const FINANCIAL_REQUIRED_COLUMNS = {
+  Wallet: ["id", "userId"],
+  FinancialPayment: ["id", "userId", "amount", "purpose", "gateway"],
+  WalletTransaction: ["id", "walletId", "userId", "type", "balanceBefore", "balanceAfter", "description"],
+};
+
+// Only additive fields whose meaning is safe to backfill are eligible for automatic repair.
+const FINANCIAL_ADDITIVE_COLUMNS = {
+  Wallet: {
+    balance: "INTEGER NOT NULL DEFAULT 0",
+    currency: "TEXT NOT NULL DEFAULT 'IRT'",
+    status: "TEXT NOT NULL DEFAULT 'ACTIVE'",
+    createdAt: "DATETIME",
+    updatedAt: "DATETIME",
+  },
+  FinancialPayment: {
+    bookingId: "TEXT",
+    currency: "TEXT NOT NULL DEFAULT 'IRT'",
+    status: "TEXT NOT NULL DEFAULT 'PENDING'",
+    authority: "TEXT",
+    refId: "TEXT",
+    providerCode: "INTEGER",
+    providerMessage: "TEXT",
+    failureReason: "TEXT",
+    idempotencyKey: "TEXT",
+    refundedAmount: "INTEGER NOT NULL DEFAULT 0",
+    verifiedAt: "DATETIME",
+    createdAt: "DATETIME",
+    updatedAt: "DATETIME",
+  },
+  WalletTransaction: {
+    creditAmount: "INTEGER NOT NULL DEFAULT 0",
+    debitAmount: "INTEGER NOT NULL DEFAULT 0",
+    currency: "TEXT NOT NULL DEFAULT 'IRT'",
+    status: "TEXT NOT NULL DEFAULT 'POSTED'",
+    financialPaymentId: "TEXT",
+    bookingId: "TEXT",
+    idempotencyKey: "TEXT",
+    createdById: "TEXT",
+    createdAt: "DATETIME",
+  },
+};
+
+const FINANCIAL_TABLES_SQL = [
+  'CREATE TABLE IF NOT EXISTS "Wallet" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, "balance" INTEGER NOT NULL DEFAULT 0, ' +
+    '"currency" TEXT NOT NULL DEFAULT \'IRT\', "status" TEXT NOT NULL DEFAULT \'ACTIVE\', ' +
+    '"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "Wallet_userId_key" UNIQUE ("userId"), ' +
+    'CONSTRAINT "Wallet_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "FinancialPayment" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, "userId" TEXT NOT NULL, "bookingId" TEXT, "amount" INTEGER NOT NULL, ' +
+    '"currency" TEXT NOT NULL DEFAULT \'IRT\', "purpose" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT \'PENDING\', ' +
+    '"gateway" TEXT NOT NULL DEFAULT \'ZARINPAL\', "authority" TEXT, "refId" TEXT, "providerCode" INTEGER, ' +
+    '"providerMessage" TEXT, "failureReason" TEXT, "idempotencyKey" TEXT NOT NULL, "refundedAmount" INTEGER NOT NULL DEFAULT 0, ' +
+    '"verifiedAt" DATETIME, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL, ' +
+    'CONSTRAINT "FinancialPayment_authority_key" UNIQUE ("authority"), ' +
+    'CONSTRAINT "FinancialPayment_idempotencyKey_key" UNIQUE ("idempotencyKey"), ' +
+    'CONSTRAINT "FinancialPayment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
+    'CONSTRAINT "FinancialPayment_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
+  ')',
+  'CREATE TABLE IF NOT EXISTS "WalletTransaction" (' +
+    '"id" TEXT NOT NULL PRIMARY KEY, "walletId" TEXT NOT NULL, "userId" TEXT NOT NULL, "type" TEXT NOT NULL, ' +
+    '"creditAmount" INTEGER NOT NULL DEFAULT 0, "debitAmount" INTEGER NOT NULL DEFAULT 0, ' +
+    '"balanceBefore" INTEGER NOT NULL, "balanceAfter" INTEGER NOT NULL, "currency" TEXT NOT NULL DEFAULT \'IRT\', ' +
+    '"status" TEXT NOT NULL DEFAULT \'POSTED\', "financialPaymentId" TEXT, "bookingId" TEXT, ' +
+    '"description" TEXT NOT NULL, "idempotencyKey" TEXT NOT NULL, "createdById" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ' +
+    'CONSTRAINT "WalletTransaction_idempotencyKey_key" UNIQUE ("idempotencyKey"), ' +
+    'CONSTRAINT "WalletTransaction_walletId_fkey" FOREIGN KEY ("walletId") REFERENCES "Wallet" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
+    'CONSTRAINT "WalletTransaction_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
+    'CONSTRAINT "WalletTransaction_financialPaymentId_fkey" FOREIGN KEY ("financialPaymentId") REFERENCES "FinancialPayment" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, ' +
+    'CONSTRAINT "WalletTransaction_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE RESTRICT ON UPDATE CASCADE' +
+  ')',
+];
+
+const FINANCIAL_INDEXES_SQL = [
+  'CREATE UNIQUE INDEX IF NOT EXISTS "Wallet_userId_key" ON "Wallet" ("userId")',
+  'CREATE INDEX IF NOT EXISTS "Wallet_status_idx" ON "Wallet" ("status")',
+  'CREATE UNIQUE INDEX IF NOT EXISTS "FinancialPayment_authority_key" ON "FinancialPayment" ("authority")',
+  'CREATE UNIQUE INDEX IF NOT EXISTS "FinancialPayment_idempotencyKey_key" ON "FinancialPayment" ("idempotencyKey")',
+  'CREATE INDEX IF NOT EXISTS "FinancialPayment_userId_createdAt_idx" ON "FinancialPayment" ("userId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "FinancialPayment_bookingId_status_idx" ON "FinancialPayment" ("bookingId", "status")',
+  'CREATE INDEX IF NOT EXISTS "FinancialPayment_purpose_status_createdAt_idx" ON "FinancialPayment" ("purpose", "status", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "FinancialPayment_status_createdAt_idx" ON "FinancialPayment" ("status", "createdAt")',
+  'CREATE UNIQUE INDEX IF NOT EXISTS "WalletTransaction_idempotencyKey_key" ON "WalletTransaction" ("idempotencyKey")',
+  'CREATE INDEX IF NOT EXISTS "WalletTransaction_walletId_createdAt_idx" ON "WalletTransaction" ("walletId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "WalletTransaction_userId_createdAt_idx" ON "WalletTransaction" ("userId", "createdAt")',
+  'CREATE INDEX IF NOT EXISTS "WalletTransaction_financialPaymentId_idx" ON "WalletTransaction" ("financialPaymentId")',
+  'CREATE INDEX IF NOT EXISTS "WalletTransaction_bookingId_idx" ON "WalletTransaction" ("bookingId")',
+  'CREATE INDEX IF NOT EXISTS "WalletTransaction_type_status_createdAt_idx" ON "WalletTransaction" ("type", "status", "createdAt")',
+];
 
 async function ensureFinancialSchema(client, databasePath) {
-  const current = await getTableNames(client);
-  const missing = FINANCIAL_TABLE_NAMES.filter((name) => !current.has(name));
-  if (!missing.length) {
+  const currentTables = await getTableNames(client);
+  const missingTables = FINANCIAL_TABLE_NAMES.filter((name) => !currentTables.has(name));
+  const missingColumns = {};
+  const unsafeMissingColumns = [];
+
+  for (const tableName of FINANCIAL_TABLE_NAMES) {
+    if (!currentTables.has(tableName)) continue;
+    const columns = await getTableColumns(client, tableName);
+    const missing = FINANCIAL_EXPECTED_COLUMNS[tableName].filter((name) => !columns.has(name));
+    if (missing.length) missingColumns[tableName] = missing;
+    for (const columnName of missing) {
+      if (!Object.prototype.hasOwnProperty.call(FINANCIAL_ADDITIVE_COLUMNS[tableName], columnName)) {
+        unsafeMissingColumns.push(tableName + "." + columnName);
+      }
+    }
+    for (const columnName of FINANCIAL_REQUIRED_COLUMNS[tableName]) {
+      if (!columns.has(columnName)) unsafeMissingColumns.push(tableName + "." + columnName);
+    }
+  }
+
+  if (unsafeMissingColumns.length) {
+    const details = [...new Set(unsafeMissingColumns)].join(", ");
+    console.error("[VILASENTO_DB_BOOTSTRAP] Financial schema has non-reconstructable columns: " + details);
+    throw new Error("Financial schema requires manual review; refusing to invent financial or ownership data for: " + details);
+  }
+
+  const hasAdditiveDrift = Object.values(missingColumns).some((columns) => columns.length > 0);
+  if (!missingTables.length && !hasAdditiveDrift) {
     await client.$executeRawUnsafe(
       'INSERT OR IGNORE INTO "Wallet" ("id","userId","balance","currency","status","createdAt","updatedAt") ' +
       'SELECT \'wallet_\' || lower(hex(randomblob(16))), "id", 0, \'IRT\', \'ACTIVE\', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM "User"'
     );
-    return { migrated: false };
+    for (const statement of FINANCIAL_INDEXES_SQL) await client.$executeRawUnsafe(statement);
+    return { migrated: false, repairedColumns: [] };
   }
-  const backup = await createSafetyBackup(databasePath, "pre-financial-schema-v1");
-  console.log("[VILASENTO_DB_BOOTSTRAP] Financial schema missing " + missing.join(", ") +
-    "; safety backup " + (backup.created ? "created" : "already exists") + " at " + backup.path);
+
+  const backup = await createSafetyBackup(databasePath, "pre-financial-schema-v2");
+  const repairSummary = [
+    ...missingTables.map((name) => "table:" + name),
+    ...Object.entries(missingColumns).flatMap(([tableName, columns]) => columns.map((name) => tableName + "." + name)),
+  ];
+  console.log(
+    "[VILASENTO_DB_BOOTSTRAP] Financial schema repair required (" + repairSummary.join(", ") +
+    "); safety backup " + (backup.created ? "created" : "already exists") + " at " + backup.path
+  );
+
   await client.$transaction(async (tx) => {
+    // Creating all three tables is idempotent; existing tables and rows remain untouched.
     for (const statement of FINANCIAL_TABLES_SQL) await tx.$executeRawUnsafe(statement);
+
+    for (const [tableName, columns] of Object.entries(missingColumns)) {
+      for (const columnName of columns) {
+        const definition = FINANCIAL_ADDITIVE_COLUMNS[tableName][columnName];
+        await tx.$executeRawUnsafe(
+          'ALTER TABLE "' + tableName + '" ADD COLUMN "' + columnName + '" ' + definition
+        );
+      }
+    }
+
+    // Fill only metadata/default fields. Legacy payment amounts, owners and ledger balances
+    // are never guessed or rewritten.
+    await tx.$executeRawUnsafe('UPDATE "Wallet" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL');
+    await tx.$executeRawUnsafe('UPDATE "Wallet" SET "updatedAt" = CURRENT_TIMESTAMP WHERE "updatedAt" IS NULL');
+    await tx.$executeRawUnsafe(
+      'UPDATE "FinancialPayment" SET "idempotencyKey" = \'legacy-financial-payment:\' || "id" ' +
+      'WHERE "idempotencyKey" IS NULL OR trim("idempotencyKey") = \'\''
+    );
+    await tx.$executeRawUnsafe(
+      'UPDATE "FinancialPayment" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL'
+    );
+    await tx.$executeRawUnsafe(
+      'UPDATE "FinancialPayment" SET "updatedAt" = CURRENT_TIMESTAMP WHERE "updatedAt" IS NULL'
+    );
+    await tx.$executeRawUnsafe(
+      'UPDATE "WalletTransaction" SET "idempotencyKey" = \'legacy-wallet-transaction:\' || "id" ' +
+      'WHERE "idempotencyKey" IS NULL OR trim("idempotencyKey") = \'\''
+    );
+    await tx.$executeRawUnsafe(
+      'UPDATE "WalletTransaction" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL'
+    );
+
     for (const statement of FINANCIAL_INDEXES_SQL) await tx.$executeRawUnsafe(statement);
     await tx.$executeRawUnsafe(
       'INSERT OR IGNORE INTO "Wallet" ("id","userId","balance","currency","status","createdAt","updatedAt") ' +
       'SELECT \'wallet_\' || lower(hex(randomblob(16))), "id", 0, \'IRT\', \'ACTIVE\', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM "User"'
     );
   }, { maxWait: 30000, timeout: 60000 });
-  const after = await getTableNames(client);
-  const stillMissing = FINANCIAL_TABLE_NAMES.filter((name) => !after.has(name));
-  if (stillMissing.length) throw new Error("Financial schema incomplete: " + stillMissing.join(", "));
-  return { migrated: true };
+
+  const afterTables = await getTableNames(client);
+  const stillMissingTables = FINANCIAL_TABLE_NAMES.filter((name) => !afterTables.has(name));
+  const stillMissingColumns = [];
+  for (const tableName of FINANCIAL_TABLE_NAMES) {
+    if (!afterTables.has(tableName)) continue;
+    const columns = await getTableColumns(client, tableName);
+    for (const columnName of FINANCIAL_EXPECTED_COLUMNS[tableName]) {
+      if (!columns.has(columnName)) stillMissingColumns.push(tableName + "." + columnName);
+    }
+  }
+  if (stillMissingTables.length || stillMissingColumns.length) {
+    throw new Error(
+      "Financial schema repair incomplete; missing tables: " + stillMissingTables.join(", ") +
+      "; missing columns: " + stillMissingColumns.join(", ")
+    );
+  }
+  return { migrated: true, repairedColumns: repairSummary };
 }
 
 /**

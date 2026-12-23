@@ -47,7 +47,10 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     case "cms": return ok({ items: await Content.adminCmsPages(user) });
     case "regions": return ok(await Regions.adminListRegions(user, sp.get("q") ?? undefined));
     case "settings": return ok(await Admin.getSettings(user));
-    case "payment-gateway": {\n      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");\n      return ok(await getPaymentGatewayConfigPublic());\n    }
+    case "payment-gateway": {
+      if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");
+      return ok(await getPaymentGatewayConfigPublic());
+    }
     case "audit": return ok({ items: await Admin.getAuditLogs(user, sp.get("q") ?? undefined) });
     case "verifications": return ok({ items: await Verification.adminListVerifications(user, sp.get("status") ?? "ALL") });
     case "signals": return ok(await Signals.riskScan(user, { limit: Number(sp.get("limit") ?? 60) || 60 }));

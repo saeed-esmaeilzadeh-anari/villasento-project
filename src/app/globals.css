@@ -165,7 +165,7 @@ html[data-radius="l"] { --radius: 1.1rem; }
   --secondary: oklch(0.955 0.012 120);
   --secondary-foreground: oklch(0.32 0.05 160);
   --muted: oklch(0.955 0.006 100);
-  --muted-foreground: oklch(0.5 0.015 140);
+  --muted-foreground: oklch(0.47 0.015 140);
   --accent: oklch(0.94 0.03 95);
   --accent-foreground: oklch(0.35 0.07 60);
   --destructive: oklch(0.577 0.245 27.325);

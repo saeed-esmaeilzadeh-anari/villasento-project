@@ -173,7 +173,7 @@ function PaymentGatewaySettingsCard() {
   });
   const test = useMutation({
     mutationFn: () => api.post<{success:boolean;message:string}>("/api/admin/payment-gateway", { action: "test" }),
-    onSuccess: (r) => { setTested(r.message); r.success ? toast.success(r.message) : toast.warning(r.message); },
+    onSuccess: (r) => { setTested(r.message); if (r.success) toast.success(r.message); else toast.warning(r.message); },
     onError: (e) => toast.error((e as Error).message),
   });
   const blockedSandbox = Boolean(data && !data.sandboxAllowed && mode === "sandbox" && enabled);

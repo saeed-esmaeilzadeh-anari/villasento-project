@@ -98,6 +98,7 @@ export function HomeView() {
           />
           <div className="vs-hero-shade" />
           <div className="vs-hero-light" />
+          <div className="vs-hero-axes" aria-hidden="true" />
           <svg className="vs-hero-leaves" viewBox="0 0 220 130"><ellipse cx="20" cy="18" rx="26" ry="9" transform="rotate(35 20 18)" /><ellipse cx="62" cy="12" rx="26" ry="9" transform="rotate(-20 62 12)" /><ellipse cx="96" cy="34" rx="26" ry="9" transform="rotate(28 96 34)" /><ellipse cx="44" cy="48" rx="26" ry="9" transform="rotate(70 44 48)" /><ellipse cx="140" cy="14" rx="26" ry="9" transform="rotate(5 140 14)" /><ellipse cx="18" cy="76" rx="26" ry="9" transform="rotate(-40 18 76)" /><ellipse cx="84" cy="66" rx="26" ry="9" transform="rotate(48 84 66)" /><ellipse cx="172" cy="30" rx="26" ry="9" transform="rotate(40 172 30)" /><ellipse cx="52" cy="104" rx="26" ry="9" transform="rotate(15 52 104)" /><ellipse cx="120" cy="52" rx="26" ry="9" transform="rotate(-35 120 52)" /></svg>
         </div>
 

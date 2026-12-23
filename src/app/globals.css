@@ -1539,8 +1539,8 @@ body {
   pointer-events: none;
   content: "";
   opacity: 0.22;
-  background-image: radial-gradient(rgb(217 189 124 / 0.55) 0.65px, transparent 0.8px);
-  background-size: 19px 19px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23d9bd7c' stroke-opacity='.5' stroke-width='.8'%3E%3Cpath d='M18 18H78V78H18Z'/%3E%3Cpath d='M48 5.6L90.4 48L48 90.4L5.6 48Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 96px 96px;
   mask-image: radial-gradient(ellipse at 8% 0%, #000 0%, transparent 58%);
 }
 .vs-site-footer > div {
@@ -1648,9 +1648,16 @@ body {
 @media(min-width:768px){.vs-hero-shade{background:linear-gradient(0deg,var(--background),transparent 6rem),linear-gradient(270deg,color-mix(in srgb,var(--hero-deep) 93%,transparent),color-mix(in srgb,var(--hero-deep) 84%,transparent) 52%,color-mix(in srgb,var(--hero-deep) 25%,transparent))}}
 .vs-hero-light{mix-blend-mode:screen;opacity:.85;background:radial-gradient(ellipse 55% 70% at 0 0,rgb(232 183 96/.55),transparent 70%),repeating-linear-gradient(62deg,transparent 0 5rem,rgb(217 189 124/.13) 7rem,transparent 9rem 13rem);-webkit-mask-image:linear-gradient(90deg,#000 15%,transparent 55%);mask-image:linear-gradient(90deg,#000 15%,transparent 55%)}
 .dark .vs-hero-light{opacity:.45}
+/* Hero: the chaharbagh axes as hairlines that fade toward the edges. */
+.vs-hero-axes{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,rgb(217 189 124/.2) 25%,rgb(217 189 124/.2) 75%,transparent) 0 46%/100% 1px no-repeat,linear-gradient(180deg,transparent,rgb(217 189 124/.18) 30%,rgb(217 189 124/.18) 70%,transparent) 50% 0/1px 100% no-repeat}
+.dark .vs-hero-axes{opacity:.6}
 .vs-hero-leaves{position:absolute;top:0;left:0;width:min(26rem,60%);fill:var(--hero-deep);opacity:.5;filter:blur(7px);pointer-events:none}
 .vs-home-search{margin-top:-4.5rem}
 .vs-home-page{--vs-ivory:#f8f6f0;--vs-tint:color-mix(in srgb,var(--user-primary) 5%,#f8f6f0);background:var(--vs-ivory);overflow-x:clip}
 .dark .vs-home-page{--vs-ivory:var(--background);--vs-tint:color-mix(in srgb,var(--user-primary) 11%,var(--background))}
 .vs-home-sections>section:nth-child(even):not([class*="rounded"]){background:var(--vs-tint);box-shadow:0 0 0 100vmax var(--vs-tint);clip-path:inset(-1.5rem -100vmax)}
 .vs-daily-stay-wrap{--warm:color-mix(in srgb,#b99754 11%,var(--vs-ivory));background:var(--warm);box-shadow:0 0 0 100vmax var(--warm);clip-path:inset(0 -100vmax);padding-bottom:1.75rem}
+
+/* Signature level: the khatam tile on the 404 page (the footer uses the same tile). */
+.vs-signature{position:relative;isolation:isolate}
+.vs-signature::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.16;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23d9bd7c' stroke-opacity='.5' stroke-width='.8'%3E%3Cpath d='M18 18H78V78H18Z'/%3E%3Cpath d='M48 5.6L90.4 48L48 90.4L5.6 48Z'/%3E%3C/g%3E%3C/svg%3E");background-size:96px 96px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 50% 45%,#000 0%,transparent 70%)}

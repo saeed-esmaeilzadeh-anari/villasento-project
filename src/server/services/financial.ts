@@ -147,8 +147,8 @@ export async function processZarinPalCallback(authority: string, status: string)
     return { paymentId: payment.id, purpose: payment.purpose, success: false, sandbox: isSandboxPayment, creditedToWallet: false, alreadyProcessed: true };
   }
 
-  // Callback query parameters are never proof of payment. Always verify against
-  // the provider using the stored amount and the payment's recorded environment.
+  // Callback query parameters are never proof of payment. Even Status=NOK is
+  // sent through server-side verification; the stored amount and environment win.
   const verified = await verifyZarinPalPayment(authority, payment.amount, isSandboxPayment ? "sandbox" : "production");
   if (!verified.ok) {
     await db.financialPayment.updateMany({

@@ -23,6 +23,18 @@ assert.match(provider, /currency: "IRT"/);
 assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/v4\/payment/);
 assert.match(provider, /https:\/\/payment\.zarinpal\.com\/pg\/StartPay/);
 assert.match(provider, /code === 100 \|\| code === 101/);
+assert.match(provider, /ZARINPAL_SANDBOX_MERCHANT_ID/);
+assert.match(service, /gateway = mode === "sandbox" \? "ZARINPAL_SANDBOX" : "ZARINPAL"/);
+assert.match(service, /status: "SANDBOX_SUCCESS"/);
+assert.match(service, /creditedToWallet: false/);
+assert.match(service, /verifyZarinPalPayment\(authority, payment.amount, isSandboxPayment \? "sandbox" : "production"\)/);
+assert.match(service, /payment.status === "SANDBOX_SUCCESS"/);
+assert.match(callback, /sandbox-success/);
+assert.match(bootstrap, /FINANCIAL_EXPECTED_COLUMNS/);
+assert.match(bootstrap, /getTableColumns\(client, tableName\)/);
+assert.match(bootstrap, /pre-financial-schema-v2/);
+assert.match(financeView, /زرین‌پال آزمایشی · بدون اثر مالی/);
+
 assert.match(service, /status: \{ in: \["PENDING", "PROCESSING"\] \}/);
 assert.match(service, /idempotencyKey: `payment:/);
 assert.match(service, /balance: \{ gte: input\.amount \}/);

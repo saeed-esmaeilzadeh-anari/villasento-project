@@ -1,4 +1,4 @@
-import { handler, ok, parseBody } from "@/server/http";
+import { handler, ok, parseBody, forbidden } from "@/server/http";
 import { requireUser } from "@/server/session";
 import { getPaymentGatewayConfigPublic, savePaymentGatewayConfig } from "@/server/services/payment-gateway-settings";
 import { z } from "zod";
@@ -19,7 +19,7 @@ const schema = z.object({
 
 export const GET = handler(async () => {
   const user = await requireUser();
-  if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw new Error("دسترسی غیرمجاز");
+  if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) throw forbidden("فقط مدیران سامانه دسترسی دارند");
   return ok(await getPaymentGatewayConfigPublic());
 });
 

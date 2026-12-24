@@ -35,6 +35,15 @@ const required = {
   growthShareLink: ["findUnique", "create", "findMany", "update"],
   growthCampaignDaily: ["upsert", "findMany", "groupBy"],
   growthEventDaily: ["upsert", "findMany"],
+  marketingLead: ["findMany", "findUnique", "count", "create", "update", "groupBy"],
+  marketingConsent: ["findMany", "create", "count"],
+  leadHistoryEvent: ["findMany", "create"],
+  marketingTemplate: ["findMany", "findUnique", "create", "update"],
+  marketingCampaign: ["findMany", "findUnique", "create", "update", "count"],
+  campaignRecipient: ["findMany", "create", "updateMany", "count"],
+  outboundMessage: ["findMany", "create", "update", "updateMany", "count"],
+  messageSuppression: ["findMany", "findUnique", "upsert", "delete"],
+  leadOpportunity: ["findMany", "findUnique", "create", "update"],
 };
 const requiredLinuxEngines = [
   "libquery_engine-debian-openssl-3.0.x.so.node",
@@ -86,7 +95,7 @@ try {
   }
 
   if (standalone || deployRoot) {
-    for (const file of ["server.js", "server-next.js", "production-bootstrap.cjs", "growth-bootstrap.cjs"]) {
+    for (const file of ["server.js", "server-next.js", "production-bootstrap.cjs", "growth-bootstrap.cjs", "marketing-bootstrap.cjs"]) {
       if (!fs.existsSync(path.join(runtimeRoot, file))) {
         throw new Error("Standalone startup file is missing: " + path.join(runtimeRoot, file));
       }
@@ -104,7 +113,7 @@ try {
   console.log(
     "[PRISMA_CLIENT_VERIFY] OK — Prisma " + actualVersion +
     "; " + (standalone ? "standalone" : deployRoot ? "deploy-root" : "project") +
-    " includes support + Growth delegates and Linux engines."
+    " includes support + Growth + marketing delegates and Linux engines."
   );
   console.log("[PRISMA_CLIENT_VERIFY] Resolved client: " + resolvedClient);
 } catch (error) {

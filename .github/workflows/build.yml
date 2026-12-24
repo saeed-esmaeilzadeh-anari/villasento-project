@@ -46,6 +46,10 @@ jobs:
         run: |
           mkdir -p prisma/db
           npx prisma db push --skip-generate
+      - name: Run consent-based marketing CRM regressions
+        run: npm run test:marketing
+      - name: Run marketing SQLite bootstrap regressions
+        run: npm run test:marketing-bootstrap
       - name: Run article CRUD and accommodation editing regression guards
         run: npm run test:article-stays-regressions
       - name: Run property video compatibility tests

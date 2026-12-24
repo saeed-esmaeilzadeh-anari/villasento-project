@@ -14,6 +14,7 @@ const prismaClientDir = path.join(projectRoot, "node_modules", "@prisma", "clien
 const generatedPrismaDir = path.join(projectRoot, "node_modules", ".prisma", "client");
 const bootstrapSource = path.join(projectRoot, "scripts", "production-bootstrap.cjs");
 const growthBootstrapSource = path.join(projectRoot, "growth-bootstrap.cjs");
+const marketingBootstrapSource = path.join(projectRoot, "scripts", "marketing-bootstrap.cjs");
 
 const deployDir = process.env.STANDALONE_DEPLOY_DIR
   ? path.resolve(projectRoot, process.env.STANDALONE_DEPLOY_DIR)
@@ -28,12 +29,24 @@ const SERVER_WRAPPER = [
   'const path = require("node:path");',
   'const { bootstrapProductionServer } = require("./production-bootstrap.cjs");',
   'const { runGrowthBootstrap } = require("./growth-bootstrap.cjs");',
+  'const { bootstrapMarketingSchema } = require("./marketing-bootstrap.cjs");',
   "",
   'process.env.NODE_ENV = "production";',
   "process.chdir(__dirname);",
   "",
   "bootstrapProductionServer()",
-  "  .then((result) => runGrowthBootstrap(result.databasePath))",
+  "  .then(async (result) => {",
+  "    await runGrowthBootstrap(result.databasePath);",
+  "    await bootstrapMarketingSchema(result.databasePath).catch((error) => {",
+  "      // Marketing is an optional admin module: never take the public site down",
+  "      // when CRM schema migration is blocked. The failure remains explicit in logs.",
+  "      console.error(",
+  '        "[MARKETING_BOOTSTRAP] CRM unavailable; main site will continue:",',
+  "        error && error.stack ? error.stack : error",
+  "      );",
+  "    });",
+  "    return result;",
+  "  })",
   "  .then(() => {",
   '    require(path.join(__dirname, "server-next.js"));',
   "  })",
@@ -112,6 +125,7 @@ async function main() {
   await fs.copyFile(generatedServer, path.join(standaloneDir, "server-next.js"));
   await fs.copyFile(bootstrapSource, path.join(standaloneDir, "production-bootstrap.cjs"));
   await fs.copyFile(growthBootstrapSource, path.join(standaloneDir, "growth-bootstrap.cjs"));
+  await fs.copyFile(marketingBootstrapSource, path.join(standaloneDir, "marketing-bootstrap.cjs"));
   await fs.writeFile(generatedServer, SERVER_WRAPPER, "utf8");
 
   await fs.mkdir(deployDir, { recursive: true });
@@ -141,6 +155,7 @@ async function main() {
     "server-next.js",
     "production-bootstrap.cjs",
     "growth-bootstrap.cjs",
+    "marketing-bootstrap.cjs",
     "node_modules/@prisma/client",
     "node_modules/.prisma/client",
     ".next/static",
@@ -168,7 +183,7 @@ async function main() {
   console.log("Upload folder: " + standaloneDir);
   console.log("Local deploy root: " + deployDir);
   console.log("Build ID: " + buildId);
-  console.log("Included: Prisma Client 6.19.3, Linux engines, automatic SQLite startup migration.");
+  console.log("Included: Prisma Client 6.19.3, Linux engines, automatic Support/Growth/Marketing SQLite startup schema checks.");
   console.log("Excluded: .env, db/, uploads/, tmp/ and .next/cache (build-time only).");
 }
 

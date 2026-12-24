@@ -26,7 +26,7 @@ export default function MarketingUnsubscribePage() {
   useEffect(() => {
     try {
       const t = new URLSearchParams(window.location.search).get("t");
-      if (t) setToken(t.slice(0, 30));
+      if (t) setToken(t.slice(0, 43));
     } catch {
       /* non-browser context */
     }

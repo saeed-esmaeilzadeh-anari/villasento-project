@@ -40,8 +40,8 @@ export async function getMarketingAutomationSettings(): Promise<MarketingAutomat
     realSendEnabled: (realSendEnabled ?? MARKETING_SETTING_DEFAULTS.realSendEnabled) === "true",
     ratePerMinute: clampInt(rate, 20, 1, 120),
     maxAttempts: clampInt(attempts, 3, 1, 5),
-    quietStartHour: clampInt(qStart, 9, 0, 23),
-    quietEndHour: clampInt(qEnd, 21, 0, 23),
+    quietStartHour: clampInt(qStart, 21, 0, 23),
+    quietEndHour: clampInt(qEnd, 9, 0, 23),
     frequencyCapPerDay: clampInt(freq, 1, 1, 10),
   };
 }

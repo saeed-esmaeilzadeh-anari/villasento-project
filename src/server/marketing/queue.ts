@@ -46,6 +46,12 @@ export async function processQueue(now = new Date()): Promise<QueueRunResult> {
     return result;
   }
 
+  const unsubscribeSecret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim();
+  if (!unsubscribeSecret || Buffer.byteLength(unsubscribeSecret, "utf8") < 32) {
+    result.reason = "UNSUBSCRIBE_SECRET_NOT_CONFIGURED";
+    return result;
+  }
+
   if (isQuietHour(now, settings.quietStartHour, settings.quietEndHour)) {
     result.quietHours = true;
     result.reason = "QUIET_HOURS_TEHRAN";
@@ -253,10 +259,13 @@ export async function processQueue(now = new Date()): Promise<QueueRunResult> {
 }
 
 function unsubscribeUrlFor(phoneE164: string): string {
-  // Deterministic HMAC-style token; MARKETING_UNSUBSCRIBE_SECRET should be
+  // Deterministic HMAC-SHA256 token; MARKETING_UNSUBSCRIBE_SECRET should be
   // set in production (documented in .env.example). Determinism keeps links
   // in already-sent messages valid across restarts.
-  const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim() || "vilasento-marketing-default";
+  const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim();
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    throw new Error("MARKETING_UNSUBSCRIBE_SECRET must contain at least 32 UTF-8 bytes");
+  }
   const token = unsubscribeToken(phoneE164, secret);
   const base = process.env.NEXT_PUBLIC_SITE_URL?.trim()?.replace(/\/+$/, "") || "https://www.vilasento.ir";
   return `${base}/marketing/unsubscribe?t=${token}`;

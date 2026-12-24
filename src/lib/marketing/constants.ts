@@ -212,8 +212,8 @@ export const MARKETING_SETTING_DEFAULTS = {
   queueEnabled: "true",
   ratePerMinute: "20",
   maxAttempts: "3",
-  quietStartHour: "9",
-  quietEndHour: "21",
+  quietStartHour: "21",
+  quietEndHour: "9",
   frequencyCapPerDay: "1",
   realSendEnabled: "false",
 } as const;

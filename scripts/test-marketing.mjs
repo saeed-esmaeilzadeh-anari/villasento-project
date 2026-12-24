@@ -89,6 +89,7 @@ check("SMS body capped at 480", render.buildMessageBody("x".repeat(600), "", {},
 const tok1 = render.unsubscribeToken("+989123456789", "s1");
 check("unsubscribe token deterministic", tok1 === render.unsubscribeToken("+989123456789", "s1"));
 check("unsubscribe token differs by secret/phone", tok1 !== render.unsubscribeToken("+989123456789", "s2") && tok1 !== render.unsubscribeToken("+989987654321", "s1"));
+check("unsubscribe token uses a 43-character HMAC-SHA256 digest", tok1.length === 43, String(tok1.length));
 check("unsubscribe token verifies", render.verifyUnsubscribeToken("+989123456789", "s1", tok1));
 check("unsubscribe token rejects forgery", !render.verifyUnsubscribeToken("+989123456789", "s1", tok1.slice(0, 13) + "x"));
 
@@ -106,16 +107,18 @@ check("meta sanitizer drops unknown keys", !("hacker" in sanitized));
 
 // quiet hours (pure, fixed dates)
 const { isQuietHour } = await import("../src/lib/marketing/config.ts");
-check("quiet hours: 14:00 Tehran inside 9-21",
-  isQuietHour(new Date("2026-12-24T10:30:00Z"), 9, 21) === true); // 14:00 Tehran
-check("quiet hours: 05:00 Tehran outside 9-21",
-  isQuietHour(new Date("2026-12-24T01:30:00Z"), 9, 21) === false); // 05:00 Tehran
+check("quiet hours: 14:00 Tehran outside 21-9",
+  isQuietHour(new Date("2026-12-24T10:30:00Z"), 21, 9) === false); // 14:00 Tehran
+check("quiet hours: 05:00 Tehran inside 21-9",
+  isQuietHour(new Date("2026-12-24T01:30:00Z"), 21, 9) === true); // 05:00 Tehran
 check("quiet hours: wrap midnight 22-6 (23:30 Tehran quiet)",
   isQuietHour(new Date("2026-12-24T20:00:00Z"), 22, 6) === true);
 check("quiet hours: wrap midnight (08:00 Tehran not quiet)",
   isQuietHour(new Date("2026-12-24T04:30:00Z"), 22, 6) === false);
 check("quiet hours: degenerate window (start==end) never quiet",
   isQuietHour(new Date("2026-12-24T10:30:00Z"), 9, 9) === false);
+check("automation quiet defaults are 21:00–09:00 Tehran",
+  /quietStartHour: "21"[\s\S]*quietEndHour: "9"/.test(await read("/src/lib/marketing/constants.ts")));
 
 // ── 2) Source-level wiring checks ──────────────────────────────
 const schema = await read("/prisma/schema.prisma");
@@ -134,6 +137,9 @@ check("LeadOpportunity has NO phone column (anti-harvesting by design)", (() => 
 check("LeadOpportunity unique (platform, url)", /@@unique\(\[sourcePlatform, externalUrl\]\)/.test(schema));
 
 const queueSrc = await read("/src/server/marketing/queue.ts");
+check("dedicated marketing page hydrates session with fetchMe", /fetchMe\(\)/.test(await read("/src/views/marketing/MarketingShell.tsx")));
+check("unsubscribe tokens use HMAC-SHA256", (await read("/src/lib/marketing/render.ts")).includes("createHmac(\"sha256\""));
+check("queue fails closed without a strong unsubscribe secret", queueSrc.includes("UNSUBSCRIBE_SECRET_NOT_CONFIGURED"));
 check("queue re-checks consent immediately before send", queueSrc.includes("hasValidConsent"));
 check("queue marks unconfigured provider as SKIPPED (never fake-sent)", queueSrc.includes("PROVIDER_UNCONFIGURED"));
 check("queue uses exponential backoff", queueSrc.includes("Math.pow(2, attempts)"));
@@ -168,13 +174,17 @@ const adminRouteSrc = await read("/src/app/api/admin/marketing/route.ts");
 check("admin route rate-limits approval + import", adminRouteSrc.includes("mkt-approve:") && adminRouteSrc.includes("mkt-import:"));
 check("public subscribe route requires consent flag", (await read("/src/app/api/marketing/subscribe/route.ts")).includes("CONSENT_REQUIRED"));
 check("unsubscribe route verifies token", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes("verifyUnsubscribeToken"));
+check("unsubscribe route requires 43-character HMAC token", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes(".length(43)"));
+check("Kavenegar real sends require explicit provider opt-in", (await read("/src/server/marketing/providers.ts")).includes("provider !== \"kavenegar\""));
 
 // ── 3) DB-backed flow tests (isolated temp DB) ─────────────────
 const tmpDb = path.join(os.tmpdir(), `villasento-mkt-test-${process.pid}-${Date.now()}.db`);
 process.env.DATABASE_URL = "file:" + tmpDb;
 delete process.env.KAVENEGAR_API_KEY;
+delete process.env.KAVENEGAR_SENDER;
+delete process.env.MARKETING_SMS_PROVIDER;
 delete process.env.WHATSAPP_CLOUD_TOKEN;
-process.env.MARKETING_UNSUBSCRIBE_SECRET = "test-secret";
+process.env.MARKETING_UNSUBSCRIBE_SECRET = "test-marketing-secret-32-bytes-minimum";
 execSync("npx prisma db push --skip-generate --accept-data-loss", {
   cwd: process.cwd(),
   env: { ...process.env, DATABASE_URL: "file:" + tmpDb },
@@ -192,6 +202,16 @@ try {
   // DB flow tests don't depend on the wall-clock Tehran hour.
   await settingsMod.setSetting("marketing.queue.quietStartHour", "0");
   await settingsMod.setSetting("marketing.queue.quietEndHour", "0");
+
+  // A real or demo queue must not run without a configured signing secret:
+  // every marketing message needs a working opt-out link.
+  const queueMod = await import("../src/server/marketing/queue.ts");
+  const savedUnsubscribeSecret = process.env.MARKETING_UNSUBSCRIBE_SECRET;
+  delete process.env.MARKETING_UNSUBSCRIBE_SECRET;
+  const noSecretTick = await queueMod.processQueue();
+  check("queue fails closed when unsubscribe signing secret is missing",
+    noSecretTick.reason === "UNSUBSCRIBE_SECRET_NOT_CONFIGURED", JSON.stringify(noSecretTick));
+  process.env.MARKETING_UNSUBSCRIBE_SECRET = savedUnsubscribeSecret;
 
   const SUPER = { id: "u-super", role: "SUPER_ADMIN", phone: "09120000001", fullName: "Super" };
   const ADMIN = { id: "u-admin", role: "ADMIN", phone: "09120000002", fullName: "Admin" };
@@ -336,8 +356,14 @@ try {
     msgs3.length >= 1 && msgs3.every((m) => m.status === "SKIPPED" && m.lastError === "PROVIDER_UNCONFIGURED"), JSON.stringify(msgs3.map((m) => [m.status, m.lastError])));
   // Direct dispatch honesty check (no provider configured):
   const providersMod = await import("../src/server/marketing/providers.ts");
+  // Credentials alone must not enable delivery when the provider switch is blank.
+  process.env.KAVENEGAR_API_KEY = "test-key-never-used";
+  process.env.KAVENEGAR_SENDER = "10000000000";
+  process.env.MARKETING_SMS_PROVIDER = "";
   const realResult = await providersMod.dispatchMessage({ channel: "SMS", phoneE164: "+989301234567", message: "test", realSendEnabled: true });
-  check("real dispatch without credentials returns UNCONFIGURED (never fakes ok)", realResult.ok === false && realResult.error === "UNCONFIGURED", JSON.stringify(realResult));
+  check("real SMS dispatch stays UNCONFIGURED without explicit provider opt-in", realResult.ok === false && realResult.error === "UNCONFIGURED", JSON.stringify(realResult));
+  delete process.env.KAVENEGAR_API_KEY;
+  delete process.env.KAVENEGAR_SENDER;
   const demoResult = await providersMod.dispatchMessage({ channel: "SMS", phoneE164: "+989301234567", message: "test", realSendEnabled: false });
   check("demo dispatch clearly labeled DEMO_SIMULATION", demoResult.ok === true && demoResult.providerStatus === "DEMO_SIMULATION");
   await settingsMod.setSetting("marketing.queue.realSendEnabled", "false");

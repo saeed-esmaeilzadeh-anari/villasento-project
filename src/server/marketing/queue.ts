@@ -20,8 +20,8 @@
 import { db } from "@/lib/db";
 import { getMarketingAutomationSettings, isQuietHour } from "@/lib/marketing/config";
 import { renderTemplate, buildMessageBody, unsubscribeToken } from "@/lib/marketing/render";
-import { hasValidConsent } from "./consent";
-import { dispatchMessage } from "./providers";
+import { hasValidConsent } from "./consent.ts";
+import { dispatchMessage } from "./providers.ts";
 import { audit } from "@/server/audit";
 
 const BATCH_SIZE = 25;

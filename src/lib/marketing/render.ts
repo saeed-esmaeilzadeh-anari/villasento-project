@@ -63,7 +63,18 @@ export function unsubscribeToken(phoneE164: string, secret: string): string {
 }
 
 export function verifyUnsubscribeToken(phoneE164: string, secret: string, token: string): boolean {
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  if (typeof token !== "string") return false;
+
+  // Backward compatibility: messages already sent with the original 14-char
+  // token keep a working unsubscribe path. New outbound messages always use
+  // HMAC-SHA256 below. Remove this legacy branch only after the old links expire.
+  if (/^[a-z0-9]{14}$/.test(token)) {
+    const expected = Buffer.from(legacyUnsubscribeToken(phoneE164, secret), "utf8");
+    const actual = Buffer.from(token, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }
+
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
   try {
     const expected = Buffer.from(unsubscribeToken(phoneE164, secret), "utf8");
     const actual = Buffer.from(token, "utf8");
@@ -71,4 +82,19 @@ export function verifyUnsubscribeToken(phoneE164: string, secret: string, token:
   } catch {
     return false;
   }
+}
+
+function legacyUnsubscribeToken(phoneE164: string, secret: string): string {
+  const data = phoneE164 + ":" + secret;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) {
+    h ^= data.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  let h2 = 0x811c9dc5;
+  for (let i = data.length - 1; i >= 0; i--) {
+    h2 ^= data.charCodeAt(i);
+    h2 = Math.imul(h2, 0x01000193) >>> 0;
+  }
+  return (h >>> 0).toString(36).padStart(7, "0") + (h2 >>> 0).toString(36).padStart(7, "0");
 }

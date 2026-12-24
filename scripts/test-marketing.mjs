@@ -91,6 +91,8 @@ check("unsubscribe token deterministic", tok1 === render.unsubscribeToken("+9891
 check("unsubscribe token differs by secret/phone", tok1 !== render.unsubscribeToken("+989123456789", "s2") && tok1 !== render.unsubscribeToken("+989987654321", "s1"));
 check("unsubscribe token uses a 43-character HMAC-SHA256 digest", tok1.length === 43, String(tok1.length));
 check("unsubscribe token verifies", render.verifyUnsubscribeToken("+989123456789", "s1", tok1));
+check("legacy 14-character unsubscribe links remain valid", render.verifyUnsubscribeToken("+989123456789", "s1", "0hjkznl0zeew4d"));
+check("legacy unsubscribe token rejects a different secret", !render.verifyUnsubscribeToken("+989123456789", "s2", "0hjkznl0zeew4d"));
 check("unsubscribe token rejects forgery", !render.verifyUnsubscribeToken("+989123456789", "s1", tok1.slice(0, 13) + "x"));
 
 const cls = C.classifyOpportunity("اجاره روزانه باغ ویلا لوکس در طرقبه مشهد");
@@ -174,7 +176,7 @@ const adminRouteSrc = await read("/src/app/api/admin/marketing/route.ts");
 check("admin route rate-limits approval + import", adminRouteSrc.includes("mkt-approve:") && adminRouteSrc.includes("mkt-import:"));
 check("public subscribe route requires consent flag", (await read("/src/app/api/marketing/subscribe/route.ts")).includes("CONSENT_REQUIRED"));
 check("unsubscribe route verifies token", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes("verifyUnsubscribeToken"));
-check("unsubscribe route requires 43-character HMAC token", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes(".length(43)"));
+check("unsubscribe route accepts new HMAC and legacy 14-character tokens", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes("[a-z0-9]{14}|[A-Za-z0-9_-]{43}"));
 check("Kavenegar real sends require explicit provider opt-in", (await read("/src/server/marketing/providers.ts")).includes("provider !== \"kavenegar\""));
 
 // ── 3) DB-backed flow tests (isolated temp DB) ─────────────────

@@ -19,7 +19,7 @@ import { revokeConsent } from "@/server/marketing/consent";
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const schema = z.object({
     phone: z.string().min(4).max(24),
-    token: z.string().length(43).regex(/^[A-Za-z0-9_-]+$/),
+    token: z.string().regex(/^(?:[a-z0-9]{14}|[A-Za-z0-9_-]{43})$/),
   });
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;

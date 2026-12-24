@@ -10,6 +10,7 @@
  *    never invented data.
  */
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { TEMPLATE_PLACEHOLDERS } from "./constants.ts";
 
 export type TemplateVars = Partial<Record<(typeof TEMPLATE_PLACEHOLDERS)[number], string>> & {
@@ -49,11 +50,41 @@ export function buildMessageBody(
   return withFooter.slice(0, cap);
 }
 
-/** Deterministic unsubscribe token: HMAC-ish signed phone hash. */
+/**
+ * Versioned HMAC-SHA256 unsubscribe token. The base64url digest is deterministic
+ * for a phone + secret, but cannot be forged without the server-side secret.
+ */
 export function unsubscribeToken(phoneE164: string, secret: string): string {
-  // FNV-1a over phone+secret — short, deterministic, non-reversible for this
-  // purpose; enough to prevent forged unsubscribe links without shipping a
-  // crypto dependency into this pure module.
+  const signingSecret = String(secret ?? "").trim();
+  if (!signingSecret) throw new Error("MARKETING_UNSUBSCRIBE_SECRET is required");
+  return createHmac("sha256", signingSecret)
+    .update("v1:marketing-unsubscribe:" + phoneE164, "utf8")
+    .digest("base64url");
+}
+
+export function verifyUnsubscribeToken(phoneE164: string, secret: string, token: string): boolean {
+  if (typeof token !== "string") return false;
+
+  // Backward compatibility: messages already sent with the original 14-char
+  // token keep a working unsubscribe path. New outbound messages always use
+  // HMAC-SHA256 below. Remove this legacy branch only after the old links expire.
+  if (/^[a-z0-9]{14}$/.test(token)) {
+    const expected = Buffer.from(legacyUnsubscribeToken(phoneE164, secret), "utf8");
+    const actual = Buffer.from(token, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }
+
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  try {
+    const expected = Buffer.from(unsubscribeToken(phoneE164, secret), "utf8");
+    const actual = Buffer.from(token, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
+}
+
+function legacyUnsubscribeToken(phoneE164: string, secret: string): string {
   const data = phoneE164 + ":" + secret;
   let h = 0x811c9dc5;
   for (let i = 0; i < data.length; i++) {
@@ -66,17 +97,4 @@ export function unsubscribeToken(phoneE164: string, secret: string): string {
     h2 = Math.imul(h2, 0x01000193) >>> 0;
   }
   return (h >>> 0).toString(36).padStart(7, "0") + (h2 >>> 0).toString(36).padStart(7, "0");
-}
-
-export function verifyUnsubscribeToken(phoneE164: string, secret: string, token: string): boolean {
-  const expected = unsubscribeToken(phoneE164, secret);
-  return typeof token === "string" && token.length === expected.length &&
-    constantTimeEqual(token, expected);
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }

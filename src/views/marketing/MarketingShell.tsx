@@ -13,7 +13,7 @@
  *  - عملیات حساس (تأیید ارسال واقعی) با تأییدیه صریح مدیر ارشد انجام می‌شود.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import { navigate } from "@/lib/router";
@@ -50,22 +50,31 @@ const SECTIONS = [
 type SectionKey = (typeof SECTIONS)[number]["key"];
 
 export function MarketingDashboard({ initialSection }: { initialSection?: string }) {
-  const { me, loading } = useAuth();
+  const { me, loading, fetchMe } = useAuth();
   const [active, setActive] = useState<SectionKey>(
     (SECTIONS.some((s) => s.key === initialSection) ? initialSection : "overview") as SectionKey
   );
 
   useSeo({ title: "بازاریابی و جذب سرنخ | ویلاسنتو", noIndex: true });
 
+  // This is a dedicated App Router page, outside the SPA shell that normally hydrates auth.
+  useEffect(() => {
+    void fetchMe();
+  }, [fetchMe]);
+
   const isFullAdmin = !!me && ["ADMIN", "SUPER_ADMIN"].includes(me.role);
   const isSuper = me?.role === "SUPER_ADMIN";
 
-  if (!loading && (!me || !isFullAdmin)) {
-    navigate("/?auth=1");
-  }
-  if (!me || !isFullAdmin) {
+  useEffect(() => {
+    if (!loading && (!me || !isFullAdmin)) {
+      navigate("/?auth=1", { replace: true });
+    }
+  }, [loading, me, isFullAdmin]);
+
+  if (loading) {
     return <div className="mx-auto max-w-lg px-4 py-24"><Skeleton className="h-40 rounded-2xl" /></div>;
   }
+  if (!me || !isFullAdmin) return null;
 
   return (
     <div className="vs-dashboard-shell vs-admin-shell mx-auto max-w-[90rem] px-4 py-6 sm:py-8">

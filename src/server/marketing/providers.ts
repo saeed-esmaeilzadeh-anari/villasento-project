@@ -48,15 +48,18 @@ export type ChannelHealth = {
 // ── SMS providers ─────────────────────────────────────────────
 
 async function sendKavenegar(recepient: string, message: string): Promise<SendResult> {
+  const provider = process.env.MARKETING_SMS_PROVIDER?.trim().toLowerCase();
   const key = process.env.KAVENEGAR_API_KEY?.trim();
   const sender = process.env.KAVENEGAR_SENDER?.trim();
-  if (!key) return { ok: false, provider: "KAVENEGAR", error: "UNCONFIGURED" };
+  if (provider !== "kavenegar" || !key || !sender) {
+    return { ok: false, provider: "KAVENEGAR", error: "UNCONFIGURED" };
+  }
 
   const local = recepient.startsWith("+98") ? "0" + recepient.slice(3) : recepient;
   const url = new URL(`https://api.kavenegar.com/v1/${encodeURIComponent(key)}/sms/send.json`);
   url.searchParams.set("receptor", local.replace("+98", "98").replace(/^\+/, ""));
   url.searchParams.set("message", message.slice(0, 600));
-  if (sender) url.searchParams.set("sender", sender);
+  url.searchParams.set("sender", sender);
 
   try {
     const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15_000) });
@@ -189,15 +192,17 @@ export async function dispatchMessage(input: DispatchInput): Promise<SendResult>
 // ── Health reporting (no secrets) ─────────────────────────────
 
 export async function providersHealth(realSendEnabled: boolean): Promise<ChannelHealth[]> {
-  const [smsCfg, tgCfg, baleCfg] = await Promise.all([
-    Promise.resolve(!!process.env.KAVENEGAR_API_KEY?.trim()),
+  const smsProvider = process.env.MARKETING_SMS_PROVIDER?.trim().toLowerCase();
+  const smsCfg = smsProvider === "kavenegar" &&
+    !!process.env.KAVENEGAR_API_KEY?.trim() && !!process.env.KAVENEGAR_SENDER?.trim();
+  const [tgCfg, baleCfg] = await Promise.all([
     db.botProviderConfig.findFirst({ where: { provider: "TELEGRAM", enabled: true }, select: { id: true } }),
     db.botProviderConfig.findFirst({ where: { provider: "BALE", enabled: true }, select: { id: true } }),
   ]);
   const wa = !!process.env.WHATSAPP_CLOUD_TOKEN?.trim() && !!process.env.WHATSAPP_CLOUD_PHONE_ID?.trim();
 
   return [
-    { channel: "SMS", provider: smsCfg ? "KAVENEGAR" : "UNCONFIGURED", configured: smsCfg, realSendEnabled, label: "پیامک (کاوه‌نگار)", hint: smsCfg ? "آماده" : "KAVENEGAR_API_KEY تنظیم نشده است" },
+    { channel: "SMS", provider: smsCfg ? "KAVENEGAR" : "UNCONFIGURED", configured: smsCfg, realSendEnabled, label: "پیامک (کاوه‌نگار)", hint: smsCfg ? "آماده" : "برای فعال‌سازی، MARKETING_SMS_PROVIDER=kavenegar و هر دو متغیر KAVENEGAR_API_KEY و KAVENEGAR_SENDER لازم است" },
     { channel: "TELEGRAM", provider: tgCfg ? "TELEGRAM" : "UNCONFIGURED", configured: !!tgCfg, realSendEnabled, label: "تلگرام (ربات رسمی)", hint: tgCfg ? "ربات فعال" : "ربات تلگرام در مرکز ربات‌ها فعال نشده" },
     { channel: "BALE", provider: baleCfg ? "BALE" : "UNCONFIGURED", configured: !!baleCfg, realSendEnabled, label: "بله (ربات رسمی)", hint: baleCfg ? "ربات فعال" : "ربات بله در مرکز ربات‌ها فعال نشده" },
     { channel: "WHATSAPP", provider: wa ? "WHATSAPP_CLOUD" : "UNCONFIGURED", configured: wa, realSendEnabled, label: "واتساپ (Cloud API)", hint: wa ? "آماده" : "WHATSAPP_CLOUD_TOKEN / WHATSAPP_CLOUD_PHONE_ID تنظیم نشده" },

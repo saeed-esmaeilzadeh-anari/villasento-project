@@ -11,7 +11,7 @@ import { revokeConsent } from "@/server/marketing/consent";
  * Public unsubscribe (one-click opt-out) — honors the opt-out link embedded
  * in every campaign message: /marketing/unsubscribe?t=<token>.
  *
- * Token = deterministic signature over the phone with
+ * Token = HMAC-SHA256 signature over the phone with
  * MARKETING_UNSUBSCRIBE_SECRET. Revokes consent, adds global suppression,
  * writes the consent ledger + history + audit. Immediate exclusion: the
  * queue re-checks suppression before EVERY send.
@@ -19,7 +19,7 @@ import { revokeConsent } from "@/server/marketing/consent";
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const schema = z.object({
     phone: z.string().min(4).max(24),
-    token: z.string().min(10).max(30),
+    token: z.string().regex(/^(?:[a-z0-9]{14}|[A-Za-z0-9_-]{43})$/),
   });
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
@@ -29,7 +29,10 @@ export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const phoneE164 = normalizeIranianMobile(body.phone);
   if (!phoneE164) throw badRequest("شماره موبایل معتبر نیست");
 
-  const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim() || "vilasento-marketing-default";
+  const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim();
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    return NextResponse.json({ error: "سرویس لغو اشتراک موقتاً پیکربندی نشده است" }, { status: 503 });
+  }
   if (!verifyUnsubscribeToken(phoneE164, secret, body.token)) {
     throw badRequest("لینک لغو اشتراک معتبر نیست");
   }

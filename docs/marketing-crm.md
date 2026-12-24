@@ -37,9 +37,9 @@ scripts/test-marketing.mjs         ۱۳۵ چک رگرسیون (npm run test:mark
 2. **کنترل دولایه انسداد** — لیست انسداد سراسری هم هنگام تعیین گیرندگان کمپین و هم بلافاصله قبل از هر ارسال کنترل می‌شود؛ لغو اشتراک فوری است.
 3. **ایدمپوتنسی ساختاری** — `dedupeKey` یونیک روی `CampaignRecipient` و `OutboundMessage`؛ هر جفت (کمپین، سرنخ) حداکثر یک پیام، در همه تلاش‌ها و اجراهای موازی.
 4. **صداقت وضعیت ارسال** — «در صف» هیچ‌گاه «تحویل‌شده» شمرده نمی‌شود؛ تحویل فقط از رویداد ارائه‌دهنده ثبت می‌شود. ارائه‌دهنده تنظیم‌نشده → `SKIPPED/PROVIDER_UNCONFIGURED` (هیچ‌وقت «ارسال‌شده» جعل نمی‌شود).
-5. **ساعات سکوت تهران** — بین ساعات قابل‌تنظیم (پیش‌فرض ۲۱ تا ۹) هیچ ارسالی انجام نمی‌شود.
+5. **ساعات سکوت تهران** — بازه سکوت از ساعت ۲۱ تا ۹ است؛ پیش‌فرض `quietStartHour=21` و `quietEndHour=9` است.
 6. **سقف فراوانی** — پیش‌فرض ۱ پیام در روز برای هر سرنخ (قابل تنظیم ۱ تا ۱۰).
-7. **دو کلید مستقل برای ارسال واقعی** — تأیید صریح مدیر ارشد روی خود کمپین (`approvedById`) + کلید سراسری `realSendEnabled` (فقط مدیر ارشد). تا روشن شدن هر دو، ارسال‌ها فقط شبیه‌سازی DEMO هستند.
+7. **دو کلید مستقل برای ارسال واقعی** — تأیید صریح مدیر ارشد روی خود کمپین (`approvedById`) + کلید سراسری `realSendEnabled` (فقط مدیر ارشد). تا روشن شدن هر دو، ارسال‌ها فقط شبیه‌سازی DEMO هستند. برای SMS علاوه بر این دو شرط، `MARKETING_SMS_PROVIDER=kavenegar` و هر دو credential کاوه‌نگار نیز الزامی است.
 8. **ضد برداشت شماره** — مدل `LeadOpportunity` ستون شماره تلفن ندارد؛ `metaJson` فیلدشهرت-محور است و مقدار شبیه شماره را حذف می‌کند؛ فقط URL رسمی `https://divar.ir/v/…` پذیرفته می‌شود. کشیدن صفحه/دور زدن CAPTCHA وجود ندارد.
 9. **حریم خصوصی در UI** — شماره‌ها همیشه ماسک‌شده؛ خروجی کامل فقط مدیر ارشد + رد در لاگ ممیزی.
 
@@ -47,15 +47,19 @@ scripts/test-marketing.mjs         ۱۳۵ چک رگرسیون (npm run test:mark
 
 | متغیر | نقش |
 | --- | --- |
-| `MARKETING_UNSUBSCRIBE_SECRET` | امضای لینک لغو اشتراک (تغییرش لینک‌های ارسال‌شده را می‌شکند) |
+| `MARKETING_UNSUBSCRIBE_SECRET` | کلید محرمانه حداقل ۳۲ بایت برای HMAC-SHA256؛ در Production اجباری است. تغییرش لینک‌های قبلی را نامعتبر می‌کند |
 | `NEXT_PUBLIC_SITE_URL` | مبنا برای ساخت لینک لغو اشتراک |
-| `KAVENEGAR_API_KEY` + `KAVENEGAR_SENDER` | پیامک واقعی (REST رسمی کاوه‌نگار) |
+| `MARKETING_SMS_PROVIDER=kavenegar` + `KAVENEGAR_API_KEY` + `KAVENEGAR_SENDER` | پیامک واقعی (هر سه مورد لازم‌اند؛ در غیر این صورت ارسال غیرفعال است) |
 | `WHATSAPP_CLOUD_TOKEN` + `WHATSAPP_CLOUD_PHONE_ID` | واتساپ Cloud API رسمی متا |
 | `MARKETING_DIVAR_AUTHORIZED=1` | فقط با توافق API مجاز؛ در غیر این صورت فقط ثبت دستی لینک |
 | `MARKETING_QUEUE_ALLOW_DEV=1` | اجرای پردازنده صف در محیط غیر production |
 | `MARKETING_QUEUE_DISABLED=1` | خاموش کردن کامل تیک پس‌زمینه |
 
 کانال‌های TELEGRAM/BALE از زیرساخت ربات موجود (`BotProviderConfig`) استفاده می‌کنند و فقط به چت‌های متصل‌شده می‌رسند.
+
+## ارتقای توکن لغو اشتراک
+
+توکن‌های جدید با HMAC-SHA256 و طول ۴۳ کاراکتر ساخته می‌شوند. برای حفظ لینک‌های قبلی، توکن‌های ۱۴ کاراکتری نسخه پیشین فقط برای لغو اشتراک پذیرفته می‌شوند؛ ارسال‌های جدید هرگز از الگوریتم قدیمی استفاده نمی‌کنند. این پشتیبانی سازگاری را پس از پایان عمر لینک‌های قدیمی می‌توان حذف کرد. در نسخه فعلی، ارسال واقعی به‌صورت پیش‌فرض خاموش است و صف بدون Secret معتبر اصلاً پردازش نمی‌شود.
 
 ## چرخه کمپین
 
@@ -67,7 +71,7 @@ scripts/test-marketing.mjs         ۱۳۵ چک رگرسیون (npm run test:mark
 
 ## مهاجرت دیتابیس
 
-مدل‌های جدید: `MarketingLead`، `MarketingConsent`، `LeadHistoryEvent`، `MarketingTemplate`، `MarketingCampaign`، `CampaignRecipient`، `OutboundMessage`، `MessageSuppression`، `LeadOpportunity`. همه `CREATE TABLE` خالص — بدون تغییر مدل‌های موجود، بدون migration مخرب. استقرار: `prisma db push` یا `prisma migrate deploy` طبق رویه فعلی سرور.
+مدل‌های جدید: `MarketingLead`، `MarketingConsent`، `LeadHistoryEvent`، `MarketingTemplate`، `MarketingCampaign`، `CampaignRecipient`، `OutboundMessage`، `MessageSuppression`، `LeadOpportunity`. همه `CREATE TABLE` خالص — بدون تغییر مدل‌های موجود، بدون migration مخرب. استقرار: در Build و هنگام Startup، اسکریپت idempotent `scripts/marketing-bootstrap.cjs` جداول و ایندکس‌های CRM را با `CREATE TABLE IF NOT EXISTS` ایجاد می‌کند؛ پیش از تغییر دیتابیس موجود بکاپ می‌گیرد و به داده‌های قبلی دست نمی‌زند.
 
 ## تست
 

@@ -37,4 +37,13 @@ export async function register() {
   } catch (e) {
     console.error("[INSTRUMENTATION_RETARGETING_SCHEDULER]", e);
   }
+  try {
+    // Smart Lead CRM queue runner: due approved campaigns + consent-gated
+    // outbound processing (quiet hours Asia/Tehran, rate limits, backoff).
+    // Real sends additionally require the SUPER_ADMIN realSendEnabled switch.
+    const { registerMarketingQueue } = await import("@/server/marketing/scheduler");
+    registerMarketingQueue();
+  } catch (e) {
+    console.error("[INSTRUMENTATION_MARKETING_QUEUE]", e);
+  }
 }

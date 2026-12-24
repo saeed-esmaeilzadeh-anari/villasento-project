@@ -1,4 +1,4 @@
-"use client";
+{"use client";
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,6 +51,8 @@ const SECTIONS = [
   { key: "growth", label: "رشد هوشمند ویلاسنتو", icon: TrendingUp },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
   { key: "retargeting", label: "بازاریابی هوشمند و بازگشت مشتری", icon: Megaphone },
+  // Smart Lead CRM lives on its dedicated page (/dashboard/marketing).
+  { key: "lead-crm", label: "بازاریابی و جذب سرنخ", icon: UserPlus, href: "/dashboard/marketing" },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
   { key: "audit", label: "لاگ فعالیت‌ها", icon: ScrollText },
 ];
@@ -107,7 +109,7 @@ export function AdminView({ section }: { section?: string }) {
             {visibleSections.map((s) => (
               <button
                 key={s.key}
-                onClick={() => navigate(`/admin/${s.key}`)}
+                onClick={() => navigate(("href" in s && s.href) ? s.href : `/admin/${s.key}`)}
                 className={cn(
                   "vs-admin-nav-item flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
                   renderActive === s.key && "vs-admin-nav-item-active"
@@ -144,7 +146,7 @@ export function AdminView({ section }: { section?: string }) {
   );
 }
 
-// ─────────────────────────── Dashboard (real stats) ───────────────────────────
+// ─────────────────── Dashboard (real stats) ───────────────────
 type Overview = {
   kpis: {
     propsTotal: number; propsPublished: number; propsPending: number; propsRejected: number;

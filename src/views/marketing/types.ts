@@ -4,7 +4,6 @@ export type ProviderStatus = {
   channel: string;
   provider: string;
   configured: boolean;
-  realSendEnabled: boolean;
   label: string;
   hint: string;
 };

@@ -146,7 +146,7 @@ export function CampaignsSection() {
                   {!c.approved && <Button size="sm" onClick={() => act.mutate({ action: "campaign.approve", id: c.id })} disabled={act.isPending}><Play className="h-3.5 w-3.5" /> تأیید ارسال</Button>}
                   {c.status === "RUNNING" && <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.pause", id: c.id })}><Pause className="h-3.5 w-3.5" /> توقف</Button>}
                   {c.status === "PAUSED" && <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.resume", id: c.id })}><Play className="h-3.5 w-3.5" /> ادامه</Button>}
-                  {["COMPLETED", "CANCELLED"].includes(c.status) && <Button size="sm" variant="destructive" onClick={() => { if (confirm("لغو کمپین و لغو همه پیام‌های در انتظار؟")) act.mutate({ action: "campaign.cancel", id: c.id }); }}><Square className="h-3.5 w-3.5" /> لغو</Button>}
+                  {!['COMPLETED', 'CANCELLED'].includes(c.status) && <Button size="sm" variant="destructive" onClick={() => { if (confirm("لغو کمپین و لغو همه پیام‌های در انتظار؟")) act.mutate({ action: "campaign.cancel", id: c.id }); }}><Square className="h-3.5 w-3.5" /> لغو</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setReportId(c.id)}><BarChart3 className="h-3.5 w-3.5" /> گزارش</Button>
                 </div>
               </div>

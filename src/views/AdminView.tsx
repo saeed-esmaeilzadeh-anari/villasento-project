@@ -1,4 +1,4 @@
-{"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -146,7 +146,7 @@ export function AdminView({ section }: { section?: string }) {
   );
 }
 
-// ─────────────────── Dashboard (real stats) ───────────────────
+// ─────────────────────────── Dashboard (real stats) ───────────────────────────
 type Overview = {
   kpis: {
     propsTotal: number; propsPublished: number; propsPending: number; propsRejected: number;

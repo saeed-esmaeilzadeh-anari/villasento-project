@@ -73,7 +73,7 @@ function audienceWhere(f: AudienceFilter, cityOverride?: string): Record<string,
   return where;
 }
 
-// ── Campaign CRUD ─────────────────────────────────────
+// ── Campaign CRUD ─────────────────────────────────────────────
 
 export async function createCampaign(
   actor: SafeUser,
@@ -445,7 +445,7 @@ export async function cancelCampaign(actor: SafeUser, campaignId: string) {
   return updated;
 }
 
-// ── Delivery report ───────────────────────────────────
+// ── Delivery report ───────────────────────────────────────────
 
 export async function campaignReport(campaignId: string, page = 1, pageSize = 50) {
   const take = Math.min(100, Math.max(5, pageSize));

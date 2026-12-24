@@ -45,7 +45,7 @@ export type ChannelHealth = {
   hint: string;
 };
 
-// ── SMS providers ─────────────────────────────────────────
+// ── SMS providers ─────────────────────────────────────────────
 
 async function sendKavenegar(recepient: string, message: string): Promise<SendResult> {
   const key = process.env.KAVENEGAR_API_KEY?.trim();
@@ -80,7 +80,7 @@ async function sendKavenegar(recepient: string, message: string): Promise<SendRe
   }
 }
 
-// ── WhatsApp Cloud API ────────────────────────────────
+// ── WhatsApp Cloud API ────────────────────────────────────────
 
 async function sendWhatsappCloud(phoneE164: string, message: string): Promise<SendResult> {
   const token = process.env.WHATSAPP_CLOUD_TOKEN?.trim();
@@ -155,7 +155,7 @@ async function sendViaBot(provider: "TELEGRAM" | "BALE", phoneE164: string, mess
   }
 }
 
-// ── Unified dispatch ──────────────────────────────────
+// ── Unified dispatch ──────────────────────────────────────────
 
 export type DispatchInput = {
   channel: string;

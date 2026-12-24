@@ -40,7 +40,7 @@ function requireSuperAdmin(user: SafeUser) {
   }
 }
 
-// ── Overview & analytics ──────────────────────────────
+// ── Overview & analytics ──────────────────────────────────────
 
 export async function getOverview(user: SafeUser, days = 14) {
   requireAdmin(user);
@@ -57,7 +57,7 @@ export async function getOverview(user: SafeUser, days = 14) {
   };
 }
 
-// ── Leads ─────────────────────────────────────
+// ── Leads ─────────────────────────────────────────────────────
 
 export async function listLeads(user: SafeUser, search: Leads.LeadSearch) {
   requireAdmin(user);
@@ -100,7 +100,7 @@ export async function exportLeads(user: SafeUser, search: Leads.LeadSearch, incl
   return Leads.exportLeadsCsv(user, search, includeFullPhones);
 }
 
-// ── Consent & suppression ─────────────────────────────
+// ── Consent & suppression ─────────────────────────────────────
 
 export async function grantConsent(user: SafeUser, leadId: string, evidence?: string) {
   requireAdmin(user);
@@ -152,7 +152,7 @@ export async function removeSuppression(user: SafeUser, id: string) {
   return { ok: true, phoneMasked: row.phoneE164.slice(0, 7) + "***" , deleted: !!deleted };
 }
 
-// ── Templates ─────────────────────────────────────
+// ── Templates ─────────────────────────────────────────────────
 
 export async function listTemplates(user: SafeUser) {
   requireAdmin(user);
@@ -169,7 +169,7 @@ export async function toggleTemplate(user: SafeUser, id: string, enabled: boolea
   return Templates.toggleTemplate(user, id, enabled);
 }
 
-// ── Campaigns ─────────────────────────────────────
+// ── Campaigns ─────────────────────────────────────────────────
 
 export async function listCampaigns(user: SafeUser) {
   requireAdmin(user);
@@ -221,7 +221,7 @@ export async function campaignReport(user: SafeUser, campaignId: string, page = 
   return Campaigns.campaignReport(campaignId, page);
 }
 
-// ── Queue ops (manual tick, admin-only) ───────────────
+// ── Queue ops (manual tick, admin-only) ───────────────────────
 
 export async function runQueueTick(user: SafeUser) {
   requireSuperAdmin(user);
@@ -229,7 +229,7 @@ export async function runQueueTick(user: SafeUser) {
   return result;
 }
 
-// ── Automation settings ───────────────────────────────
+// ── Automation settings ───────────────────────────────────────
 
 export async function getAutomationSettings(user: SafeUser) {
   requireAdmin(user);
@@ -258,7 +258,7 @@ export async function updateAutomationSettings(user: SafeUser, values: Record<st
   return { applied, settings: await getMarketingAutomationSettings() };
 }
 
-// ── Opportunities (Divar monitor) ─────────────────────
+// ── Opportunities (Divar monitor) ─────────────────────────────
 
 export async function listOpportunities(user: SafeUser, opts: { status?: string; category?: string; q?: string; page?: number }) {
   requireAdmin(user);
@@ -287,7 +287,7 @@ export async function opportunitySourceStatus(user: SafeUser) {
   return Opportunities.authorizedSourceStatus();
 }
 
-// ── Providers ─────────────────────────────────────
+// ── Providers ─────────────────────────────────────────────────
 
 export async function providersHealth(user: SafeUser) {
   requireAdmin(user);

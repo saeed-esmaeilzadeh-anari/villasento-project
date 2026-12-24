@@ -57,6 +57,7 @@
     "test:article-stays-regressions": "node scripts/test-article-stays-regressions.mjs",
     "test:map-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
     "test:retargeting": "node scripts/run-ts-test.mjs scripts/test-retargeting.mjs",
+    "test:marketing": "npx -y esbuild scripts/test-marketing.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/marketing.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/marketing.mjs",
     "test:stays-discoverability": "node scripts/test-stays-discoverability.mjs",
     "test:financial": "node scripts/test-financial-integration.mjs",
     "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs",

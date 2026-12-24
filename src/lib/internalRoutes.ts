@@ -8,6 +8,10 @@ export function isCleanPagePath(pathname: string): boolean {
   return path === "/articles" ||
     path === "/stay" ||
     path === "/host/stays" ||
+    // Dedicated admin surface (Smart Lead CRM) + public consent pages.
+    path === "/dashboard/marketing" ||
+    path === "/marketing/subscribe" ||
+    path === "/marketing/unsubscribe" ||
     /^\/stay\/[^/]+$/.test(path) ||
     /^\/property\/[^/]+(?:\/share)?$/.test(path) ||
     /^\/article\/[^/]+$/.test(path) ||

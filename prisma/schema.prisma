@@ -675,7 +675,7 @@ model SupportMessage {
   content        String              @default("")
   fileUrl        String?
   fileName       String?
-  fileSize       Int?
+  fileSize        Int?
   fileMime       String?
   status         String              @default("SENT")
   deliveredAt    DateTime?

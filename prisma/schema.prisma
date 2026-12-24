@@ -675,7 +675,7 @@ model SupportMessage {
   content        String              @default("")
   fileUrl        String?
   fileName       String?
-  fileSize        Int?
+  fileSize       Int?
   fileMime       String?
   status         String              @default("SENT")
   deliveredAt    DateTime?
@@ -1542,4 +1542,247 @@ model WalletTransaction {
   @@index([financialPaymentId])
   @@index([bookingId])
   @@index([type, status, createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Smart Lead Generation, CRM & Marketing Automation (consent-based module).
+//
+// HARD CONTRACT (never regress):
+//   • A contact without valid, documented consent NEVER enters an outbound
+//     marketing queue. A phone number visible in a public advertisement is
+//     NOT consent.
+//   • Suppressed (unsubscribed/blocked) contacts are excluded at queue-build
+//     time AND re-checked again immediately before every single send.
+//   • Idempotency: dedupeKey is UNIQUE — one outbound message per
+//     (campaign, lead) can ever exist, across retries and re-runs.
+//   • Provider delivery events are stored separately from internal queue
+//     status: queued ≠ sent ≠ delivered.
+//   • No third-party phone harvesting. LeadOpportunity stores listing URLs
+//     and permitted non-sensitive metadata for HUMAN REVIEW only; it is
+//     structurally incapable of storing advertiser phone numbers.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// A prospective property-owner contact in the acquisition CRM.
+/// `phoneE164` is the normalized Iranian mobile (+989XXXXXXXXX) and is
+/// UNIQUE — duplicate leads are detected structurally, not heuristically.
+/// Consent fields are a denormalized *projection* of the newest
+/// MarketingConsent row (source of truth) kept for fast filtering.
+model MarketingLead {
+  id               String    @id @default(cuid())
+  phoneE164        String    @unique // +989XXXXXXXXX (normalized Iranian mobile)
+  fullName         String?
+  city             String?
+  province         String?
+  propertyType     String?
+  propertyLocation String?
+  listingUrl       String?
+  source           String    @default("MANUAL") // WEBSITE_FORM|OWNER_REGISTRATION|SUBSCRIPTION_FORM|MANUAL|CSV_IMPORT|API_INTEGRATION|OPPORTUNITY_REVIEW
+  sourceRef        String?   // free-form provenance (form id, csv row, bot username…)
+  status           String    @default("NEW") // NEW|PENDING_REVIEW|CONSENT_REQUIRED|QUALIFIED|CONTACT_APPROVED|MESSAGE_QUEUED|MESSAGE_SENT|RESPONDED|CONVERTED|UNSUBSCRIBED|BLOCKED
+  category         String?   // admin-facing categorization (e.g. باغ ویلا)
+  adminNotes       String?
+  consentStatus    String    @default("UNKNOWN") // GRANTED|REVOKED|UNKNOWN (projection)
+  consentSource    String?   // projection of newest consent
+  consentAt        DateTime? // projection of newest consent timestamp
+  consentVersion   String?   // projection of newest consent text version
+  lastInteractionAt DateTime?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  consents         MarketingConsent[]
+  history          LeadHistoryEvent[]
+  recipients       CampaignRecipient[]
+  messages         OutboundMessage[]
+
+  @@index([status])
+  @@index([source])
+  @@index([city])
+  @@index([createdAt])
+  @@index([consentStatus, status])
+}
+
+/// Append-only consent ledger. One row per consent change; the newest row
+/// per lead is projected onto MarketingLead. Every row carries source,
+/// policy text version and evidence so consent is always auditable.
+model MarketingConsent {
+  id          String   @id @default(cuid())
+  leadId      String
+  lead        MarketingLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  granted     Boolean
+  channel     String   @default("ALL") // ALL|SMS|TELEGRAM|BALE|WHATSAPP
+  source      String   // OPTIN_FORM|BOTS_SUBSCRIBE|MANUAL_ADMIN|CSV_IMPORT_DOCUMENTED|API_INTEGRATION|UNSUBSCRIBE_LINK
+  textVersion String   @default("2026-12-24")
+  evidence    String   @default("{}") // JSON: form snapshot / bot username / csv ref / ip hints
+  actorType   String   @default("LEAD_SELF") // LEAD_SELF|ADMIN|SYSTEM
+  actorId     String?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([source, createdAt])
+}
+
+/// Append-only lead timeline (status changes, notes, consent, messages…).
+model LeadHistoryEvent {
+  id      String   @id @default(cuid())
+  leadId  String
+  lead    MarketingLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type    String   // CREATED|STATUS_CHANGED|NOTE|CONSENT_GRANTED|CONSENT_REVOKED|UNSUBSCRIBED|MESSAGE_QUEUED|MESSAGE_SENT|MESSAGE_FAILED|REPLY|IMPORTED|QUALIFIED|CONVERTED|BLOCKED
+  detail  String   @default("{}")
+  actorId String?
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+/// Editable marketing message template with whitelisted placeholders.
+model MarketingTemplate {
+  id                 String   @id @default(cuid())
+  key                String   @unique
+  name               String
+  body               String
+  channel            String   @default("ALL") // ALL|SMS|TELEGRAM|BALE|WHATSAPP
+  placeholders       String   @default("[]") // JSON string[]
+  unsubscribeFooter  String   @default("") // provider-appropriate opt-out footer
+  enabled            Boolean  @default(true)
+  isDefault          Boolean  @default(false)
+  createdById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  campaigns          MarketingCampaign[]
+}
+
+/// Campaign lifecycle. Real sends additionally require an explicit
+/// administrator approval (`approvedById` + `approvedAt`); scheduling,
+/// previewing and eligibility review can happen before approval.
+model MarketingCampaign {
+  id                 String    @id @default(cuid())
+  name               String
+  templateId         String
+  template           MarketingTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  channels           String    @default("[\"SMS\"]") // JSON string[] subset of SMS|TELEGRAM|BALE|WHATSAPP
+  audienceFilter     String    @default("{}") // JSON: {status?, city?, source?, category?, consentOnly?}
+  status             String    @default("DRAFT") // DRAFT|SCHEDULED|RUNNING|PAUSED|COMPLETED|CANCELLED|FAILED
+  scheduledAt        DateTime?
+  approvedById       String?
+  approvedAt         DateTime?
+  quietHoursEnabled  Boolean   @default(true)
+  ratePerMinute      Int       @default(20)
+  frequencyCapPerDay Int       @default(1)
+  eligibleCount      Int       @default(0)
+  excludedCount      Int       @default(0)
+  queuedCount        Int       @default(0)
+  sentCount          Int       @default(0)
+  failedCount        Int       @default(0)
+  skippedCount       Int       @default(0)
+  repliedCount       Int       @default(0)
+  createdById        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  recipients         CampaignRecipient[]
+  messages           OutboundMessage[]
+
+  @@index([status, scheduledAt])
+}
+
+/// Per-campaign recipient resolution snapshot. UNIQUE dedupeKey makes the
+/// (campaign, lead) pair idempotent even under concurrent queue runs.
+model CampaignRecipient {
+  id            String    @id @default(cuid())
+  campaignId    String
+  campaign      MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId        String
+  lead          MarketingLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  status        String    @default("PENDING") // PENDING|ELIGIBLE|EXCLUDED|QUEUED|SENT|FAILED|SKIPPED
+  excludeReason String?   // NO_CONSENT|SUPPRESSED|FREQUENCY_CAP|DUPLICATE|BLOCKED|…
+  dedupeKey     String    @unique
+  queuedAt      DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@unique([campaignId, leadId])
+  @@index([status])
+  @@index([leadId])
+}
+
+/// One outbound message per (campaign, lead). `status` is the INTERNAL
+/// queue status; provider-confirmed delivery is tracked separately in
+/// `providerStatus`/`deliveredAt` so queued is never counted as delivered.
+model OutboundMessage {
+  id                String    @id @default(cuid())
+  campaignId        String?
+  campaign          MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  recipientId       String?
+  leadId            String
+  lead              MarketingLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  channel           String    // SMS|TELEGRAM|BALE|WHATSAPP
+  provider          String    // KAVENEGAR|SMSIR|DEMO|TELEGRAM|BALE|WHATSAPP_CLOUD|UNCONFIGURED
+  toMask            String    // masked recipient (never full number in logs)
+  bodySnapshot      String
+  templateId        String?
+  status            String    @default("QUEUED") // QUEUED|SENDING|SENT|FAILED|SKIPPED|CANCELLED
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(3)
+  nextAttemptAt     DateTime?
+  lastError         String?
+  providerMessageId String?
+  providerStatus    String?   // raw provider event (DELIVERED/FAILED/…)
+  deliveredAt       DateTime? // provider-confirmed delivery (≠ internal SENT)
+  repliedAt         DateTime? // provider-supported inbound reply hook
+  dedupeKey         String    @unique
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([campaignId])
+  @@index([leadId])
+  @@index([channel, createdAt])
+}
+
+/// Global suppression list — unsubscribed / blocked / bounced contacts.
+/// Checked at queue-build time AND immediately before every send.
+model MessageSuppression {
+  id        String   @id @default(cuid())
+  phoneE164 String   @unique
+  leadId    String?
+  reason    String   @default("UNSUBSCRIBED") // UNSUBSCRIBED|BLOCKED|BOUNCE|ADMIN
+  channel   String   @default("ALL") // ALL|SMS|TELEGRAM|BALE|WHATSAPP
+  source    String   // UNSUBSCRIBE_LINK|ADMIN|BOUNCE_HANDLER|API
+  actorId   String?
+  detail    String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([reason])
+}
+
+/// Divar opportunity monitor — HUMAN REVIEW ONLY. Stores listing URLs and
+/// permitted non-sensitive metadata for manual qualification. There is no
+/// column for a contact phone number by design: discovery and the
+/// permission to contact are structurally separated. Data enters via
+/// manual entry or an explicitly authorized API source (never scraping,
+/// never CAPTCHA/auth bypass, never phone extraction).
+model LeadOpportunity {
+  id              String   @id @default(cuid())
+  sourcePlatform  String   @default("DIVAR")
+  sourceKind      String   @default("MANUAL") // MANUAL|AUTHORIZED_API
+  externalUrl     String
+  title           String?
+  city            String?
+  district        String?
+  propertyType    String?
+  category        String?  // one of MARKETING_OPPORTUNITY_CATEGORIES (Persian research categories)
+  priceRaw        String?
+  metaJson        String   @default("{}") // permitted non-sensitive metadata only
+  matchedKeywords String   @default("")
+  status          String   @default("NEW") // NEW|REVIEWED|CONTACTED_WITH_CONSENT|REJECTED|IRRELEVANT
+  promotedLeadId  String?  // set when an admin + the owner complete consent-based onboarding
+  reviewedById    String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([sourcePlatform, externalUrl])
+  @@index([status])
+  @@index([category])
 }

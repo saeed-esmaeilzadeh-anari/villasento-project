@@ -63,9 +63,9 @@
     "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs",
     "test:dashboard-ui": "node scripts/test-premium-dashboard-ui.mjs",
     "test:marketing-bootstrap": "node scripts/test-marketing-bootstrap.mjs",
-    "test:marketing-qa": "node scripts/run-ts-test.mjs scripts/test-qa-marketing.mjs",
-    "qa:marketing:seed": "node scripts/qa-marketing-seed.mjs",
-    "qa:marketing:cleanup": "node scripts/qa-marketing-cleanup.mjs"
+    "test:marketing-qa": "npx -y esbuild scripts/test-marketing-qa.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/marketing-qa.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/marketing-qa.mjs",
+    "qa:marketing:seed": "npx -y esbuild scripts/qa-marketing-seed.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-bundle/qa-marketing-seed.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/qa-marketing-seed.mjs",
+    "qa:marketing:cleanup": "npx -y esbuild scripts/qa-marketing-cleanup.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-bundle/qa-marketing-cleanup.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/qa-marketing-cleanup.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

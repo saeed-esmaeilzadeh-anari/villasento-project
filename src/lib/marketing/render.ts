@@ -35,6 +35,9 @@ export function renderTemplate(body: string, vars: TemplateVars): string {
  * Builds the final message body: template + unsubscribe footer (opt-in).
  * SMS bodies are truncated to 480 chars (concatenated-SMS safe); messenger
  * channels allow more, but 2000 is a hard cap everywhere.
+ * COMPLIANCE: the unsubscribe footer must survive truncation — the template
+ * body is capped to the remaining space first, then the footer is appended
+ * whole. Slicing body+footer combined could silently drop the opt-out link.
  */
 export function buildMessageBody(
   templateBody: string,
@@ -42,12 +45,14 @@ export function buildMessageBody(
   vars: TemplateVars,
   channel: string
 ): string {
-  const withFooter = renderTemplate(templateBody, vars) + renderTemplate(templateFooter ?? "", {
+  const cap = channel === "SMS" ? 480 : 2000;
+  const footer = renderTemplate(templateFooter ?? "", {
     ...vars,
     unsubscribeUrl: vars.unsubscribeUrl ?? "",
-  });
-  const cap = channel === "SMS" ? 480 : 2000;
-  return withFooter.slice(0, cap);
+  }).slice(0, cap);
+  const room = Math.max(0, cap - footer.length);
+  const body = renderTemplate(templateBody, vars).slice(0, room);
+  return (body + footer).slice(0, cap);
 }
 
 /**

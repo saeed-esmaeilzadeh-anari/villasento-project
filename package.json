@@ -62,7 +62,10 @@
     "test:financial": "node scripts/test-financial-integration.mjs",
     "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs",
     "test:dashboard-ui": "node scripts/test-premium-dashboard-ui.mjs",
-    "test:marketing-bootstrap": "node scripts/test-marketing-bootstrap.mjs"
+    "test:marketing-bootstrap": "node scripts/test-marketing-bootstrap.mjs",
+    "test:marketing-qa": "node scripts/run-ts-test.mjs scripts/test-qa-marketing.mjs",
+    "qa:marketing:seed": "node scripts/qa-marketing-seed.mjs",
+    "qa:marketing:cleanup": "node scripts/qa-marketing-cleanup.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

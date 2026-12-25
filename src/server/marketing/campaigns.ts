@@ -266,9 +266,18 @@ export async function resolveRecipients(actor: SafeUser, campaignId: string) {
     take: MAX_AUDIENCE,
   });
 
+  // Terminal snapshot rows (QUEUED/SENT/FAILED/SKIPPED) are already
+  // dispatched history — re-resolving must never rewrite or demote them.
+  const terminal = await db.campaignRecipient.findMany({
+    where: { campaignId, status: { in: ["QUEUED", "SENT", "FAILED", "SKIPPED"] } },
+    select: { leadId: true },
+  });
+  const terminalLeadIds = new Set(terminal.map((r) => r.leadId));
+
   let eligible = 0;
   let excluded = 0;
   for (const lead of leads) {
+    if (terminalLeadIds.has(lead.id)) continue;
     const dedupeKey = `mc:${campaignId}:${lead.id}`;
     const reason = await exclusionReason(lead.id, lead.phoneE164, campaign.frequencyCapPerDay);
     if (reason) {

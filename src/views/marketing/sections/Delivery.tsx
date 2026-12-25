@@ -41,8 +41,8 @@ export function DeliverySection() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard title="در صف (داخلی)" value={totals.queued} icon={<Inbox className="h-5 w-5" />} hint="هرگز تحویل‌شده شمرده نمی‌شود" />
-        <StatCard title="ارسال داخلی موفق" value={totals.sent} icon={<CheckCircle2 className="h-5 w-5" />} tone="primary" hint="پذیرش ارائه‌دهنده" />
+        <StatCard title="در صف (زنده)" value={overview.data?.messages.queued ?? 0} icon={<Inbox className="h-5 w-5" />} hint="همین الان در انتظار پردازش" />
+        <StatCard title="ارسال داخلی موفق" value={totals.sent} icon={<CheckCircle2 className="h-5 w-5" />} tone="primary" hint="مجموع ارسال‌های کمپین‌ها (شامل DEMO)" />
         <StatCard title="ناموفق" value={totals.failed} icon={<XCircle className="h-5 w-5" />} tone="danger" hint="پس از همه تلاش‌ها" />
         <StatCard title="مستثنا (SKIPPED)" value={overview.data?.messages.skipped ?? 0} icon={<Ban className="h-5 w-5" />} tone="warning" hint="بدون رضایت / انسداد / کانال تنظیم‌نشده" />
       </div>

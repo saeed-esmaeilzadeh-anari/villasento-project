@@ -40,6 +40,18 @@ import { execSync } from "node:child_process";
 // Bundled by esbuild (see test:marketing in package.json); CWD = repo root.
 const read = (p) => fsSync.readFileSync(path.join(process.cwd(), p.replace(/^\//, "")), "utf8");
 
+// ── DB ISOLATION FIRST ─────────────────────────────────────────
+// The bundled Prisma singleton (src/lib/db.ts, pulled in transitively by
+// src/lib/marketing/config.ts during the Part-1 imports below) resolves
+// DATABASE_URL when it is constructed. This MUST point at a throwaway temp
+// file before ANY import runs — otherwise the suite would connect to
+// whatever ambient DATABASE_URL the calling shell happens to export
+// (e.g. a developer's real database), writing test fixtures into real data.
+// Absolute forward-slash path: Prisma's SQLite engine cannot open a bare
+// relative file: URL.
+const tmpDb = path.join(os.tmpdir(), `villasento-mkt-test-${process.pid}-${Date.now()}.db`).split(path.sep).join("/");
+process.env.DATABASE_URL = "file:" + tmpDb;
+
 const results = [];
 let failed = 0;
 function check(name, cond, extra = "") {
@@ -86,6 +98,11 @@ const body = render.buildMessageBody(C.DEFAULT_TEMPLATE_BODY, C.DEFAULT_TEMPLATE
   { websiteUrl: "https://www.vilasento.ir", unsubscribeUrl: "https://www.vilasento.ir/marketing/unsubscribe?t=abc" }, "SMS");
 check("message body includes template + unsubscribe footer", body.includes("رایگان ثبت کنید") && body.includes("/marketing/unsubscribe?t=abc"));
 check("SMS body capped at 480", render.buildMessageBody("x".repeat(600), "", {}, "SMS").length === 480);
+const longSmsBody = render.buildMessageBody("متن دعوت به همکاری بسیار طولانی برای تست لغو اشتراک. ".repeat(25),
+  C.DEFAULT_TEMPLATE_FOOTER, { unsubscribeUrl: "https://www.vilasento.ir/marketing/unsubscribe?t=xyz" }, "SMS");
+check("SMS body always keeps the unsubscribe footer (compliance)",
+  longSmsBody.length <= 480 && longSmsBody.includes("/marketing/unsubscribe?t=xyz"),
+  `len=${longSmsBody.length} hasFooter=${longSmsBody.includes("/marketing/unsubscribe?t=xyz")}`);
 const tok1 = render.unsubscribeToken("+989123456789", "s1");
 check("unsubscribe token deterministic", tok1 === render.unsubscribeToken("+989123456789", "s1"));
 check("unsubscribe token differs by secret/phone", tok1 !== render.unsubscribeToken("+989123456789", "s2") && tok1 !== render.unsubscribeToken("+989987654321", "s1"));
@@ -162,6 +179,12 @@ check("instrumentation registers marketing queue", instr.includes("registerMarke
 const schedSrc = await read("/src/server/marketing/scheduler.ts");
 check("scheduler skips build phase + dev unless explicitly allowed", schedSrc.includes("phase-production-build") && schedSrc.includes("MARKETING_QUEUE_ALLOW_DEV"));
 check("scheduler disabled flag supported", schedSrc.includes("MARKETING_QUEUE_DISABLED"));
+const suiteSrc = await read("/scripts/test-marketing.mjs");
+check("marketing suite pins isolated DATABASE_URL before its first import",
+  suiteSrc.indexOf("DB ISOLATION FIRST") >= 0 && suiteSrc.indexOf("DB ISOLATION FIRST") < suiteSrc.indexOf("await import("));
+const automationSrc = await read("/src/views/marketing/sections/Automation.tsx");
+check("real-send switch can be disabled directly without the enable-confirmation dialog",
+  automationSrc.includes('realSendEnabled: "false"'));
 
 const envDoc = await read("/.env.example");
 check("env docs: unsubscribe secret", envDoc.includes("MARKETING_UNSUBSCRIBE_SECRET"));
@@ -179,9 +202,8 @@ check("unsubscribe route verifies token", (await read("/src/app/api/marketing/un
 check("unsubscribe route accepts new HMAC and legacy 14-character tokens", (await read("/src/app/api/marketing/unsubscribe/route.ts")).includes("[a-z0-9]{14}|[A-Za-z0-9_-]{43}"));
 check("Kavenegar real sends require explicit provider opt-in", (await read("/src/server/marketing/providers.ts")).includes("provider !== \"kavenegar\""));
 
-// ── 3) DB-backed flow tests (isolated temp DB) ─────────────────
-const tmpDb = path.join(os.tmpdir(), `villasento-mkt-test-${process.pid}-${Date.now()}.db`);
-process.env.DATABASE_URL = "file:" + tmpDb;
+// ── 3) DB-backed flow tests (isolated temp DB; DATABASE_URL was pinned
+//        above before any import — see "DB ISOLATION FIRST") ─────────
 delete process.env.KAVENEGAR_API_KEY;
 delete process.env.KAVENEGAR_SENDER;
 delete process.env.MARKETING_SMS_PROVIDER;
@@ -256,6 +278,18 @@ try {
   check("public opt-in without consent flag rejected", true);
   const pubLead = await db.marketingLead.findUnique({ where: { phoneE164: "+989351234567" } });
   check("opt-in lead is consent-GRANTED + QUALIFIED", pubLead.consentStatus === "GRANTED" && pubLead.status === "QUALIFIED");
+
+  // Re-opt-in must never downgrade terminal lanes or unblock a BLOCKED lead.
+  await leadsMod.publicSubscribe({ phone: "09371234567", fullName: "صادق مقیمی", consentAccepted: true });
+  await db.marketingLead.update({ where: { phoneE164: "+989371234567" }, data: { status: "CONVERTED" } });
+  await leadsMod.publicSubscribe({ phone: "09371234567", consentAccepted: true });
+  const convertedLead = await db.marketingLead.findUnique({ where: { phoneE164: "+989371234567" } });
+  check("re-opt-in does not downgrade a CONVERTED lead", convertedLead.status === "CONVERTED", convertedLead.status);
+  await leadsMod.publicSubscribe({ phone: "09381234567", fullName: "نرگس شریفی", consentAccepted: true });
+  await db.marketingLead.update({ where: { phoneE164: "+989381234567" }, data: { status: "BLOCKED" } });
+  await leadsMod.publicSubscribe({ phone: "09381234567", consentAccepted: true });
+  const blockedLead = await db.marketingLead.findUnique({ where: { phoneE164: "+989381234567" } });
+  check("re-opt-in cannot self-unblock a BLOCKED lead", blockedLead.status === "BLOCKED", blockedLead.status);
 
   // ── CSV import ──
   const csv = [
@@ -342,6 +376,20 @@ try {
   await svc.resolveRecipients(ADMIN, camp2.id);
   const ex = await svc.previewEligibility(ADMIN, camp2.id);
   check("frequency cap excludes leads messaged today", (ex.excluded["FREQUENCY_CAP"] ?? 0) >= 2, JSON.stringify(ex.excluded));
+
+  // Re-resolving recipients on a paused campaign must never corrupt the
+  // per-campaign snapshot: already-SENT rows stay SENT (no demotion).
+  const campF2 = await svc.createCampaign(ADMIN, { name: "کمپین تست حل مجدد گیرندگان", templateId: tpl.id, channels: ["SMS"], audienceFilter: { city: "مشهد" } });
+  const pubLeadRow = await db.marketingLead.findUnique({ where: { phoneE164: pubLead.phoneE164 } });
+  await db.campaignRecipient.create({
+    data: { campaignId: campF2.id, leadId: pubLeadRow.id, status: "SENT", sentAt: new Date(), dedupeKey: `mc:${campF2.id}:${pubLeadRow.id}` },
+  });
+  await db.marketingCampaign.update({ where: { id: campF2.id }, data: { status: "PAUSED" } });
+  const ref2 = await svc.resolveRecipients(ADMIN, campF2.id);
+  const sentRowAfter = await db.campaignRecipient.findUnique({ where: { dedupeKey: `mc:${campF2.id}:${pubLeadRow.id}` } });
+  check("re-resolve keeps already-SENT recipients untouched",
+    sentRowAfter.status === "SENT" && !sentRowAfter.excludeReason,
+    JSON.stringify({ status: sentRowAfter.status, excludeReason: sentRowAfter.excludeReason, ref2 }));
 
   // Unconfigured provider honesty (real-send ON, no KAVENEGAR key)
   await settingsMod.setSetting("marketing.queue.realSendEnabled", "true");

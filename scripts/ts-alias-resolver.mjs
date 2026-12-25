@@ -42,5 +42,20 @@ export async function resolve(specifier, context, nextResolve) {
     }
     // Fall through to the default resolver so the failure message stays clear.
   }
+  // Extensionless relative imports ("./foo" for ./foo.ts) — Node's
+  // type-stripping mode requires explicit extensions, so mirror the "@/"
+  // candidate probing for relative specifiers too.
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    try {
+      const parentPath = context.parentURL ? new URL(context.parentURL).pathname : pathToFileURL(process.cwd() + path.sep).pathname;
+      const parentDir = path.dirname(decodeURIComponent(parentPath).replace(/^\/([A-Za-z]:)/, "$1"));
+      const resolvedPath = firstExisting(path.resolve(parentDir, specifier));
+      if (resolvedPath) {
+        return { url: pathToFileURL(resolvedPath).href, shortCircuit: true };
+      }
+    } catch {
+      // fall through to the default resolver
+    }
+  }
   return nextResolve(specifier, context);
 }

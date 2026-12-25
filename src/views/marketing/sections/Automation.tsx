@@ -105,7 +105,16 @@ export function AutomationSection({ isSuper }: { isSuper: boolean }) {
           روشن کردن آن فقط توسط «مدیر ارشد» و پس از تأیید صریح ممکن است؛ هر کمپین واقعی به‌تنهایی هم نیاز به تأیید صریح مدیر ارشد دارد.
         </p>
         <div className="mt-3 flex items-center gap-3">
-          <Switch checked={value("realSendEnabled", false) as boolean} disabled={!isSuper} onCheckedChange={() => setConfirmRealSend(true)} />
+          <Switch
+            checked={value("realSendEnabled", false) as boolean}
+            disabled={!isSuper}
+            onCheckedChange={(v) => {
+              // Turning the gate OFF is always safe and immediate; turning it
+              // ON requires the explicit confirmation dialog below.
+              if (v) setConfirmRealSend(true);
+              else save.mutate({ realSendEnabled: "false" });
+            }}
+          />
           <span className="text-xs font-bold">{value("realSendEnabled", false) ? "روشن — ارسال واقعی مجاز" : "خاموش — فقط DEMO"}</span>
         </div>
         {!isSuper && <p className="mt-2 text-[11px] text-rose-600">تغییر این کلید فقط با حساب «مدیر ارشد» ممکن است.</p>}

@@ -136,7 +136,7 @@ export function CampaignsSection() {
                     <span>صف: {faNum(c.queuedCount)}</span>
                     <span>ارسال: {faNum(c.sentCount)}</span>
                     <span>ناموفق: {faNum(c.failedCount)}</span>
-                    <span>تحویل واقعی: {faNum(c.sentCount)}</span>
+                    <span>ارسال داخلی (شامل DEMO): {faNum(c.sentCount)}</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

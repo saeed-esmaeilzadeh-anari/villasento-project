@@ -490,6 +490,19 @@ export async function publicSubscribe(input: {
     throw new Error("SUPPRESSED");
   }
 
+  // Re-opt-in may only advance early-stage lanes. Terminal states — BLOCKED,
+  // CONVERTED, RESPONDED, MESSAGE_* — are never rewritten here: in
+  // particular a BLOCKED lead must not be able to self-unblock through the
+  // public form.
+  const existing = await db.marketingLead.findUnique({
+    where: { phoneE164 },
+    select: { status: true },
+  });
+  const statusUpdate =
+    existing && ["NEW", "PENDING_REVIEW", "CONSENT_REQUIRED", "UNSUBSCRIBED"].includes(existing.status)
+      ? { status: "QUALIFIED" }
+      : {};
+
   const lead = await db.marketingLead.upsert({
     where: { phoneE164 },
     create: {
@@ -504,7 +517,7 @@ export async function publicSubscribe(input: {
       consentStatus: "GRANTED",
       lastInteractionAt: new Date(),
     },
-    update: { lastInteractionAt: new Date(), status: "QUALIFIED" },
+    update: { lastInteractionAt: new Date(), ...statusUpdate },
   });
 
   await grantConsent({

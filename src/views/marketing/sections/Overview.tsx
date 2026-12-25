@@ -56,7 +56,7 @@ export function OverviewSection({ isSuper }: { isSuper: boolean }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border bg-card p-4">
-          <h3 className="mb-3 text-sm font-bold">روند سرنخ‌ها و ارسال پیام (۱۰ روز اخیر)</h3>
+          <h3 className="mb-3 text-sm font-bold">روند سرنخ‌ها و ارسال پیام (۱۴ روز اخیر)</h3>
           {dailyChart.length === 0 ? (
             <EmptyState title="هنوز داده‌ای ثبت نشده" desc="با ثبت نخستین سرنخ، نمودار فعال می‌شود" />
           ) : (

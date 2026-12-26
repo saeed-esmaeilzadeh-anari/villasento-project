@@ -45,6 +45,6 @@ The test checks the existing header routes, desktop/mobile navigation structure,
 
 ## Validation notes
 
-- The source-level regression test was added to the repository.
-- GitHub Actions on the pull request must still confirm lint, type-check, tests, and production build.
+- The source-level regression test was added to the repository and wired into the main GitHub Actions build workflow.
+- GitHub Actions must still confirm the new test, lint, type-check, remaining tests, and production build.
 - A browser-based visual pass and before/after screenshots at desktop/mobile breakpoints and light/dark themes were not captured in this repository-editing session. Do not treat screenshot QA as completed.

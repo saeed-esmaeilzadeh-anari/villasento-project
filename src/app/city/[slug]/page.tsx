@@ -131,7 +131,7 @@ export default async function CityPage({ params }: Props) {
           <div className="flex flex-wrap gap-2">
             {areas.map((a) => (
               <a key={a.id} href={`/#/search?cityId=${city.id}&areaId=${a.id}`}
-                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:border-primary/40 transition-colors">
+                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
                 املاک {a.name}
               </a>
             ))}

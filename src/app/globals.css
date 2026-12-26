@@ -1647,3 +1647,306 @@ body {
 /* Signature level: the khatam tile on the 404 page (the footer uses the same tile). */
 .vs-signature{position:relative;isolation:isolate}
 .vs-signature::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.3;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23d9bd7c' stroke-opacity='.5' stroke-width='.8'%3E%3Cpath d='M18 18H78V78H18Z'/%3E%3Cpath d='M48 5.6L90.4 48L48 90.4L5.6 48Z'/%3E%3C/g%3E%3C/svg%3E");background-size:96px 96px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 50% 45%,#000 0%,transparent 70%)}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SMS.IR-INSPIRED ADMIN WORKSPACE REFINEMENTS
+   Scoped to the admin shell; public pages and account surfaces are untouched.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.vs-admin-nav-group {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+}
+
+.vs-admin-nav-group-items {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+}
+
+.vs-admin-nav-group-title {
+  display: none;
+  padding: 0.5rem 0.7rem 0.16rem;
+  color: rgb(239 248 242 / 0.48);
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.015em;
+}
+
+.vs-admin-nav-toggle {
+  display: inline-grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-inline-start: auto;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 0.7rem;
+  color: #e6d3aa;
+  background: rgb(255 255 255 / 0.06);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.vs-admin-nav-toggle:hover {
+  border-color: rgb(225 203 157 / 0.4);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.vs-admin-nav-toggle:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--vs-dashboard-gold) 78%, white);
+  outline-offset: 3px;
+}
+
+.vs-admin-page-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0.25rem 0.1rem 0.95rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 84%, var(--primary) 16%);
+}
+
+.vs-admin-breadcrumb {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.vs-admin-breadcrumb > span:last-child {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--primary) 78%, var(--foreground));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-admin-page-heading h2 {
+  margin-top: 0.45rem;
+  color: var(--foreground);
+  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+}
+
+.vs-admin-page-heading p {
+  margin-top: 0.18rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  line-height: 1.8;
+}
+
+.vs-admin-page-context {
+  flex: 0 0 auto;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
+  border-radius: 0.7rem;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--card) 92%, var(--primary) 8%);
+  font-size: 0.58rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.vs-admin-content .vs-date-range {
+  display: grid;
+  min-width: 0;
+  gap: 0.8rem;
+  padding: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--card) 96%, var(--primary) 4%);
+  box-shadow: 0 10px 24px -24px rgb(13 48 40 / 0.65);
+}
+
+.vs-date-range-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.vs-date-range-icon {
+  display: grid;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 16%, var(--border));
+  border-radius: 0.72rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+
+.vs-date-range-clear {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.vs-date-range-clear:hover {
+  color: var(--destructive);
+}
+
+.vs-date-range-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.vs-date-range-preset {
+  min-height: 2rem;
+  padding: 0.35rem 0.68rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  color: var(--muted-foreground);
+  background: var(--background);
+  font-size: 0.67rem;
+  font-weight: 750;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.vs-date-range-preset:hover:not(.vs-date-range-preset-active) {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.vs-date-range-preset-active {
+  border-color: color-mix(in srgb, var(--primary) 44%, var(--border));
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.vs-date-range-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.vs-date-range-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.vs-date-range-field > span {
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  font-weight: 750;
+}
+
+.vs-date-range-separator {
+  padding-bottom: 0.7rem;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+
+.vs-admin-content input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.vs-admin-content textarea:focus-visible,
+.vs-admin-content select:focus-visible,
+.vs-admin-content button:focus-visible {
+  outline-color: color-mix(in srgb, var(--primary) 62%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .vs-admin-nav-group + .vs-admin-nav-group {
+    margin-top: 0.35rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid rgb(255 255 255 / 0.085);
+  }
+
+  .vs-admin-nav-group-title {
+    display: block;
+  }
+
+  .vs-admin-sidebar-collapsed {
+    width: 5.25rem !important;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-brand {
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.45rem;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-monogram {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.65rem;
+    font-size: 0.72rem;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-toggle {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-brand > span:nth-child(2),
+  .vs-admin-sidebar-collapsed .vs-admin-nav-group-title {
+    display: none;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-item {
+    justify-content: center;
+    padding-inline: 0.25rem;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-label {
+    display: none;
+  }
+
+  .vs-admin-sidebar-collapsed .vs-admin-nav-toggle {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .vs-admin-nav-group,
+  .vs-admin-nav-group-items {
+    display: contents;
+  }
+}
+
+@media (max-width: 640px) {
+  .vs-admin-page-heading {
+    align-items: flex-start;
+    padding-bottom: 0.75rem;
+  }
+
+  .vs-admin-page-context {
+    display: none;
+  }
+
+  .vs-date-range-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+
+  .vs-date-range-separator {
+    display: none;
+  }
+
+  .vs-admin-content .vs-date-range {
+    padding: 0.75rem;
+  }
+}
+
+.dark .vs-admin-content .vs-date-range {
+  border-color: color-mix(in srgb, var(--border) 82%, var(--primary) 18%);
+  background: color-mix(in srgb, var(--card) 97%, var(--primary) 3%);
+}
+

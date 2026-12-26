@@ -105,7 +105,7 @@ export function ListingsSection() {
             {Object.entries(TRANSACTION_TYPE_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
           </SelectContent>
         </Select>
-        <JalaliDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} className="flex-1 min-w-52" />
+        <JalaliDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} className="flex-1 min-w-52" presets />
         <span className="text-xs text-muted-foreground">{data ? `${faNum(data.items.length)} نتیجه` : ""}</span>
       </div>
 

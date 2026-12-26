@@ -26,7 +26,15 @@ check(header.includes('label: "اجاره روزانه ویلا", to: "/stay"'),
 check(header.includes('label: "رهن و اجاره ماهانه", to: "/l/rent-villa"'), "primary navigation separates monthly rental");
 check(header.includes('label: "خرید ویلا", to: "/l/buy-villa"'), "primary navigation links to the villa purchase landing page");
 check(header.includes('const CLEAN_ROUTE_TOS = ["/stay", "/l"]'), "server-rendered stay and landing routes bypass the SPA hash router");
-check((header.match(/links\.map\(\(l\)/g) ?? []).length >= 2, "the same navigation model is used by desktop and mobile menus");
+check(
+  header.includes("const links = DEFAULT_MENU;") &&
+    header.includes("const PRIMARY_MENU = [DEFAULT_MENU[0], DEFAULT_MENU[1], DEFAULT_MENU[4]];") &&
+    header.includes("const MORE_MENU = [DEFAULT_MENU[2], DEFAULT_MENU[3], DEFAULT_MENU[5]];") &&
+    header.includes("{links.map((item) => {") &&
+    header.includes("{PRIMARY_MENU.map((item) => {") &&
+    header.includes("{MORE_MENU.map((item) => {"),
+  "desktop and mobile navigation derive from the same existing menu model"
+);
 
 // Footer: direct routes exist for visitors and hosts.
 check(footer.includes('href="/stay"') && footer.includes("اجاره روزانه ویلا و باغ‌ویلا"), "footer exposes daily rental directly");

@@ -1,6 +1,6 @@
 "use client";
 
-import { api, type Me } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth, useCompare } from "@/lib/store";
 import { ThemeSettingsPanel } from "@/components/theme/ThemeSettingsPanel";
 import { Palette as PaletteIcon } from "lucide-react";
@@ -15,13 +15,13 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { DialogDescription } from "@/components/ui/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Heart, LogOut, Menu, Bell, Home, Search, Building2, ShieldCheck,
-  LayoutDashboard, UserRound, KeyRound, Phone, X, UserPlus, GitCompareArrows,
-  Newspaper, PlusCircle, Scale, CheckCheck, CalendarDays,
+  LayoutDashboard, UserRound, KeyRound, Phone, X, GitCompareArrows,
+  Newspaper, PlusCircle, CheckCheck, CalendarDays, ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -66,11 +66,30 @@ export const DEFAULT_MENU: MenuItem[] = [
 /** مسیرهای تمیز سرور که نباید به hash-SPA بروند */
 const CLEAN_ROUTE_TOS = ["/stay", "/l"];
 
-function NavLink({ item, className, onClick, active = false }: { item: MenuItem; className?: string; onClick?: () => void; active?: boolean }) {
+const PRIMARY_MENU = [DEFAULT_MENU[0], DEFAULT_MENU[1], DEFAULT_MENU[4]];
+const MORE_MENU = [DEFAULT_MENU[2], DEFAULT_MENU[3], DEFAULT_MENU[5]];
+
+function navigateMenuItem(item: MenuItem) {
+  if (CLEAN_ROUTE_TOS.some((path) =>
+    item.to === path || item.to.startsWith(path + "/") || item.to.startsWith(path + "?")
+  )) {
+    window.location.assign(item.to);
+    return;
+  }
+  navigate(item.to);
+}
+
+function NavLink({ item, className, onClick, active = false, showIcon = true }: {
+  item: MenuItem;
+  className?: string;
+  onClick?: () => void;
+  active?: boolean;
+  showIcon?: boolean;
+}) {
   const Icon = item.icon;
   const content = (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      {showIcon && Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
       {item.label}
     </span>
   );
@@ -171,213 +190,427 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
     }
   };
 
+  const supportPhone = site?.supportPhone ?? "09356966365";
+  const supportPhoneHref = `tel:${supportPhone.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))}`;
+  const moreMenuActive = MORE_MENU.some(isMenuItemActive);
+
   return (
     <>
-      <header className={isStatic ? "vs-site-header border-b" : "vs-site-header sticky top-0 z-40 glass border-b"}>
-        <div className="mx-auto max-w-7xl px-4 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            {/* Mobile menu */}
+      <header
+        dir="rtl"
+        className={cn(
+          "vs-site-header border-b border-border/70 bg-background/85 shadow-[0_8px_30px_-26px_rgba(16,54,41,0.55)] backdrop-blur-xl",
+          !isStatic && "sticky top-0 z-40 glass"
+        )}
+      >
+        <div className="mx-auto flex h-16 max-w-[88rem] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 lg:h-[4.5rem]">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="xl:hidden" aria-label="منو">
-                  <Menu className="h-5 w-5" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-10 w-10 shrink-0 rounded-xl text-foreground/80 hover:bg-primary/5 hover:text-primary xl:hidden"
+                  aria-label="باز کردن منوی سایت"
+                >
+                  <Menu className="h-5 w-5" aria-hidden="true" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-[min(88vw,20rem)] max-w-[88vw] p-4">
-                <div className="font-black text-lg mb-4 text-primary">{BRAND}</div>
-                <nav aria-label="ناوبری اصلی موبایل" className="flex flex-col gap-1">
-                  {links.map((l) => {
-                    const active = isMenuItemActive(l);
-                    return (
-                      <NavLink key={l.to} item={l} active={active} className={cn("flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted", active && "bg-primary/5 font-bold text-primary")} onClick={() => setMobileOpen(false)} />
-                    );
-                  })}
-                  <Link to="/new-listing" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5" onClick={() => setMobileOpen(false)}>
-                    <PlusCircle className="h-4 w-4" /> ثبت آگهی رایگان
-                  </Link>
+              <SheetContent
+                side="right"
+                dir="rtl"
+                className="flex w-[min(90vw,23rem)] max-w-[90vw] flex-col gap-0 border-l border-border/70 bg-background/95 p-0 shadow-2xl backdrop-blur-xl"
+              >
+                <div className="border-b border-border/70 bg-gradient-to-l from-primary/8 via-primary/[0.03] to-transparent px-5 pb-4 pt-5">
+                  <div className="flex items-center gap-3 pr-10">
+                    <Image
+                      src="/icon.svg"
+                      alt=""
+                      width={42}
+                      height={42}
+                      className="h-10 w-10 shrink-0 rounded-xl object-contain"
+                    />
+                    <div className="min-w-0">
+                      <SheetTitle className="text-base font-black text-primary">{BRAND}</SheetTitle>
+                      <SheetDescription className="mt-0.5 text-xs">
+                        دسترسی سریع به خدمات ویلاسنتو
+                      </SheetDescription>
+                    </div>
+                  </div>
+                </div>
+
+                <nav aria-label="ناوبری اصلی موبایل" className="flex-1 space-y-2 overflow-y-auto p-3">
+                  <p className="px-3 pt-1 text-[11px] font-bold text-muted-foreground">بازار املاک</p>
+                  <div className="space-y-1">
+                    {links.map((item) => {
+                      const active = isMenuItemActive(item);
+                      return (
+                        <NavLink
+                          key={item.to}
+                          item={item}
+                          active={active}
+                          className={cn(
+                            "flex min-h-11 items-center rounded-xl px-3 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none",
+                            active && "bg-primary/7 font-bold text-primary"
+                          )}
+                          onClick={() => setMobileOpen(false)}
+                        />
+                      );
+                    })}
+                  </div>
+
                   {me && (
-                    <>
-                      {canPanel && (
-                        <Link to="/account" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                          <LayoutDashboard className="h-4 w-4" /> پنل کاربری
-                        </Link>
-                      )}
+                    <div className="mt-3 space-y-1 border-t border-border/70 pt-3">
+                      <p className="px-3 pb-1 text-[11px] font-bold text-muted-foreground">حساب کاربری</p>
+                      <Link
+                        to="/account"
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {canPanel ? "پنل کاربری و آگهی‌های من" : "حساب من"}
+                      </Link>
+                      <Link
+                        to="/favorites"
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        <Heart className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        علاقه‌مندی‌ها
+                      </Link>
+                      <Link
+                        to="/compare"
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        <GitCompareArrows className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        مقایسه املاک {compareCount > 0 && `(${faNum(compareCount)})`}
+                      </Link>
                       {isAdmin && (
-                        <Link to="/admin" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                          <ShieldCheck className="h-4 w-4" /> پنل مدیریت
+                        <Link
+                          to="/admin"
+                          className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
+                          onClick={() => setMobileOpen(false)}
+                        >
+                          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          پنل مدیریت
                         </Link>
                       )}
-                      <Link to="/account" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                        <UserRound className="h-4 w-4" /> حساب من
-                      </Link>
-                      <Link to="/favorites" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                        <Heart className="h-4 w-4" /> علاقه‌مندی‌ها
-                      </Link>
-                      <Link to="/compare" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted" onClick={() => setMobileOpen(false)}>
-                        <GitCompareArrows className="h-4 w-4" /> مقایسه املاک {compareCount > 0 && `(${faNum(compareCount)})`}
-                      </Link>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-muted w-full text-right"
-                    onClick={() => { setMobileOpen(false); setThemeOpen(true); }}
-                  >
-                    <PaletteIcon className="h-4 w-4" /> تنظیمات ظاهری
-                  </button>
-                  {!me && (
-                    <Button className="mt-2" onClick={() => { setMobileOpen(false); openAuth(); }}>
-                      ورود | ثبت‌نام
-                    </Button>
+                    </div>
                   )}
                 </nav>
+
+                <div className="space-y-3 border-t border-border/70 bg-muted/20 p-4">
+                  <Link
+                    to="/new-listing"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-sm shadow-primary/15 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 motion-reduce:transition-none"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <PlusCircle className="h-4 w-4" aria-hidden="true" />
+                    ثبت آگهی رایگان
+                  </Link>
+
+                  {!me && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 w-full rounded-xl border-border/80 bg-background font-bold"
+                      onClick={() => { setMobileOpen(false); openAuth(); }}
+                    >
+                      <UserRound className="h-4 w-4" aria-hidden="true" />
+                      ورود یا ثبت‌نام
+                    </Button>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 rounded-xl border-border/70 bg-background text-xs"
+                      onClick={() => { setMobileOpen(false); setThemeOpen(true); }}
+                    >
+                      <PaletteIcon className="h-4 w-4" aria-hidden="true" />
+                      تنظیمات ظاهری
+                    </Button>
+                    <a
+                      href={supportPhoneHref}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border/70 bg-background px-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/30 hover:text-primary motion-reduce:transition-none"
+                    >
+                      <Phone className="h-4 w-4" aria-hidden="true" />
+                      تماس با ما
+                    </a>
+                  </div>
+                </div>
               </SheetContent>
             </Sheet>
 
-            <Link to="/" className="flex items-center gap-2" aria-label="ویلاسنتو — صفحه اصلی">
-              {/* <span className="w-9 h-9 rounded-xl bg-primary text-primary-foreground grid place-items-center font-black text-base leading-none">VS</span> */}
-                <Image
-                      src="/icon.svg"
-                      alt="لوگوی ویلاسنتو"
-                      width={36}
-                      height={36}
-                      priority
-                      className="w-9 h-9 shrink-0 object-contain"
-                    />    
-              <span className="text-xl font-black text-primary hidden sm:block">{BRAND}</span>
+            <Link
+              to="/"
+              className="group flex shrink-0 items-center gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+              aria-label="ویلاسنتو — صفحه اصلی"
+            >
+              <Image
+                src="/icon.svg"
+                alt="لوگوی ویلاسنتو"
+                width={40}
+                height={40}
+                priority
+                className="h-9 w-9 shrink-0 object-contain transition-transform duration-200 group-hover:scale-[1.03] sm:h-10 sm:w-10 motion-reduce:transition-none"
+              />
+              <span className="hidden whitespace-nowrap text-lg font-black tracking-tight text-primary sm:block sm:text-xl">
+                {BRAND}
+              </span>
             </Link>
 
-            <nav aria-label="ناوبری اصلی" className="hidden xl:flex items-center gap-1 mr-4">
-              {links.map((l) => {
-                const active = isMenuItemActive(l);
+            <nav aria-label="ناوبری اصلی دسکتاپ" className="mr-2 hidden items-center gap-0.5 xl:flex 2xl:mr-5">
+              {PRIMARY_MENU.map((item) => {
+                const active = isMenuItemActive(item);
                 return (
-                  <NavLink key={l.to} item={l} active={active} className={cn("px-2.5 py-2 rounded-lg text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground transition-colors", active && "bg-primary/5 font-bold text-primary")} />
+                  <NavLink
+                    key={item.to}
+                    item={item}
+                    active={active}
+                    showIcon={false}
+                    className={cn(
+                      "rounded-xl px-3 py-2.5 text-sm font-semibold text-foreground/75 transition-colors duration-150 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 motion-reduce:transition-none",
+                      active && "bg-primary/5 text-primary"
+                    )}
+                  />
                 );
               })}
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-foreground/75 transition-colors duration-150 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 motion-reduce:transition-none",
+                      moreMenuActive && "bg-primary/5 text-primary"
+                    )}
+                    aria-label="نمایش سایر بخش‌های سایت"
+                  >
+                    سایر بخش‌ها
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" sideOffset={10} className="w-64 rounded-2xl border-border/70 p-2 shadow-xl">
+                  <DropdownMenuLabel className="px-3 py-2 text-xs font-bold text-muted-foreground">
+                    دسترسی به سایر بخش‌ها
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {MORE_MENU.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <DropdownMenuItem
+                        key={item.to}
+                        className={cn(
+                          "min-h-10 gap-3 rounded-xl px-3 py-2.5 text-sm",
+                          isMenuItemActive(item) && "bg-primary/5 font-semibold text-primary"
+                        )}
+                        onSelect={() => navigateMenuItem(item)}
+                      >
+                        {Icon && <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                        {item.label}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* official contact (click-to-call) */}
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
             <a
-              href={`tel:${(site?.supportPhone ?? "09356966365").replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`}
-              className="hidden xl:flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold text-primary hover:bg-primary/5 transition-colors"
+              href={supportPhoneHref}
+              className="hidden items-center gap-2 rounded-xl px-2.5 py-2 text-primary transition-colors hover:bg-primary/5 motion-reduce:transition-none 2xl:flex"
               aria-label="تماس با ویلاسنتو"
             >
-              <Phone className="h-4 w-4" />
-              <span dir="ltr">{faNum(site?.supportPhone ?? "09356966365")}</span>
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/8">
+                <Phone className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[10px] font-medium text-muted-foreground">پشتیبانی</span>
+                <span dir="ltr" className="text-xs font-bold">{faNum(supportPhone)}</span>
+              </span>
             </a>
 
-            <Button asChild variant="outline" size="sm" className="hidden md:inline-flex font-bold border-primary/30 text-primary hover:bg-primary/5">
+            <Button asChild size="icon" className="hidden h-10 w-10 rounded-xl shadow-sm shadow-primary/15 sm:inline-flex md:hidden">
+              <Link to="/new-listing" aria-label="ثبت آگهی رایگان">
+                <PlusCircle className="h-4.5 w-4.5" aria-hidden="true" />
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="hidden h-10 rounded-xl px-4 font-bold shadow-sm shadow-primary/15 transition-all hover:-translate-y-px hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none md:inline-flex"
+            >
               <Link to="/new-listing">
-                <PlusCircle className="h-4 w-4" />
+                <PlusCircle className="h-4 w-4" aria-hidden="true" />
                 ثبت آگهی رایگان
               </Link>
             </Button>
 
-            <Button variant="ghost" size="icon" aria-label="تنظیمات ظاهری" onClick={() => setThemeOpen(true)}>
-              <PaletteIcon className="h-5 w-5" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="hidden h-10 w-10 rounded-xl text-muted-foreground hover:bg-primary/5 hover:text-primary sm:inline-flex"
+              aria-label="تنظیمات ظاهری"
+              onClick={() => setThemeOpen(true)}
+            >
+              <PaletteIcon className="h-4.5 w-4.5" aria-hidden="true" />
             </Button>
 
             {loading ? (
-              <div className="w-24 h-9 rounded-lg bg-muted animate-pulse" />
+              <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" aria-label="در حال بارگذاری حساب کاربری" />
             ) : me ? (
               <>
-                <Button asChild variant="ghost" size="icon" className="relative hidden sm:inline-flex" aria-label="مقایسه املاک">
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  className="relative hidden h-10 w-10 rounded-xl text-muted-foreground hover:bg-primary/5 hover:text-primary lg:inline-flex"
+                  aria-label="مقایسه املاک"
+                >
                   <Link to="/compare">
-                    <GitCompareArrows className="h-5 w-5" />
+                    <GitCompareArrows className="h-4.5 w-4.5" aria-hidden="true" />
                     {compareCount > 0 && (
-                      <span className="absolute -top-0.5 -left-0.5 h-4 min-w-4 rounded-full bg-primary text-primary-foreground text-[10px] grid place-items-center px-1">
+                      <span className="absolute -left-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground">
                         {faNum(compareCount)}
                       </span>
                     )}
                   </Link>
                 </Button>
-                {/* notifications */}
+
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="relative" aria-label="اعلان‌ها">
-                      <Bell className="h-5 w-5" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="relative h-10 w-10 rounded-xl text-muted-foreground hover:bg-primary/5 hover:text-primary"
+                      aria-label={notif?.unread ? `اعلان‌ها، ${faNum(notif.unread)} خوانده‌نشده` : "اعلان‌ها"}
+                    >
+                      <Bell className="h-4.5 w-4.5" aria-hidden="true" />
                       {!!notif?.unread && (
-                        <span className="absolute -top-0.5 -left-0.5 h-4 min-w-4 rounded-full bg-red-500 text-white text-[10px] grid place-items-center px-1">
+                        <span className="absolute -left-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] text-white">
                           {faNum(notif.unread)}
                         </span>
                       )}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-80 max-h-96 overflow-y-auto scrollbar-thin">
-                    <DropdownMenuLabel>اعلان‌ها</DropdownMenuLabel>
+                  <DropdownMenuContent align="start" sideOffset={10} className="max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl p-2 shadow-xl">
+                    <DropdownMenuLabel className="px-3 py-2">اعلان‌ها</DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {!!notif?.unread && (
                       <>
                         <DropdownMenuItem
-                          className="flex items-center gap-2 py-2 text-xs font-semibold text-primary"
+                          className="flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-primary"
                           onSelect={() => { void markAllNotificationsRead(); }}
                         >
-                          <CheckCheck className="h-4 w-4" />
+                          <CheckCheck className="h-4 w-4" aria-hidden="true" />
                           همه اعلان‌ها خوانده‌شده علامت‌گذاری شوند
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                       </>
                     )}
                     {notificationsLoading ? (
-                      <div className="text-center text-sm text-muted-foreground py-6">در حال دریافت اعلان‌ها…</div>
+                      <div className="py-6 text-center text-sm text-muted-foreground">در حال دریافت اعلان‌ها…</div>
                     ) : notif?.items?.length ? (
-                      notif.items.map((n) => (
+                      notif.items.map((notification) => (
                         <DropdownMenuItem
-                          key={n.id}
-                          className={cn("flex-col items-start gap-0.5 py-2.5 cursor-pointer", !n.readAt && "bg-primary/5")}
-                          onSelect={() => { void markNotificationRead(n); }}
+                          key={notification.id}
+                          className={cn(
+                            "flex cursor-pointer flex-col items-start gap-1 rounded-xl px-3 py-2.5",
+                            !notification.readAt && "bg-primary/5"
+                          )}
+                          onSelect={() => { void markNotificationRead(notification); }}
                         >
                           <span className="flex w-full items-center justify-between gap-2">
-                            <span className="text-sm font-semibold">{n.title}</span>
-                            {!n.readAt && <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-label="خوانده‌نشده" />}
+                            <span className="text-sm font-semibold">{notification.title}</span>
+                            {!notification.readAt && (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="خوانده‌نشده" />
+                            )}
                           </span>
-                          <span className="text-xs text-muted-foreground line-clamp-2">{n.body}</span>
+                          <span className="line-clamp-2 text-xs text-muted-foreground">{notification.body}</span>
                         </DropdownMenuItem>
                       ))
                     ) : (
-                      <div className="text-center text-sm text-muted-foreground py-6">اعلانی ندارید</div>
+                      <div className="py-6 text-center text-sm text-muted-foreground">اعلانی ندارید</div>
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                {/* user menu */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-2 rounded-full p-1 pl-2 hover:bg-muted transition-colors" aria-label="منوی کاربری">
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback className="bg-primary/10 text-primary text-sm font-bold">
+                    <button
+                      type="button"
+                      className="flex h-10 max-w-48 items-center gap-2 rounded-full border border-transparent py-1 pl-2 pr-1 transition-colors hover:border-border/70 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 motion-reduce:transition-none"
+                      aria-label="باز کردن منوی حساب کاربری"
+                    >
+                      <Avatar className="h-8 w-8 shrink-0">
+                        <AvatarFallback className="bg-primary/10 text-sm font-bold text-primary">
                           {(me.fullName ?? me.phone).slice(0, 1)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="hidden sm:block text-sm font-medium max-w-28 truncate">{me.fullName ?? faNum(me.phone)}</span>
+                      <span className="hidden max-w-28 truncate text-sm font-semibold text-foreground/85 xl:block">
+                        {me.fullName ?? faNum(me.phone)}
+                      </span>
+                      <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground xl:block" aria-hidden="true" />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60">
-                    <DropdownMenuLabel>
+                  <DropdownMenuContent align="end" sideOffset={10} className="w-64 rounded-2xl p-2 shadow-xl">
+                    <DropdownMenuLabel className="px-3 py-2.5">
                       <div className="text-sm font-bold">{me.fullName ?? "کاربر ویلاسنتو"}</div>
-                      <div className="text-xs text-muted-foreground font-normal">{faNum(me.phone)} · {ROLE_LABELS[me.role] ?? me.role}</div>
+                      <div className="mt-1 text-xs font-normal text-muted-foreground">
+                        {faNum(me.phone)} · {ROLE_LABELS[me.role] ?? me.role}
+                      </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => navigate("/account")}><UserRound className="h-4 w-4 ml-2" /> پنل کاربری و آگهی‌های من</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate("/favorites")}><Heart className="h-4 w-4 ml-2" /> علاقه‌مندی‌ها</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate("/compare")}><GitCompareArrows className="h-4 w-4 ml-2" /> مقایسه املاک</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate("/new-listing")}><PlusCircle className="h-4 w-4 ml-2" /> ثبت آگهی جدید</DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-10 rounded-xl px-3" onSelect={() => navigate("/account")}>
+                      <LayoutDashboard className="ml-2 h-4 w-4" aria-hidden="true" />
+                      پنل کاربری و آگهی‌های من
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-10 rounded-xl px-3" onSelect={() => navigate("/favorites")}>
+                      <Heart className="ml-2 h-4 w-4" aria-hidden="true" />
+                      علاقه‌مندی‌ها
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-10 rounded-xl px-3" onSelect={() => navigate("/compare")}>
+                      <GitCompareArrows className="ml-2 h-4 w-4" aria-hidden="true" />
+                      مقایسه املاک
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-10 rounded-xl px-3" onSelect={() => navigate("/new-listing")}>
+                      <PlusCircle className="ml-2 h-4 w-4" aria-hidden="true" />
+                      ثبت آگهی جدید
+                    </DropdownMenuItem>
                     {isAdmin && (
-                      <DropdownMenuItem onClick={() => navigate("/admin")}><ShieldCheck className="h-4 w-4 ml-2" /> پنل مدیریت</DropdownMenuItem>
+                      <DropdownMenuItem className="min-h-10 rounded-xl px-3" onSelect={() => navigate("/admin")}>
+                        <ShieldCheck className="ml-2 h-4 w-4" aria-hidden="true" />
+                        پنل مدیریت
+                      </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => logout().then(() => toast.success("از حساب خارج شدید"))}>
-                      <LogOut className="h-4 w-4 ml-2" /> خروج
+                    <DropdownMenuItem
+                      className="min-h-10 rounded-xl px-3 text-destructive focus:text-destructive"
+                      onSelect={() => { void logout().then(() => toast.success("از حساب خارج شدید")); }}
+                    >
+                      <LogOut className="ml-2 h-4 w-4" aria-hidden="true" />
+                      خروج از حساب
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>
             ) : (
-              <Button onClick={() => openAuth()} className="font-bold">
-                <UserPlus className="h-4 w-4 ml-1" />
-                ورود | ثبت‌نام
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-xl border-border/80 bg-card/70 px-2.5 text-xs font-bold text-foreground shadow-none hover:border-primary/30 hover:bg-primary/5 hover:text-primary sm:text-sm"
+                onClick={() => openAuth()}
+              >
+                <UserRound className="h-4 w-4" aria-hidden="true" />
+                ورود / ثبت‌نام
               </Button>
             )}
           </div>

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
-  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound,
+  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound, Radar,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -35,6 +35,7 @@ import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 import { GrowthEngineSection } from "./admin/GrowthEngine";
 import { FinanceSection } from "./admin/Finance";
+import { LeadCrawlerSection } from "./admin/LeadCrawler";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -51,6 +52,7 @@ const SECTIONS = [
   { key: "growth", label: "رشد هوشمند ویلاسنتو", icon: TrendingUp },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
   { key: "retargeting", label: "بازاریابی هوشمند و بازگشت مشتری", icon: Megaphone },
+  { key: "lead-crawler", label: "خزنده سرنخ (دیوار/شیپور)", icon: Radar },
   // Smart Lead CRM lives on its dedicated page (/dashboard/marketing).
   { key: "lead-crm", label: "بازاریابی و جذب سرنخ", icon: UserPlus, href: "/dashboard/marketing" },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
@@ -137,6 +139,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "growth" && <GrowthEngineSection />}
           {renderActive === "comms" && <CommsSection />}
           {renderActive === "retargeting" && <RetargetingSection />}
+          {renderActive === "lead-crawler" && <LeadCrawlerSection />}
           {renderActive === "settings" && <SettingsSection />}
           {renderActive === "audit" && <AuditSection />}
           {renderActive === "support" && <SupportSection />}

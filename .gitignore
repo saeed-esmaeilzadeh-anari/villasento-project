@@ -62,3 +62,6 @@ server.log
 # user-uploaded media
 uploads/
 .test-bundle/
+
+# lead crawler runtime output (admin panel + CLI runs)
+/data/

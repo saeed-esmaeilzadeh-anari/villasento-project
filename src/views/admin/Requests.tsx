@@ -60,7 +60,7 @@ function VisitsAdmin() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 items-center rounded-2xl border bg-card p-3">
-        <JalaliDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} className="w-full" />
+        <JalaliDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} className="w-full" presets />
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger size="sm" className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>

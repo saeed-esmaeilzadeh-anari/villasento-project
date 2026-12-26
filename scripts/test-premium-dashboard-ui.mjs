@@ -34,11 +34,16 @@ assert.match(admin, /item\.key === "support"/);
 assert.match(admin, /\["ADMIN", "SUPER_ADMIN", "AGENT"\]/);
 assert.match(admin, /vs-dashboard-shell vs-admin-shell/);
 assert.match(admin, /vs-admin-nav-item-active/);
+assert.match(admin, /NAV_GROUPS/);
+assert.match(admin, /sidebarCollapsed/);
+assert.match(admin, /vs-admin-page-heading/);
 
 for (const selector of [
   ".vs-account-shell", ".vs-admin-shell", ".vs-dashboard-hero",
   ".vs-account-nav", ".vs-admin-nav", ".vs-account-overview",
-  ".vs-admin-overview", ".dark .vs-account-shell",
+  ".vs-admin-overview", ".vs-admin-nav-group", ".vs-admin-sidebar-collapsed",
+  ".vs-admin-page-heading", ".vs-date-range", ".vs-date-range-preset",
+  ".dark .vs-account-shell",
   ".dark .vs-admin-nav", "@media (max-width: 640px)",
   "@media (prefers-reduced-motion: reduce)",
 ]) {

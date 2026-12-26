@@ -13,6 +13,7 @@ import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
   MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound,
+  PanelRightClose, PanelRightOpen, ChevronLeft,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -57,13 +58,24 @@ const SECTIONS = [
   { key: "audit", label: "لاگ فعالیت‌ها", icon: ScrollText },
 ];
 
+const NAV_GROUPS = [
+  { label: "نمای کلی", keys: ["dashboard"] },
+  { label: "مدیریت سامانه", keys: ["listings", "users", "agents", "requests"] },
+  { label: "عملیات و مالی", keys: ["finance", "trust", "regions"] },
+  { label: "ارتباطات و بازاریابی", keys: ["support", "comms", "retargeting", "lead-crm"] },
+  { label: "محتوا و هوشمندسازی", keys: ["cms", "seo-autopilot", "growth"] },
+  { label: "تنظیمات و نظارت", keys: ["settings", "audit"] },
+];
+
 export function AdminView({ section }: { section?: string }) {
   const { me, loading } = useAuth();
   const active = section ?? "dashboard";
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // AGENT accounts are limited to the support workspace.
   const isFullAdmin = !!me && ["ADMIN", "SUPER_ADMIN"].includes(me.role);
   const visibleSections = isFullAdmin ? SECTIONS : SECTIONS.filter((item) => item.key === "support");
   const renderActive = isFullAdmin ? active : "support";
+  const currentSection = visibleSections.find((item) => item.key === renderActive) ?? visibleSections[0];
 
   useSeo({ title: "داشبورد مدیریت | ویلاسنتو", noIndex: true });
 
@@ -99,31 +111,73 @@ export function AdminView({ section }: { section?: string }) {
       </header>
 
       <div className="vs-admin-layout flex flex-col lg:flex-row gap-5">
-        {/* sidebar */}
-        <aside className="vs-admin-sidebar lg:sticky lg:top-20 lg:w-[17rem] lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0">
+        <aside className={cn(
+          "vs-admin-sidebar lg:sticky lg:top-20 lg:w-[17rem] lg:max-h-[calc(100vh-6rem)] lg:self-start shrink-0",
+          sidebarCollapsed && "vs-admin-sidebar-collapsed"
+        )}>
           <div className="vs-admin-nav-brand">
             <span className="vs-admin-nav-monogram">VS</span>
             <span><b>فضای مدیریت</b><small>کنترل و نظارت ویلاسنتو</small></span>
+            <button
+              type="button"
+              className="vs-admin-nav-toggle"
+              onClick={() => setSidebarCollapsed((value) => !value)}
+              aria-label={sidebarCollapsed ? "باز کردن منوی مدیریت" : "جمع کردن منوی مدیریت"}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? "باز کردن منو" : "جمع کردن منو"}
+            >
+              {sidebarCollapsed
+                ? <PanelRightOpen className="h-4 w-4" />
+                : <PanelRightClose className="h-4 w-4" />}
+            </button>
           </div>
+
           <nav className="vs-admin-nav flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
-            {visibleSections.map((s) => (
-              <button
-                key={s.key}
-                onClick={() => navigate(("href" in s && s.href) ? s.href : `/admin/${s.key}`)}
-                className={cn(
-                  "vs-admin-nav-item flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
-                  renderActive === s.key && "vs-admin-nav-item-active"
-                )}
-                aria-current={active === s.key ? "page" : undefined}
-              >
-                <span className="vs-admin-nav-icon"><s.icon className="h-4 w-4" /></span>
-                <span>{s.label}</span>
-              </button>
-            ))}
+            {NAV_GROUPS.map((group) => {
+              const groupSections = visibleSections.filter((item) => group.keys.includes(item.key));
+              if (!groupSections.length) return null;
+              return (
+                <div key={group.label} className="vs-admin-nav-group">
+                  <span className="vs-admin-nav-group-title">{group.label}</span>
+                  <div className="vs-admin-nav-group-items">
+                    {groupSections.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => navigate(("href" in item && item.href) ? item.href : `/admin/${item.key}`)}
+                        className={cn(
+                          "vs-admin-nav-item flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
+                          renderActive === item.key && "vs-admin-nav-item-active"
+                        )}
+                        aria-current={renderActive === item.key ? "page" : undefined}
+                        aria-label={item.label}
+                        title={sidebarCollapsed ? item.label : undefined}
+                      >
+                        <span className="vs-admin-nav-icon"><item.icon className="h-4 w-4" /></span>
+                        <span className={cn("vs-admin-nav-label", sidebarCollapsed && "sr-only")}>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </nav>
         </aside>
 
         <div className="vs-admin-content flex-1 min-w-0">
+          <header className="vs-admin-page-heading">
+            <div className="min-w-0">
+              <nav className="vs-admin-breadcrumb" aria-label="مسیر صفحه">
+                <span>پنل مدیریت</span>
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span aria-current="page">{currentSection?.label ?? "داشبورد"}</span>
+              </nav>
+              <h2>{currentSection?.label ?? "داشبورد"}</h2>
+              <p>مدیریت و پایش {currentSection?.label ?? "سامانه"} در فضای یکپارچه ویلاسنتو.</p>
+            </div>
+            <span className="vs-admin-page-context">VILASENTO ADMIN</span>
+          </header>
+
           {renderActive === "dashboard" && <Dashboard />}
           {renderActive === "listings" && <ListingsSection />}
           {renderActive === "trust" && <TrustSection />}

@@ -154,7 +154,7 @@ export function AdminView({ section }: { section?: string }) {
                         title={sidebarCollapsed ? item.label : undefined}
                       >
                         <span className="vs-admin-nav-icon"><item.icon className="h-4 w-4" /></span>
-                        <span className={cn("vs-admin-nav-label", sidebarCollapsed && "sr-only")}>{item.label}</span>
+                        <span className="vs-admin-nav-label">{item.label}</span>
                       </button>
                     ))}
                   </div>

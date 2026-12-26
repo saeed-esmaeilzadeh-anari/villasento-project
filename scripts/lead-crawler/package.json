@@ -1,0 +1,16 @@
+{
+  "name": "villasento-lead-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Divar & Sheypoor lead collector: search by city/category, export Excel, save ad images per day",
+  "bin": {
+    "lead-crawler": "./index.mjs"
+  },
+  "scripts": {
+    "test": "node test-offline.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

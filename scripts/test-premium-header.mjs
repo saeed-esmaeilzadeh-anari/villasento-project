@@ -21,8 +21,8 @@ for (const route of requiredRoutes) {
 }
 
 assert.match(header, /export const DEFAULT_MENU: MenuItem\[\] = \[/);
-assert.match(header, /const PRIMARY_MENU = \[DEFAULT_MENU\[0\], DEFAULT_MENU\[1\], DEFAULT_MENU\[5\]\]/);
-assert.match(header, /const MORE_MENU = \[DEFAULT_MENU\[2\], DEFAULT_MENU\[3\], DEFAULT_MENU\[4\]\]/);
+assert.match(header, /const PRIMARY_MENU = \[DEFAULT_MENU\[0\], DEFAULT_MENU\[1\], DEFAULT_MENU\[4\]\]/);
+assert.match(header, /const MORE_MENU = \[DEFAULT_MENU\[2\], DEFAULT_MENU\[3\], DEFAULT_MENU\[5\]\]/);
 assert.match(header, /aria-label="ناوبری اصلی موبایل"/);
 assert.match(header, /aria-label="ناوبری اصلی دسکتاپ"/);
 assert.match(header, /aria-current=\{active \? "page" : undefined\}/);

@@ -106,8 +106,11 @@ async function main() {
       { path: "/city/mashhad", mustIndex: true, h1: "املاک مشهد" },
       { path: "/region/santoo-road", mustIndex: true, h1: "جاده سنتو" },
       { path: "/region/chahar-fasl", mustIndex: true, h1: "چهارفصل" },
-      // thin inventory (1 listing / no description) must NOT be indexable
-      { path: "/region/razaviyeh", mustIndex: false },
+      //razaviyeh crossed the indexability threshold (≥3 verified published
+      // listings + full description) in production data — see
+      // src/server/seoIndexability.ts. Expectation updated accordingly;
+      // /region/shahnameh remains the thin-inventory noindex fixture.
+      { path: "/region/razaviyeh", mustIndex: true },
       { path: "/region/shahnameh", mustIndex: false },
     ];
     for (const c of cases) {

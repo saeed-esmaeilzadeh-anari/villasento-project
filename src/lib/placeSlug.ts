@@ -23,6 +23,12 @@ export const PLACE_EN: Record<string, string> = {
   "نیاوران": "niavaran", "الهیه": "elahiyeh", "زعفرانیه": "zaferanieh", "ولنجک": "velanjak",
   "مهرشهر": "mehrshahr", "فومن": "fuman", "مازندران": "mazandaran", "گیلان": "gilan",
   "آب‌علی": "ab-ali", "شمال": "shomal", "جاده چالوس": "chalus-road",
+  // Cities present in the live City table that previously fell back to the
+  // legacy `city-{hash}` slug — every DB city must have a clean Latin slug so
+  // /city/{slug} URLs stay stable and crawlers never see hashed URLs again.
+  "کاشان": "kashan", "شاندیز": "shandiz", "اشتهارد": "eshtehard",
+  "طالقان": "taleghan", "فیروزکوه": "firuzkuh", "لاهیجان": "lahijan",
+  "کلارآباد": "kelarabad",
   // Villasento target corridor (جاده سنتو / میان ولایت) — matches Region.nameEn
   "جاده سنتو": "santoo-road", "رضویه": "razaviyeh", "قلعه سیاه": "razaviyeh",
   "ناظریه": "nazariyeh", "چهارفصل": "chahar-fasl", "چهار فصل": "chahar-fasl",
@@ -52,7 +58,17 @@ export function propertyTypeEn(type: string): string {
 /** Persian city name → Latin URL slug (for /city/... pages and sitemap) */
 export function cityNameToSlug(name: string): string {
   const s = placeSlug(name);
-  return s || `city-${safeB64(name)}`;
+  return s || legacyCitySlug(name);
+}
+
+/**
+ * Legacy fallback slug (city-{derived-hash}) — kept for BACKWARD COMPATIBILITY
+ * only. URLs in this format were emitted by older releases before every city
+ * had a Latin transliteration; the /city/[slug] page redirects them to the
+ * canonical name-slug. Never link to this format anywhere.
+ */
+export function legacyCitySlug(name: string): string {
+  return `city-${safeB64(name)}`;
 }
 
 const PLACE_FA_BY_EN: Record<string, string> = Object.fromEntries(

@@ -28,6 +28,7 @@
     "test:neshan-sdk-runtime": "node scripts/run-ts-test.mjs scripts/test-map-runtime.mjs",
     "test:production-bootstrap": "node scripts/test-production-bootstrap.mjs",
     "test:seo": "node scripts/test-seo.mjs",
+    "seo:verify": "node scripts/seo-verify.mjs",
     "test:bots": "node scripts/test-bots-integration.mjs",
     "test:phase1": "npx -y esbuild scripts/test-phase1-trust.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/phase1.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/phase1.mjs",
     "test:phase1-http": "node scripts/test-phase1-http.mjs",

@@ -468,7 +468,6 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
               <>
                 <Button
                   asChild
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="relative hidden h-10 w-10 rounded-xl text-muted-foreground hover:bg-primary/5 hover:text-primary lg:inline-flex"

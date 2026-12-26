@@ -5,9 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { addDaysStr, buildMonth, monthAdd, nowJalali, todayStr, faDate, faNum, J_WEEKDAYS } from "@/lib/fa";
 import { cn } from "@/lib/utils";
-import { CalendarDays, ChevronRight, ChevronLeft } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronRight, ChevronLeft } from "lucide-react";
 import { toGregorian, toJalaali } from "jalaali-js";
-import { CalendarRange } from "lucide-react";
 
 /**
  * Jalali (Persian) date picker — fully Persian: month names, Saturday-first

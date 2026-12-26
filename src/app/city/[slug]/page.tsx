@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { searchProperties, citySlugToName, cityNameToSlug, type PropertyCardData } from "@/server/services/properties";
+import { resolveLegacyCityRef } from "@/server/services/cityLegacy";
 import { db } from "@/lib/db";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { breadcrumbJsonLd, serializeJsonLd } from "@/lib/seoJson";
@@ -35,7 +36,14 @@ export default async function CityPage({ params }: Props) {
   const { slug } = await params;
   const name = citySlugToName(slug);
   const city = await db.city.findFirst({ where: { name }, include: { province: true } });
-  if (!city) notFound();
+  if (!city) {
+    // Legacy URL recovery: old city-{hash} slugs and raw city ids 308-redirect
+    // to the canonical /city/{name-slug} when they match a real city. Unknown
+    // refs keep the correct 404 (never a homepage redirect, never invented).
+    const legacy = await resolveLegacyCityRef(slug);
+    if (legacy) permanentRedirect(`/city/${encodeURIComponent(legacy)}`);
+    notFound();
+  }
 
   const [res, areas, topCities, relatedRegions] = await Promise.all([
     searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
@@ -123,7 +131,7 @@ export default async function CityPage({ params }: Props) {
           <div className="flex flex-wrap gap-2">
             {areas.map((a) => (
               <a key={a.id} href={`/#/search?cityId=${city.id}&areaId=${a.id}`}
-                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors">
+                className="rounded-full border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:border-primary/40 transition-colors">
                 املاک {a.name}
               </a>
             ))}

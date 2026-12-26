@@ -27,7 +27,7 @@ export function DeliverySection() {
 
   const overview = useQuery({
     queryKey: ["marketing-overview"],
-    queryFn: () => api.get<{ messages: { skipped: number; providerConfirmedDelivered: number; replied: number } }>("/api/admin/marketing?view=overview"),
+    queryFn: () => api.get<{ messages: { queued: number; skipped: number; providerConfirmedDelivered: number; replied: number } }>("/api/admin/marketing?view=overview"),
     refetchInterval: 30_000,
   });
 

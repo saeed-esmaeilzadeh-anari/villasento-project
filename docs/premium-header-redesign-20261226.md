@@ -9,7 +9,7 @@ Base commit: `fae5a7e7e6602c1240817ce3c391c23c264f1efc`
 This change is limited to the public site header in `src/components/site/Header.tsx`.
 
 - Kept the existing VillaSento logo asset and brand name.
-- Reduced desktop navigation density by keeping the three highest-frequency destinations visible and grouping the other existing destinations under **املاک و جستجو**.
+- Reduced desktop navigation density by keeping **خرید ویلا**, **اجاره روزانه ویلا**, and **جستجوی املاک** visible and grouping monthly rent, garden-villa browsing, and articles under **سایر بخش‌ها**.
 - Removed decorative/redundant desktop navigation icons while retaining recognizable icons in the mobile drawer, grouped menu, and utility actions.
 - Refined the responsive layout, listing CTA hierarchy, account menu, notification menu, support contact action, and mobile drawer.
 - Added accessible mobile drawer title/description, descriptive labels, visible keyboard-focus states, and reduced-motion transition handling.

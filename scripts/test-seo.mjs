@@ -39,7 +39,7 @@ async function get(path, init) {
 async function main() {
   console.log(`\nVillaSento SEO validation → ${BASE}\n`);
 
-  // ── reachability ──────────────────────────────────────────────
+  // ── reachability ──────────────────────────────────────
   let root;
   try {
     root = await get("/");
@@ -49,7 +49,7 @@ async function main() {
     process.exit(1);
   }
 
-  // ── 1. robots.txt ─────────────────────────────────────────────
+  // ── 1. robots.txt ─────────────────────────────────────
   console.log("robots.txt");
   {
     const { res, text } = await get("/robots.txt");
@@ -59,7 +59,7 @@ async function main() {
     check("static assets not blocked (no blanket _next disallow)", !/disallow:\s*\/_next/im.test(text));
   }
 
-  // ── 2. sitemap.xml ────────────────────────────────────────────
+  // ── 2. sitemap.xml ────────────────────────────────
   let propertyUrls = [];
   console.log("sitemap.xml");
   {
@@ -77,7 +77,7 @@ async function main() {
     check("property URLs present", propertyUrls.length > 0, `found ${propertyUrls.length}`);
   }
 
-  // ── 3. home page head ─────────────────────────────────────────
+  // ── 3. home page head ──────────────────────────────────
   console.log("home page");
   {
     const { text } = root;
@@ -106,8 +106,11 @@ async function main() {
       { path: "/city/mashhad", mustIndex: true, h1: "املاک مشهد" },
       { path: "/region/santoo-road", mustIndex: true, h1: "جاده سنتو" },
       { path: "/region/chahar-fasl", mustIndex: true, h1: "چهارفصل" },
-      // thin inventory (1 listing / no description) must NOT be indexable
-      { path: "/region/razaviyeh", mustIndex: false },
+      //razaviyeh crossed the indexability threshold (≥3 verified published
+      // listings + full description) in production data — see
+      // src/server/seoIndexability.ts. Expectation updated accordingly;
+      // /region/shahnameh remains the thin-inventory noindex fixture.
+      { path: "/region/razaviyeh", mustIndex: true },
       { path: "/region/shahnameh", mustIndex: false },
     ];
     for (const c of cases) {
@@ -156,7 +159,7 @@ async function main() {
     check("API X-Robots-Tag noindex", (res.headers.get("x-robots-tag") || "").includes("noindex"), `header: ${res.headers.get("x-robots-tag")}`);
   }
 
-  // ── summary ───────────────────────────────────────────────────
+  // ── summary ───────────────────────────────────────────────
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) {
     console.log("\nFailed checks:");

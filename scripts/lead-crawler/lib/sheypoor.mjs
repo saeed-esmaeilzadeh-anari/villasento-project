@@ -268,7 +268,7 @@ function scoreImageUrl(u) {
 
 /** Pick the biggest variant per unique image (same ad id + same file hash). */
 export function bestImagesFromText(text, adId) {
-  const urls = String(text).match(/https:\/\/cdn\.sheypoor\.com\/imgs\/[^\s"\\]+/g) || [];
+  const urls = String(text).match(/https:\/\/cdn\.sheypoor\.com\/imgs\/[^\s"'\\]+/g) || [];
   const byHash = new Map();
   for (const u of urls) {
     if (adId && !u.includes(`/${adId}_`) && !u.includes(`/${adId}/`)) continue;

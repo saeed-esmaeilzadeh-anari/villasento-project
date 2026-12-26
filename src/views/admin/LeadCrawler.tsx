@@ -408,7 +408,8 @@ export function LeadCrawlerSection() {
         ))}
       </div>
     </div>
-  );}
+  );
+}
 
 // ───────────────────────────── run card ─────────────────────────────
 

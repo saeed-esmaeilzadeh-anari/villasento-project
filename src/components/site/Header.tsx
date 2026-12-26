@@ -619,6 +619,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
       <AuthDialog />
       <ThemeSettingsPanel open={themeOpen} onOpenChange={setThemeOpen} />
     </>
+  );
 }
 
 /** Demo accounts hint — ONLY rendered when demo mode is enabled

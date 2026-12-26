@@ -66,8 +66,8 @@ export const DEFAULT_MENU: MenuItem[] = [
 /** مسیرهای تمیز سرور که نباید به hash-SPA بروند */
 const CLEAN_ROUTE_TOS = ["/stay", "/l"];
 
-const PRIMARY_MENU = [DEFAULT_MENU[0], DEFAULT_MENU[1], DEFAULT_MENU[5]];
-const MORE_MENU = [DEFAULT_MENU[2], DEFAULT_MENU[3], DEFAULT_MENU[4]];
+const PRIMARY_MENU = [DEFAULT_MENU[0], DEFAULT_MENU[1], DEFAULT_MENU[4]];
+const MORE_MENU = [DEFAULT_MENU[2], DEFAULT_MENU[3], DEFAULT_MENU[5]];
 
 function navigateMenuItem(item: MenuItem) {
   if (CLEAN_ROUTE_TOS.some((path) =>
@@ -388,15 +388,15 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
                       "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-foreground/75 transition-colors duration-150 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 motion-reduce:transition-none",
                       moreMenuActive && "bg-primary/5 text-primary"
                     )}
-                    aria-label="نمایش سایر دسته‌بندی‌های املاک"
+                    aria-label="نمایش سایر بخش‌های سایت"
                   >
-                    املاک و جستجو
+                    سایر بخش‌ها
                     <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={10} className="w-64 rounded-2xl border-border/70 p-2 shadow-xl">
                   <DropdownMenuLabel className="px-3 py-2 text-xs font-bold text-muted-foreground">
-                    دسته‌بندی و جستجوی املاک
+                    دسترسی به سایر بخش‌ها
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {MORE_MENU.map((item) => {

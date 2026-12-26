@@ -83,7 +83,7 @@ async function main() {
     : [];
 
   try {
-    // ── 1. Published property → HTTP 200 ─────────────────────── 
+    // ── 1. Published property → HTTP 200 ─────────────────────────
     console.log("1. published property → 200");
     const published = await db.property.findFirst({
       where: { ...publishedWhere, transactionType: { not: "STAY" }, slug: { not: null } },
@@ -121,7 +121,7 @@ async function main() {
       }
     }
 
-    // ── 3. Invalid property slug → 404 ───────────────────────
+    // ── 3. Invalid property slug → 404 ───────────────────────────
     console.log("3. invalid property slug → 404");
     for (const bad of ["vs-seo-verify-nonexistent-000", "/&", "/$"]) {
       const { res } = await get(`/property/${encodeURIComponent(bad)}`);
@@ -166,7 +166,7 @@ async function main() {
       }
     }
 
-    // ── 5. Invalid city → 404 ────────────────────────────
+    // ── 5. Invalid city → 404 ────────────────────────────────────
     console.log("5. invalid city → 404");
     {
       const { res } = await get("/city/does-not-exist-xyz-000");
@@ -203,7 +203,7 @@ async function main() {
       }
     }
 
-    // ── 7. Canonical URL matches actual public URL ───────────
+    // ── 7. Canonical URL matches actual public URL ───────────────
     console.log("7. canonical matches actual URL");
     if (published) {
       const path = `/property/${encodeURIComponent(published.slug)}`;
@@ -214,7 +214,7 @@ async function main() {
         !!m && m[1] === `https://${CANON_HOST}${path}`, m?.[1]);
     }
 
-    // ── 8. Sitemap contains no deleted properties ────────────
+    // ── 8. Sitemap contains no deleted properties ────────────────
     console.log("8. sitemap ↔ database consistency");
     const { res: smRes, text: sm } = await get("/sitemap.xml");
     check("sitemap.xml → 200", smRes.status === 200, `status ${smRes.status}`);
@@ -235,7 +235,7 @@ async function main() {
     check("no /new-listing, /search or garbage URLs in sitemap",
       !urls.some((u) => /\/(new-listing|search)($|\?|\/)|\/&|\/\$/.test(u)));
 
-    // ── 9. Sitemap URLs are accessible ───────────────────
+    // ── 9. Sitemap URLs are accessible ───────────────────────────
     console.log("9. sitemap URLs accessible");
     // Sitemap URLs are absolute canonical URLs (production host). When the
     // target is a local server, rewrite the origin to BASE so we verify the
@@ -267,7 +267,7 @@ async function main() {
       check(`sitemap declared`, /sitemap:\s*https:\/\/www\.vilasento\.ir\/sitemap\.xml/i.test(text));
     }
 
-    // ── 11. Private pages are not indexable ──────────────
+    // ── 11. Private pages are not indexable ──────────────────────
     console.log("11. private pages not indexable");
     {
       for (const p of ["/dashboard/marketing", "/host/stays", "/marketing/unsubscribe"]) {
@@ -296,7 +296,7 @@ async function main() {
         `status ${n.res.status} loc ${n.res.headers.get("location")}`);
     }
 
-    // ── 12. No unexpected 500/503 ────────────────────────────
+    // ── 12. No unexpected 500/503 ────────────────────────────────
     console.log("12. no unexpected server errors");
     {
       const probes = ["/", "/articles", "/l/buy-villa", "/l/rent-villa", "/stay",

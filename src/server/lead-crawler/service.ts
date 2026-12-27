@@ -933,7 +933,7 @@ async function executeRun(
       await deps.sleep(input.delayMs);
       let detail;
       try {
-        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code, expectedTitle: cand.title });
+        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code, expectedTitle: cand.title, fallbackListing: cand });
       } catch (e) {
         pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
         continue;

@@ -7,9 +7,9 @@
  *  - GET  https://divar.ir/v/{token}                          -> SSR HTML containing
  *       window.__PRELOADED_STATE__ = { currentPost: { post: { seo, city, contact, sections } } }
  *  - POST https://api.divar.ir/v8/postcontact/web/contact_info_v2/{token}
- *       body { contact_uuid, tracker_session_id }  -> phone (requires the USER's own logged-in
- *       session cookie; when absent Divar answers LOGIN_REQUIRED — we report it and move on.
- *       There is deliberately NO captcha/auth bypass here.)
+ *       current session: body {} + token/did cookies + Authorization: Basic JWT
+ *       legacy session fallback: body { contact_uuid } + the legacy logged-in cookies.
+ *       No captcha/auth bypass is implemented; missing/expired authentication is reported.
  */
 import { httpGet, httpPostJson, httpGetViaCurl, BlockedError } from './http.mjs';
 import { extractPhones } from './util.mjs';

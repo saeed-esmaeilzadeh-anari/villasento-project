@@ -351,7 +351,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
 
   let pathId = '';
   try {
-    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\\d+)(?:\\.html)?\\/?$/)?.[1] || '';
+    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\d+)(?:\.html)?\/?$/)?.[1] || '';
   } catch {
     // expectedAdId is provided by the caller in the admin and CLI workflows.
   }

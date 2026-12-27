@@ -68,6 +68,7 @@
     "qa:marketing:seed": "npx -y esbuild scripts/qa-marketing-seed.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-bundle/qa-marketing-seed.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/qa-marketing-seed.mjs",
     "qa:marketing:cleanup": "npx -y esbuild scripts/qa-marketing-cleanup.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=.test-bundle/qa-marketing-cleanup.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts && node .test-bundle/qa-marketing-cleanup.mjs",
     "test:premium-header": "node scripts/test-premium-header.mjs",
+    "test:divar-extension-bridge": "node scripts/test-divar-extension-bridge.mjs",
     "test:lead-crawler-admin": "npx -y esbuild scripts/test-lead-crawler-admin.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/lead-crawler-admin.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --external:exceljs && node .test-bundle/lead-crawler-admin.mjs"
   },
   "dependencies": {

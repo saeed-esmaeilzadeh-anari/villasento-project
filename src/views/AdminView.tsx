@@ -203,7 +203,7 @@ export function AdminView({ section }: { section?: string }) {
   );
 }
 
-// ─────────────────────── Dashboard (real stats) ───────────────────────
+// ─────────────────────────── Dashboard (real stats) ───────────────────────────
 type Overview = {
   kpis: {
     propsTotal: number; propsPublished: number; propsPending: number; propsRejected: number;

@@ -24,6 +24,7 @@ const COLUMNS = [
 const PHONE_STATUS_FA = {
   ok: 'دریافت شد',
   masked: 'نیمه‌مخفی (لیست شیپور)',
+  detail_error: 'خطا در خواندن جزئیات شیپور',
   login_required: 'نیاز به کوکی حساب دیوار',
   captcha_required: 'نیاز به تأیید کپچا (دستی)',
   no_contact: 'بدون دکمه تماس',

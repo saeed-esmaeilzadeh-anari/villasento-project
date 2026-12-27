@@ -24,7 +24,8 @@
  *               └── images/      ({divar|sheypoor}-{code}-{n}.<ext>)
  */
 import { z } from "zod";
-import { mkdir, writeFile, readFile, readdir, rename } from "node:fs/promises";
+import { writeJsonAtomic } from "../../../scripts/lead-crawler/lib/atomic-file.mjs";
+import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -358,12 +359,10 @@ function newRunId(today: string, stamp: string): string {
 
 async function writeManifest(m: CrawlRunManifest): Promise<void> {
   const abs = path.join(runAbsDir(m.dir), "run.json");
-  // Atomic write with a UNIQUE tmp name per writer: the executor updates
-  // progress in the background while API readers/stopRun may also write the
-  // manifest — a shared tmp name would make the second rename ENOENT.
-  const tmp = `${abs}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify(m, null, 2), "utf8");
-  await rename(tmp, abs);
+  // The writer serializes all updates for this path, retries transient Windows
+  // EPERM/EACCES/EBUSY rename locks, and falls back to a direct overwrite only
+  // after retries. This covers progress updates racing with stop/recovery API writes.
+  await writeJsonAtomic(abs, m);
 }
 
 async function readManifestAt(dir: string): Promise<CrawlRunManifest | null> {

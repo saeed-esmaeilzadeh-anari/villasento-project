@@ -40,8 +40,12 @@ jobs:
         run: node scripts/lead-crawler/test-contact-endpoint.mjs
       - name: Run Sheypoor detail contact regression tests
         run: node scripts/lead-crawler/test-sheypoor-detail.mjs
+      - name: Run crawler manifest atomic-write regression tests
+        run: node scripts/lead-crawler/test-atomic-file.mjs
       - name: Install dependencies
         run: npm ci
+      - name: Run lead crawler admin integration regressions
+        run: npm run test:lead-crawler-admin
       - name: Run financial integration source guards
         run: npm run test:financial
       - name: Verify Persian calendar inputs across the frontend

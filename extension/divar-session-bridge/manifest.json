@@ -1,17 +1,24 @@
 {
   "manifest_version": 3,
   "name": "VillaSento – Divar Session Bridge",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "اتصال امن نشست دیوار به خزنده سرنخ ویلاسنتو؛ بدون ذخیره کوکی",
   "permissions": ["cookies", "storage"],
   "host_permissions": [
     "https://divar.ir/*",
     "https://*.divar.ir/*",
     "https://vilasento.ir/*",
-    "https://www.vilasento.ir/*"
+    "https://www.vilasento.ir/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "content_scripts": [{
-    "matches": ["https://vilasento.ir/*", "https://www.vilasento.ir/*"],
+    "matches": [
+      "https://vilasento.ir/*",
+      "https://www.vilasento.ir/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ],
     "js": ["bridge.js"],
     "run_at": "document_start"
   }],

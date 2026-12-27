@@ -74,6 +74,13 @@ try {
   assert.equal(ambiguous.status, "error");
   assert.deepEqual(ambiguous.phones, []);
 
+  // With no id in the URL, one identifiable listing can be accepted; two
+  // listings remain ambiguous and must not be cross-attributed.
+  setFlightPayload([listing("470537350", "09123334455")]);
+  const uniqueWithoutUrlId = parseSheypoorDetailHtml(currentHtml, { adUrl: "https://www.sheypoor.com/detail" });
+  assert.equal(uniqueWithoutUrlId.status, "ok");
+  assert.equal(uniqueWithoutUrlId.row.code, "470537350");
+
   // A phone explicitly published in a Persian contact attribute is supported.
   setFlightPayload([{
     ...listing("470537350", ""),

@@ -24,7 +24,8 @@
  *               └── images/      ({divar|sheypoor}-{code}-{n}.<ext>)
  */
 import { z } from "zod";
-import { mkdir, writeFile, readFile, readdir, rename } from "node:fs/promises";
+import { writeJsonAtomic } from "../../../scripts/lead-crawler/lib/atomic-file.mjs";
+import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -167,7 +168,7 @@ export type CrawlerDeps = {
   }): Promise<{ rows: LeadRow[]; url?: string; notFound?: boolean }>;
   fetchSheypoorDetail(
     adUrl: string,
-    opts?: { timeoutMs?: number }
+    opts?: { timeoutMs?: number; expectedAdId?: string }
   ): Promise<{ status: string; row?: LeadRow | null; phones?: string[]; images?: string[]; error?: string }>;
   saveAdImages(opts: {
     urls: string[];
@@ -358,12 +359,10 @@ function newRunId(today: string, stamp: string): string {
 
 async function writeManifest(m: CrawlRunManifest): Promise<void> {
   const abs = path.join(runAbsDir(m.dir), "run.json");
-  // Atomic write with a UNIQUE tmp name per writer: the executor updates
-  // progress in the background while API readers/stopRun may also write the
-  // manifest — a shared tmp name would make the second rename ENOENT.
-  const tmp = `${abs}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify(m, null, 2), "utf8");
-  await rename(tmp, abs);
+  // The writer serializes all updates for this path, retries transient Windows
+  // EPERM/EACCES/EBUSY rename locks, and falls back to a direct overwrite only
+  // after retries. This covers progress updates racing with stop/recovery API writes.
+  await writeJsonAtomic(abs, m);
 }
 
 async function readManifestAt(dir: string): Promise<CrawlRunManifest | null> {
@@ -934,19 +933,25 @@ async function executeRun(
       await deps.sleep(input.delayMs);
       let detail;
       try {
-        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor });
+        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code });
       } catch (e) {
         pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
         continue;
       }
       if (detail.status === "not_found") continue; // deleted ad
+      const detailParsed = detail.status === "ok" && Boolean(detail.row);
+      if (!detailParsed) {
+        pushError(`شیپور ${cand.code}: جزئیات آگهی قابل تحلیل نبود: ${detail.error || detail.status || "پاسخ نامعتبر"}`);
+      }
       const row: LeadRow = detail.row || cand;
       let phones: string[] = [];
       let phoneStatus = "not_available";
       if (detail.phones?.length) {
         phones = detail.phones;
         phoneStatus = "ok";
-      } else if (row.phoneMasked) {
+      } else if (!detailParsed) {
+        phoneStatus = "detail_error";
+      } else if (row.phoneMasked && /[*xX•]/.test(String(row.phoneMasked))) {
         phoneStatus = "masked";
       }
       let imageFiles: string[] = [];

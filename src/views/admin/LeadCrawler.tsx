@@ -106,13 +106,17 @@ const PHASE_FA: Record<string, string> = {
 
 const PHONE_STATUS_FA: Record<string, string> = {
   ok: "دریافت شد",
-  masked: "نیمه‌مخفی (فهرست شیپور)",
+  masked: "شماره در صفحه جزئیات شیپور هم ماسک است",
+  detail_error: "خطا در خواندن جزئیات آگهی شیپور",
   login_required: "نیاز به ورود به حساب دیوار",
   session_expired: "نشست دیوار منقضی شده",
   rate_limited: "محدودیت تعداد درخواست",
   captcha_required: "نیاز به تأیید کپچا (دستی)",
   no_contact: "بدون دکمه تماس",
   not_available: "در دسترس نبود",
+  contact_not_found: "اطلاعات تماس این آگهی در دیوار پیدا نشد (HTTP 404)",
+  contact_endpoint_not_found: "سرویس تماس دیوار پاسخ 404 داد؛ قرارداد درخواست یا نشست احراز هویت را بررسی کنید",
+  ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410)",
   blocked: "مسدود",
   error: "خطا",
 };
@@ -180,7 +184,7 @@ export function LeadCrawlerSection() {
       const requestId = `vs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const timeout = window.setTimeout(() => {
         window.removeEventListener("message", onMessage);
-        reject(new Error("افزونه ویلاسنتو در دسترس نیست؛ آن را نصب و صفحه را Refresh کنید."));
+        reject(new Error("پل افزونه پاسخ نداد. در chrome://extensions > Details > Site access، دسترسی https://www.vilasento.ir را فعال کنید؛ سپس افزونه را Reload و صفحه ویلاسنتو را با Ctrl+Shift+R تازه‌سازی کنید."));
       }, 12000);
       const onMessage = (event: MessageEvent) => {
         if (event.source !== window || event.origin !== window.location.origin) return;

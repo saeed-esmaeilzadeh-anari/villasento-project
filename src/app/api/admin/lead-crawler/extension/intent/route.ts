@@ -5,9 +5,53 @@ import { requireRole } from "@/server/session";
 import { limitOrThrow } from "@/server/rateLimit";
 import * as LC from "@/server/lead-crawler/service";
 
+/**
+ * Validate the browser Origin against known public site origins.
+ *
+ * Do not compare it with new URL(req.url).origin: behind LiteSpeed/cPanel or
+ * another reverse proxy, req.url can be reconstructed with an internal host
+ * or protocol even though the browser sent a valid same-site Origin.
+ * We keep an explicit production allowlist and add the configured origin
+ * (for local development or a deliberate canonical-host change).
+ */
+function isTrustedSiteOrigin(origin: string | null, requestUrl: string): boolean {
+  if (!origin) return false;
+
+  const allowedOrigins = new Set([
+    "https://vilasento.ir",
+    "https://www.vilasento.ir",
+  ]);
+
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configuredSiteUrl) {
+    try {
+      const configured = new URL(configuredSiteUrl);
+      if (configured.protocol === "https:" || process.env.NODE_ENV !== "production") {
+        allowedOrigins.add(configured.origin);
+      }
+    } catch {
+      // Ignore malformed environment configuration; production origins stay explicit.
+    }
+  }
+
+  // Local development may use a non-production hostname/port.
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      allowedOrigins.add(new URL(requestUrl).origin);
+    } catch {
+      // Invalid request URL cannot add an allowed origin.
+    }
+  }
+
+  return allowedOrigins.has(origin);
+}
+
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const origin = req.headers.get("origin");
-  if (!origin || origin !== new URL(req.url).origin) throw forbidden("درخواست اتصال افزونه از مبدأ معتبر ارسال نشده است.");
+  if (!isTrustedSiteOrigin(origin, req.url)) {
+    throw forbidden("درخواست از مبدأ مجاز ویلاسنتو ارسال نشده است.");
+  }
+
   const user = await requireRole();
   await limitOrThrow("lead-crawler-run:" + user.id, 4, 60 * 60_000, "سقف اجرای خزنده: ۴ بار در هر ساعت. بین اجراها صبر کنید.");
   const body = await parseBody(req, z.object({

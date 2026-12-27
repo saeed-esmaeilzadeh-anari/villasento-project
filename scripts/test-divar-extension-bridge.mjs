@@ -96,17 +96,45 @@ assert.equal(typeof messageListener, "function", "service worker registers its m
 
 function dispatch(message, sender) {
   return new Promise((resolve, reject) => {
-    const keepAlive = messageListener(message, sender, resolve);
-    if (keepAlive !== true) return resolve(null);
-    const timeout = setTimeout(() => reject(new Error("Service worker response timed out")), 1500);
-    const finish = resolve;
-    // The listener's response callback is replaced with this wrapper for the test.
-    // The worker invokes it asynchronously after its internal Promise settles.
-    messageListener = messageListener;
-    void finish;
-    // Resolve is called by the original callback; clear the guard on completion.
-    const originalResolve = resolve;
-    // Promise resolution is idempotent; the timeout is harmless but must be cleared.
-    // Wrap is handled by the outer response promise below.
+    let timer;
+    const respond = (value) => {
+      if (timer) clearTimeout(timer);
+      resolve(value);
+    };
+    const keepAlive = messageListener(message, sender, respond);
+    if (keepAlive !== true) {
+      resolve(null);
+      return;
+    }
+    timer = setTimeout(() => reject(new Error("Service worker response timed out")), 1500);
   });
 }
+
+const channel = "VILASENTO_DIVAR_BRIDGE";
+const localPing = await dispatch({ channel, type: "PING" }, { url: "http://localhost:3000/admin" });
+assert.equal(localPing?.ok, true, "local-origin ping is accepted");
+assert.equal(localPing?.result?.sessionDetected, true, "Divar session cookie is detected");
+
+const localRun = await dispatch(
+  { channel, type: "RUN", intentId: "local-intent-1234567890123456789012345678901234567890" },
+  { url: "http://localhost:3000/admin" }
+);
+assert.equal(localRun?.ok, true, "local-origin run request completes");
+assert.equal(fetchCalls[0]?.url, "http://localhost:3000/api/admin/lead-crawler/extension/run", "local run is sent to the local Next.js server");
+const localBody = JSON.parse(fetchCalls[0].options.body);
+assert.equal(localBody.cookie, "sAccessToken=test-session-token; player_id=test-player", "only allowlisted Divar cookies are forwarded");
+
+const productionRun = await dispatch(
+  { channel, type: "RUN", intentId: "production-intent-1234567890123456789012345678901234567890" },
+  { url: "https://vilasento.ir/admin" }
+);
+assert.equal(productionRun?.ok, true, "production-origin run request completes");
+assert.equal(fetchCalls[1]?.url, "https://www.vilasento.ir/api/admin/lead-crawler/extension/run", "production requests use the canonical www host");
+
+const rejected = await dispatch(
+  { channel, type: "PING" },
+  { url: "http://localhost:3001/admin" }
+);
+assert.equal(rejected, null, "unapproved local ports are rejected");
+
+console.log("✅ Divar extension bridge tests passed (manifest, local injection, origin routing, cookie allowlist).");

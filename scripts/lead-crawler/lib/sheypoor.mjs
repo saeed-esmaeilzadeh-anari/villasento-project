@@ -332,7 +332,9 @@ function detailUrlHasAdId(value, adId) {
   if (!value || !adId) return false;
   try {
     const pathname = new URL(String(value), WEB).pathname;
-    return new RegExp(`(?:^|[-/])${String(adId).replace(/[.*+?^${}()|[\]\\]/g, "\\\$&")}(?:\\.html)?/?$`).test(pathname);
+    const cleanPath = pathname.replace(/\/+$/, "");
+    const id = String(adId);
+    return cleanPath.endsWith(`-${id}.html`) || cleanPath.endsWith(`/${id}.html`) || cleanPath.endsWith(`/${id}`) || cleanPath.endsWith(`-${id}`);
   } catch {
     return false;
   }
@@ -405,15 +407,15 @@ function collectDetailObjectsForAd(node, adId, out = [], seen = new Set(), depth
 function readStructuredDetailScripts(html, adId) {
   const found = [];
   let scriptCount = 0;
-  const scriptRe = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi;
+  const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let match;
 
   while ((match = scriptRe.exec(String(html || "")))) {
     const attributes = match[1] || "";
     const body = match[2] || "";
     const isStructured = /__NEXT_DATA__/i.test(attributes) ||
-      /application\\/(?:ld\\+)?json/i.test(attributes) ||
-      /application\\/json/i.test(attributes);
+      /application\/(?:ld\+)?json/i.test(attributes) ||
+      /application\/json/i.test(attributes);
     if (!isStructured || !body.trim()) continue;
 
     try {
@@ -437,7 +439,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {})
   const payload = flightChunks.join("");
   let pathId = "";
   try {
-    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\\d+)(?:\\.html)?\\/?$/)?.[1] || "";
+    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\d+)(?:\.html)?\/?$/)?.[1] || "";
   } catch {
     // expectedAdId is provided by the caller in the admin and CLI workflows.
   }

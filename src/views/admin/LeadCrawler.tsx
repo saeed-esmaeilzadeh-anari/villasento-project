@@ -106,7 +106,8 @@ const PHASE_FA: Record<string, string> = {
 
 const PHONE_STATUS_FA: Record<string, string> = {
   ok: "دریافت شد",
-  masked: "نیمه‌مخفی (فهرست شیپور)",
+  masked: "شماره در صفحه جزئیات شیپور هم ماسک است",
+  detail_error: "خطا در خواندن جزئیات آگهی شیپور",
   login_required: "نیاز به ورود به حساب دیوار",
   session_expired: "نشست دیوار منقضی شده",
   rate_limited: "محدودیت تعداد درخواست",

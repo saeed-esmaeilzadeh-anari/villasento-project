@@ -8,7 +8,7 @@
  *       window.__PRELOADED_STATE__ = { currentPost: { post: { seo, city, contact, sections } } }
  *  - POST https://api.divar.ir/v8/postcontact/web/contact_info_v2/{token}
  *       current session: body {} + token/did cookies + Authorization: Basic JWT
- *       legacy session fallback: body { contact_uuid } + the legacy logged-in cookies.
+ *       legacy session fallback: body { contact_uuid } + legacy session cookies.
  *       No captcha/auth bypass is implemented; missing/expired authentication is reported.
  */
 import { httpGet, httpPostJson, httpGetViaCurl, BlockedError } from './http.mjs';

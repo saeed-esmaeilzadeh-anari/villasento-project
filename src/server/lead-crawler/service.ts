@@ -662,3 +662,332 @@ export async function stopRun(runId: string): Promise<CrawlRunManifest> {
   void auditSafe("lead-crawler.run.stop-requested", runId, null);
   return manifest;
 }
+
+// ───────────────────────────── executor ─────────────────────────────
+
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function executeRun(
+  manifest: CrawlRunManifest,
+  input: RunInputParsed,
+  targets: ResolvedTargets,
+  state: { cancel: boolean },
+  deps: CrawlerDeps,
+  divarCookie: string
+): Promise<void> {
+  const absDir = runAbsDir(manifest.dir);
+  const rows: LeadRow[] = [];
+  const result: NonNullable<CrawlRunManifest["result"]> = {
+    leads: 0,
+    phonesOk: 0,
+    imagesSaved: 0,
+    stopped: false,
+    blocked: { divar: false, sheypoor: false },
+    perSource: { divar: 0, sheypoor: 0 },
+    errors: [],
+  };
+  const jsonlAbs = path.join(absDir, manifest.jsonlFile ?? "items.jsonl");
+
+  const pushError = (msg: string) => {
+    if (result.errors.length < MAX_MANIFEST_ERRORS) result.errors.push(msg.slice(0, 220));
+  };
+  const setPhase = async (phase: string) => {
+    manifest.progress.phase = phase;
+    manifest.updatedAt = new Date().toISOString();
+    await writeManifest(manifest);
+  };
+  const touch = async (patch?: Partial<RunProgress>) => {
+    Object.assign(manifest.progress, patch ?? {});
+    manifest.updatedAt = new Date().toISOString();
+    await writeManifest(manifest);
+  };
+  const appendRow = (row: LeadRow) => {
+    rows.push(row);
+    try {
+      appendFileSync(jsonlAbs, JSON.stringify(row) + "\n");
+    } catch {
+      /* logging must never abort the crawl */
+    }
+  };
+
+  const timeoutDivar = 30_000;
+  const timeoutSheypoor = 45_000;
+
+  // ── Divar ──
+  if (input.source === "divar" || input.source === "both") {
+    await setPhase("divar.search");
+    const candidates: { token: string; title: string; priceText?: string; district?: string }[] = [];
+    const seen = new Set<string>();
+    let lastPostDate: string | null = null;
+    for (let page = 1; page <= input.maxPages; page++) {
+      if (state.cancel) break;
+      let pageRes;
+      try {
+        pageRes = await deps.searchDivarPosts({
+          cityIds: targets.divarCityIds,
+          category: targets.divarCategory,
+          lastPostDate,
+          timeoutMs: timeoutDivar,
+        });
+      } catch (e) {
+        if (e instanceof BlockedError) {
+          result.blocked.divar = true;
+          pushError("دیوار: دسترسی مسدود شد (HTTP 403/429) — جستجو متوقف شد. بعداً دوباره تلاش کنید.");
+          break;
+        }
+        pushError(`دیوار: خطای جستجو صفحه ${page}: ${errMsg(e)}`);
+        break;
+      }
+      for (const r of pageRes.rows) {
+        if (seen.has(r.token)) continue;
+        seen.add(r.token);
+        if (candidates.length >= input.maxItems) break;
+        candidates.push(r);
+      }
+      await touch({ collected: candidates.length });
+      if (candidates.length >= input.maxItems || !pageRes.hasNextPage || !pageRes.lastPostDate) break;
+      lastPostDate = pageRes.lastPostDate;
+      await deps.sleep(input.delayMs);
+    }
+
+    await setPhase("divar.details");
+    await touch({ total: candidates.length, collected: candidates.length });
+    let i = 0;
+    for (const cand of candidates) {
+      i++;
+      if (state.cancel) {
+        result.stopped = true;
+        break;
+      }
+      await deps.sleep(input.delayMs);
+      let post;
+      try {
+        post = await deps.fetchDivarPost(cand.token, { timeoutMs: timeoutDivar });
+      } catch (e) {
+        pushError(`دیوار ${cand.token}: خطای جزئیات: ${errMsg(e)}`);
+        continue;
+      }
+      if (post.status !== "ok") {
+        if (post.status === "error") pushError(`دیوار ${cand.token}: ${post.error || post.status}`);
+        continue; // not_found / deleted / error — skip like the CLI
+      }
+      if (!post.code || !post.title) continue; // aggregated/multi-unit project pages
+
+      let phones: string[] = [];
+      let phoneStatus = "not_available";
+      if (post.hideContact) phoneStatus = "no_contact";
+      else if (!post.contactUuid) phoneStatus = "no_contact";
+      else if (!divarCookie) phoneStatus = "login_required";
+      else {
+        try {
+          const cRes = await deps.fetchDivarPhones(post.token, post.contactUuid, divarCookie, {
+            timeoutMs: timeoutDivar,
+          });
+          phones = cRes.phones;
+          phoneStatus = cRes.reason;
+          await deps.sleep(input.delayMs);
+        } catch (e) {
+          phoneStatus = "error";
+          pushError(`دیوار ${post.code}: خطای دریافت تماس: ${errMsg(e)}`);
+        }
+      }
+
+      let imageFiles: string[] = [];
+      if (input.includeImages && post.images?.length) {
+        try {
+          imageFiles = await deps.saveAdImages({
+            urls: post.images,
+            source: "divar",
+            code: post.code,
+            dayDir: absDir,
+            delayMs: Math.min(400, input.delayMs),
+          });
+        } catch (e) {
+          pushError(`دیوار ${post.code}: خطای ذخیره عکس: ${errMsg(e)}`);
+        }
+      }
+      result.imagesSaved += imageFiles.length;
+
+      appendRow({
+        source: "divar",
+        code: post.code,
+        title: post.title,
+        city: post.city,
+        district: post.district || cand.district,
+        category: post.category,
+        postedAt: post.postedAt,
+        priceText: post.priceText || cand.priceText,
+        priceAmount: post.priceAmount ?? null,
+        description: post.description,
+        attributes: post.attributes,
+        phones,
+        phoneStatus,
+        link: post.link,
+        images: post.images,
+        imageFiles,
+      });
+      result.perSource.divar++;
+      await touch({ processed: i, imagesSaved: result.imagesSaved });
+    }
+  }
+
+  // ── Sheypoor ──
+  if ((input.source === "sheypoor" || input.source === "both") && !result.stopped) {
+    await setPhase("sheypoor.search");
+    const candidates: LeadRow[] = [];
+    const seen = new Set<string>();
+    for (let page = 1; page <= input.maxPages; page++) {
+      if (state.cancel) break;
+      let pageRes;
+      try {
+        pageRes = await deps.searchSheypoor({
+          cityPath: targets.sheypoorCityPath,
+          category: targets.sheypoorCategory,
+          page,
+          timeoutMs: timeoutSheypoor,
+        });
+      } catch (e) {
+        if (e instanceof BlockedError) {
+          result.blocked.sheypoor = true;
+          pushError("شیپور: دسترسی مسدود شد (HTTP 403/429) — جستجو متوقف شد.");
+          break;
+        }
+        pushError(`شیپور: خطای جستجو صفحه ${page}: ${errMsg(e)}`);
+        break;
+      }
+      if (pageRes.notFound) {
+        pushError(
+          `شیپور: ترکیب شهر/دسته «${targets.sheypoorCityPath}/${targets.sheypoorCategory}» معتبر نیست (HTTP 404). اسلاگ شهر/دسته شیپور را بررسی کنید.`
+        );
+        break;
+      }
+      const fresh = pageRes.rows.filter((r) => r.code && !seen.has(r.code));
+      fresh.forEach((r) => seen.add(r.code));
+      for (const r of fresh) {
+        if (candidates.length >= input.maxItems) break;
+        candidates.push(r);
+      }
+      await touch({ collected: candidates.length });
+      if (candidates.length >= input.maxItems || fresh.length === 0) break;
+      await deps.sleep(input.delayMs);
+    }
+
+    await setPhase("sheypoor.details");
+    await touch({ total: candidates.length, collected: candidates.length });
+    let i = 0;
+    for (const cand of candidates) {
+      i++;
+      if (state.cancel) {
+        result.stopped = true;
+        break;
+      }
+      await deps.sleep(input.delayMs);
+      let detail;
+      try {
+        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor });
+      } catch (e) {
+        pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
+        continue;
+      }
+      if (detail.status === "not_found") continue; // deleted ad
+      const row: LeadRow = detail.row || cand;
+      let phones: string[] = [];
+      let phoneStatus = "not_available";
+      if (detail.phones?.length) {
+        phones = detail.phones;
+        phoneStatus = "ok";
+      } else if (row.phoneMasked) {
+        phoneStatus = "masked";
+      }
+      let imageFiles: string[] = [];
+      if (input.includeImages && detail.images?.length) {
+        try {
+          imageFiles = await deps.saveAdImages({
+            urls: detail.images,
+            source: "sheypoor",
+            code: row.code,
+            dayDir: absDir,
+            delayMs: Math.min(400, input.delayMs),
+          });
+        } catch (e) {
+          pushError(`شیپور ${row.code}: خطای ذخیره عکس: ${errMsg(e)}`);
+        }
+      }
+      result.imagesSaved += imageFiles.length;
+
+      appendRow({
+        ...row,
+        priceAmount: row.priceAmount ?? priceToNumber(row.priceText as string) ?? null,
+        phones,
+        phoneStatus,
+        imageFiles,
+        images: detail.images || [],
+      });
+      result.perSource.sheypoor++;
+      await touch({ processed: i, imagesSaved: result.imagesSaved });
+    }
+  }
+
+  if (state.cancel && !result.stopped) result.stopped = true;
+
+  // ── Excel + finalize ──
+  await setPhase("excel");
+  result.leads = rows.length;
+  result.phonesOk = rows.filter((r) => r.phones?.length).length;
+  if (rows.length > 0) {
+    const xlsxName =
+      sanitizeForFile(`leads-${input.source}-${input.city}-${input.category}`) + `-${deps.tehranStamp()}.xlsx`;
+    try {
+      await deps.writeLeadsXlsx(path.join(absDir, xlsxName), rows);
+      manifest.excelFile = xlsxName;
+    } catch (e) {
+      pushError(`ساخت اکسل ناموفق بود: ${errMsg(e)}`);
+    }
+  } else if (!result.stopped) {
+    pushError("هیچ آگهی بازیابی نشد. ترکیب شهر/دسته را بررسی کنید یا بعداً تلاش کنید.");
+  }
+
+  manifest.result = result;
+  manifest.progress = {
+    phase: "done",
+    collected: manifest.progress.collected,
+    processed: rows.length,
+    total: manifest.progress.total,
+    imagesSaved: result.imagesSaved,
+  };
+  manifest.finishedAt = new Date().toISOString();
+  manifest.updatedAt = manifest.finishedAt;
+  // empty-but-clean runs (nothing found, no hard error) are still "done";
+  // "failed" is reserved for hard failures (no rows AND errors present).
+  if (rows.length === 0 && result.errors.length > 0 && !result.stopped) {
+    manifest.status = "failed";
+    manifest.error = result.errors[0] ?? "اجرای ناتمام";
+  } else if (!result.stopped) {
+    manifest.status = "done";
+  } else {
+    manifest.status = "stopped";
+  }
+  await writeManifest(manifest);
+  void auditSafe(`lead-crawler.run.${manifest.status}`, manifest.id, {
+    leads: result.leads,
+    phonesOk: result.phonesOk,
+    imagesSaved: result.imagesSaved,
+    stopped: result.stopped,
+    blocked: result.blocked,
+  });
+}
+
+// ─────────────────────────── panel config ───────────────────────────
+
+export function panelConfig() {
+  return {
+    categories: KNOWN_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] || c })),
+    sheypoorAliases: SHEYPOOR_CATEGORY_ALIASES,
+    defaults: DEFAULTS,
+    limits: LIMITS,
+    phaseFa: PHASE_FA,
+    note: "نرخ درخواست‌ها محدود شده و هیچ مکانیزم دورزدن کپچا/احراز هویت وجود ندارد.",
+  };
+}

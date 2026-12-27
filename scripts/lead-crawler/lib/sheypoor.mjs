@@ -18,7 +18,7 @@
  * All fields the user asked for (title, post time, default category specs,
  * description, link, price, phone) come out of these objects.
  */
-import { httpGet, BlockedError } from './http.mjs';
+import { httpGet, httpGetViaCurl, BlockedError } from './http.mjs';
 import { extractPhones } from './util.mjs';
 
 const WEB = 'https://www.sheypoor.com';
@@ -302,20 +302,14 @@ function collectPublicPhoneFields(node, out = [], seen = new Set(), depth = 0) {
   return out;
 }
 
-function publicPhonesForListing(main, payload) {
+function publicPhonesForListing(main) {
+  // Extract only contact fields contained in the exact matched ad object.
+  // Never scan the complete page for phone-like strings: recommendations,
+  // consultant cards and adjacent ads may belong to different sellers.
   const values = [
     main?.attributes?.telephone,
     ...collectPublicPhoneFields(main),
   ];
-
-  // Sheypoor may serialize the public consultant contact beside the listing
-  // object in the same detail-page payload. Read only that named object rather
-  // than scanning unrelated recommendations and page-wide strings.
-  const consultantIndex = payload.indexOf('"consultant"');
-  if (consultantIndex >= 0) {
-    const consultant = tryParseObjectAt(payload, consultantIndex);
-    if (consultant) values.push(...collectPublicPhoneFields(consultant));
-  }
 
   // Some detail payload versions expose the public phone under a Persian
   // full-attribute label instead of an English JSON field.
@@ -334,54 +328,196 @@ function publicPhonesForListing(main, payload) {
   return [...found];
 }
 
-/** Detail page: only returns a phone if it is publicly present in this ad's detail payload. */
+function detailUrlHasAdId(value, adId) {
+  if (!value || !adId) return false;
+  try {
+    const pathname = new URL(String(value), WEB).pathname;
+    return new RegExp(`(?:^|[-/])${String(adId).replace(/[.*+?^${}()|[\]\\]/g, "\\\$&")}(?:\\.html)?/?$`).test(pathname);
+  } catch {
+    return false;
+  }
+}
+
+function detailObjectMatchesAd(node, adId) {
+  if (!node || typeof node !== "object" || !adId) return false;
+  const attributes = node.attributes && typeof node.attributes === "object" ? node.attributes : {};
+  const ids = [
+    node.id, node.adId, node.ad_id, node.postId, node.post_id, node.listingId, node.listing_id,
+    attributes.id, attributes.adId, attributes.ad_id, attributes.postId, attributes.post_id,
+  ];
+  if (ids.some((value) => value != null && String(value) === String(adId))) return true;
+  const urls = [attributes.url, node.url, node.canonicalUrl, node.canonical_url, node.link];
+  return urls.some((url) => detailUrlHasAdId(url, adId));
+}
+
+function adaptDetailObject(node, adId) {
+  if (!node || typeof node !== "object") return null;
+  const sourceAttributes = node.attributes && typeof node.attributes === "object"
+    ? node.attributes
+    : node;
+  const title = sourceAttributes.title || node.title || node.name || node.headline || "";
+  const url = sourceAttributes.url || node.url || node.canonicalUrl || node.canonical_url || node.link || "";
+  if (!title || !url) return null;
+
+  return {
+    ...node,
+    id: String(node.id ?? node.adId ?? node.ad_id ?? sourceAttributes.id ?? adId),
+    attributes: {
+      ...sourceAttributes,
+      title: String(title),
+      url: String(url),
+      telephone: sourceAttributes.telephone ?? node.telephone ?? node.phone ?? node.phoneNumber ?? node.phone_number ?? "",
+    },
+  };
+}
+
+function collectDetailObjectsForAd(node, adId, out = [], seen = new Set(), depth = 0) {
+  if (!node || typeof node !== "object" || seen.has(node) || depth > 16) return out;
+  seen.add(node);
+
+  if (Array.isArray(node)) {
+    for (const item of node) collectDetailObjectsForAd(item, adId, out, seen, depth + 1);
+    return out;
+  }
+
+  if (detailObjectMatchesAd(node, adId)) {
+    const adapted = adaptDetailObject(node, adId);
+    if (adapted) out.push(adapted);
+  }
+
+  for (const value of Object.values(node)) {
+    if (value && typeof value === "object") {
+      collectDetailObjectsForAd(value, adId, out, seen, depth + 1);
+    } else if (typeof value === "string" && value.length < 2_000_000) {
+      const trimmed = value.trim();
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+          collectDetailObjectsForAd(JSON.parse(trimmed), adId, out, seen, depth + 1);
+        } catch {
+          // Arbitrary RSC strings are not necessarily standalone JSON.
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function readStructuredDetailScripts(html, adId) {
+  const found = [];
+  let scriptCount = 0;
+  const scriptRe = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi;
+  let match;
+
+  while ((match = scriptRe.exec(String(html || "")))) {
+    const attributes = match[1] || "";
+    const body = match[2] || "";
+    const isStructured = /__NEXT_DATA__/i.test(attributes) ||
+      /application\\/(?:ld\\+)?json/i.test(attributes) ||
+      /application\\/json/i.test(attributes);
+    if (!isStructured || !body.trim()) continue;
+
+    try {
+      const parsed = JSON.parse(body);
+      scriptCount += 1;
+      collectDetailObjectsForAd(parsed, adId, found);
+    } catch {
+      // Ignore malformed/streaming JSON blocks and continue with other sources.
+    }
+  }
+  return { objects: found, scriptCount };
+}
+
+/**
+ * Parse a public Sheypoor detail document using every structured representation
+ * currently observed: Next Flight payload, __NEXT_DATA__, and JSON-LD.
+ * A match is accepted only when the listing id or its canonical URL matches.
+ */
+export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {}) {
+  const flightChunks = extractFlightChunks(String(html || ""));
+  const payload = flightChunks.join("");
+  let pathId = "";
+  try {
+    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\\d+)(?:\\.html)?\\/?$/)?.[1] || "";
+  } catch {
+    // expectedAdId is provided by the caller in the admin and CLI workflows.
+  }
+  const adId = String(expectedAdId || pathId || "");
+  const flightObjects = extractListingObjects(payload);
+  const structured = readStructuredDetailScripts(html, adId);
+  const candidates = [
+    ...flightObjects.filter((object) => detailObjectMatchesAd(object, adId)),
+    ...structured.objects,
+  ];
+  const main = adId
+    ? candidates.find((object) => detailObjectMatchesAd(object, adId)) || null
+    : candidates.length === 1 ? candidates[0] : null;
+
+  // Never fall back to an arbitrary recommendation/listing on the same page:
+  // doing so can attach another seller's phone to this ad.
+  if (!main) {
+    const hasIdText = Boolean(adId && String(html || "").includes(adId));
+    return {
+      status: "error",
+      row: null,
+      phones: [],
+      images: [],
+      error: adId
+        ? `آگهی ${adId} در ساختار صفحه جزئیات شیپور پیدا نشد (Flight: ${flightChunks.length}، فهرست: ${flightObjects.length}، داده ساختاری: ${structured.scriptCount}، شناسه در HTML: ${hasIdText ? "بله" : "خیر"})`
+        : "شناسه دقیق آگهی از نشانی صفحه قابل تشخیص نبود",
+    };
+  }
+
+  const row = normalizeListing(main);
+  const phones = publicPhonesForListing(main);
+  const images = bestImagesFromText(payload || String(html || ""), adId || row.code);
+
+  return {
+    status: "ok",
+    row,
+    phones,
+    images,
+  };
+}
+
+/**
+ * Fetch a public detail page. If the default HTTP stack receives a shell or an
+ * incomplete RSC document, retry once with the same public URL through curl
+ * (HTTP/1.1); never bypass 403/429 or authentication controls.
+ */
 export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId } = {}) {
   let res;
   try {
     res = await httpGet(adUrl, { timeoutMs });
   } catch (e) {
     if (e instanceof BlockedError) throw e;
-    return { status: 'error', error: String(e.message || e) };
+    return { status: "error", error: String(e.message || e) };
   }
-  if (res.status === 404 || res.status === 410) return { status: 'not_found' };
+  if (res.status === 404 || res.status === 410) return { status: "not_found" };
   if (res.status !== 200) throw new Error(`شیپور جزئیات ناموفق: HTTP ${res.status}`);
 
-  const payload = extractFlightChunks(res.text()).join('');
-  const objs = extractListingObjects(payload);
+  const first = parseSheypoorDetailHtml(res.text(), { adUrl, expectedAdId });
+  if (first.status === "ok") return first;
 
-  let pathId = '';
+  let curlResponse = null;
   try {
-    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\d+)(?:\.html)?\/?$/)?.[1] || '';
-  } catch {
-    // expectedAdId is provided by the caller in the admin and CLI workflows.
+    curlResponse = await httpGetViaCurl(adUrl, { timeoutMs });
+  } catch (error) {
+    // Keep the primary parser diagnostic; curl is a compatibility fallback.
   }
-  const adId = String(expectedAdId || pathId || '');
-  const main = adId
-    ? objs.find((o) => String(o.id) === adId) || null
-    : objs.length === 1 ? objs[0] : null;
-
-  // Never fall back to an arbitrary recommendation/listing on the same page:
-  // doing so can attach another seller's phone to this ad.
-  if (!main) {
+  if (curlResponse?.status === 403 || curlResponse?.status === 429) {
+    throw new BlockedError(curlResponse.status, adUrl);
+  }
+  if (curlResponse?.status === 404 || curlResponse?.status === 410) {
+    return { status: "not_found" };
+  }
+  if (curlResponse?.status === 200) {
+    const second = parseSheypoorDetailHtml(curlResponse.text(), { adUrl, expectedAdId });
+    if (second.status === "ok") return second;
     return {
-      status: 'error',
-      row: null,
-      phones: [],
-      images: [],
-      error: adId
-        ? `آگهی ${adId} در داده‌های صفحه جزئیات شیپور پیدا نشد`
-        : 'شناسه دقیق آگهی از نشانی صفحه قابل تشخیص نبود',
+      ...second,
+      error: `${second.error}; تلاش جایگزین HTTP/1.1 نیز آگهی هدف را پیدا نکرد`,
     };
   }
 
-  const row = normalizeListing(main);
-  const phones = publicPhonesForListing(main, payload);
-  const images = bestImagesFromText(payload, adId || row.code);
-
-  return {
-    status: 'ok',
-    row,
-    phones,
-    images,
-  };
+  return first;
 }

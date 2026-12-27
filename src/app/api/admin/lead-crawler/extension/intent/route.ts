@@ -7,7 +7,7 @@ import * as LC from "@/server/lead-crawler/service";
 
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const user = await requireRole();
-  await limitOrThrow("lead-crawler-extension-intent:" + user.id, 12, 60 * 60_000, "تعداد درخواست اتصال افزونه بیش از حد مجاز است.");
+  await limitOrThrow("lead-crawler-run:" + user.id, 4, 60 * 60_000, "سقف اجرای خزنده: ۴ بار در هر ساعت. بین اجراها صبر کنید.");
   const body = await parseBody(req, z.object({
     source: z.enum(["divar", "both"]),
     city: z.string().trim().min(2).max(80),

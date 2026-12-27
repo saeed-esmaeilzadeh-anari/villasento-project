@@ -167,7 +167,7 @@ export type CrawlerDeps = {
   }): Promise<{ rows: LeadRow[]; url?: string; notFound?: boolean }>;
   fetchSheypoorDetail(
     adUrl: string,
-    opts?: { timeoutMs?: number }
+    opts?: { timeoutMs?: number; expectedAdId?: string }
   ): Promise<{ status: string; row?: LeadRow | null; phones?: string[]; images?: string[]; error?: string }>;
   saveAdImages(opts: {
     urls: string[];
@@ -934,19 +934,25 @@ async function executeRun(
       await deps.sleep(input.delayMs);
       let detail;
       try {
-        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor });
+        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code });
       } catch (e) {
         pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
         continue;
       }
       if (detail.status === "not_found") continue; // deleted ad
+      const detailParsed = detail.status === "ok" && Boolean(detail.row);
+      if (!detailParsed) {
+        pushError(`شیپور ${cand.code}: جزئیات آگهی قابل تحلیل نبود: ${detail.error || detail.status || "پاسخ نامعتبر"}`);
+      }
       const row: LeadRow = detail.row || cand;
       let phones: string[] = [];
       let phoneStatus = "not_available";
       if (detail.phones?.length) {
         phones = detail.phones;
         phoneStatus = "ok";
-      } else if (row.phoneMasked) {
+      } else if (!detailParsed) {
+        phoneStatus = "detail_error";
+      } else if (row.phoneMasked && /[*xX•]/.test(String(row.phoneMasked))) {
         phoneStatus = "masked";
       }
       let imageFiles: string[] = [];

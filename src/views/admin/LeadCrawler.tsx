@@ -180,7 +180,7 @@ export function LeadCrawlerSection() {
       const requestId = `vs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const timeout = window.setTimeout(() => {
         window.removeEventListener("message", onMessage);
-        reject(new Error("افزونه ویلاسنتو در دسترس نیست؛ آن را نصب و صفحه را Refresh کنید."));
+        reject(new Error("پل افزونه پاسخ نداد. در chrome://extensions > Details > Site access، دسترسی https://www.vilasento.ir را فعال کنید؛ سپس افزونه را Reload و صفحه ویلاسنتو را با Ctrl+Shift+R تازه‌سازی کنید."));
       }, 12000);
       const onMessage = (event: MessageEvent) => {
         if (event.source !== window || event.origin !== window.location.origin) return;

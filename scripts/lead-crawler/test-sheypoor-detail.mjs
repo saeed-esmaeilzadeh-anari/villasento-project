@@ -85,8 +85,8 @@ try {
   );
   assert.deepEqual(fullAttributePhone.phones, ["09121111111"]);
 
-  // A public consultant contact serialized beside the matching detail listing
-  // is supported; masked listing fields are never expanded or guessed.
+  // A consultant object beside the target listing is not enough to prove
+  // that the contact belongs to this ad; never attach an adjacent phone.
   setFlightPayload([
     listing("470537350", "0912***0000"),
     { consultant: { cellphone: "09122222222" } },
@@ -95,7 +95,7 @@ try {
     "https://www.sheypoor.com/mashhad/home-470537350.html",
     { expectedAdId: "470537350" }
   );
-  assert.deepEqual(consultantPhone.phones, ["09122222222"]);
+  assert.deepEqual(consultantPhone.phones, [], "adjacent consultant contact is not attributed to the ad");
 
  
   // Some detail versions publish the target in __NEXT_DATA__ rather than Flight.

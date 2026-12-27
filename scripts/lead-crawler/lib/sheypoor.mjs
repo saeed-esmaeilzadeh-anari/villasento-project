@@ -247,6 +247,24 @@ function normalizeListing(obj) {
   };
 }
 
+function mergeDetailWithSearchCandidate(detailRow, fallback = {}) {
+  const hasValue = (value) => value !== undefined && value !== null && value !== "";
+  return {
+    ...fallback,
+    ...detailRow,
+    title: hasValue(detailRow.title) ? detailRow.title : fallback.title || "",
+    link: hasValue(detailRow.link) ? detailRow.link : fallback.link || "",
+    postedAt: hasValue(detailRow.postedAt) ? detailRow.postedAt : fallback.postedAt || "",
+    priceText: hasValue(detailRow.priceText) ? detailRow.priceText : fallback.priceText ?? "",
+    location: hasValue(detailRow.location) ? detailRow.location : fallback.location || "",
+    categoryName: hasValue(detailRow.categoryName) ? detailRow.categoryName : fallback.categoryName || "",
+    description: hasValue(detailRow.description) ? detailRow.description : fallback.description || "",
+    attributes: Array.isArray(detailRow.attributes) && detailRow.attributes.length
+      ? detailRow.attributes
+      : Array.isArray(fallback.attributes) ? fallback.attributes : [],
+  };
+}
+
 /** One search page: GET /s/{cityPath}/{category}[?page=N] -> normalized rows. */
 export async function searchSheypoor({ cityPath, category, page = 1, timeoutMs = 45000 }) {
   const suffix = page > 1 ? `?page=${page}` : '';
@@ -447,7 +465,7 @@ function readStructuredDetailScripts(html, adId, adUrl, expectedTitle) {
  * currently observed: Next Flight payload, __NEXT_DATA__, and JSON-LD.
  * A match is accepted only when the listing id or its canonical URL matches.
  */
-export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expectedTitle = "" } = {}) {
+export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expectedTitle = "", fallbackListing = null } = {}) {
   const flightChunks = extractFlightChunks(String(html || ""));
   const payload = flightChunks.join("");
   let pathId = "";
@@ -506,7 +524,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expect
     };
   }
 
-  const row = normalizeListing(main);
+  const row = mergeDetailWithSearchCandidate(normalizeListing(main), fallbackListing || {});
   const phones = publicPhonesForListing(main);
   const images = bestImagesFromText(payload || String(html || ""), adId || row.code);
 
@@ -523,7 +541,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expect
  * incomplete RSC document, retry once with the same public URL through curl
  * (HTTP/1.1); never bypass 403/429 or authentication controls.
  */
-export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, expectedTitle = "", curlFetcher = httpGetViaCurl } = {}) {
+export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, expectedTitle = "", fallbackListing = null, curlFetcher = httpGetViaCurl } = {}) {
   let res;
   try {
     res = await httpGet(adUrl, { timeoutMs });
@@ -534,7 +552,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
   if (res.status === 404 || res.status === 410) return { status: "not_found" };
   if (res.status !== 200) throw new Error(`شیپور جزئیات ناموفق: HTTP ${res.status}`);
 
-  const first = parseSheypoorDetailHtml(res.text(), { adUrl, expectedAdId, expectedTitle });
+  const first = parseSheypoorDetailHtml(res.text(), { adUrl, expectedAdId, expectedTitle, fallbackListing });
   if (first.status === "ok") return first;
 
   let curlResponse = null;
@@ -550,7 +568,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
     return { status: "not_found" };
   }
   if (curlResponse?.status === 200) {
-    const second = parseSheypoorDetailHtml(curlResponse.text(), { adUrl, expectedAdId, expectedTitle });
+    const second = parseSheypoorDetailHtml(curlResponse.text(), { adUrl, expectedAdId, expectedTitle, fallbackListing });
     if (second.status === "ok") return second;
     return {
       ...second,

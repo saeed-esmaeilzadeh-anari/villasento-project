@@ -1,5 +1,8 @@
 const CHANNEL = "VILASENTO_DIVAR_BRIDGE";
-const API = "https://vilasento.ir";
+// The public site canonicalizes vilasento.ir → www.vilasento.ir.
+// Calling the canonical host directly prevents a 301 redirect from changing
+// the POST request into GET before it reaches the one-time intent endpoint.
+const API = "https://www.vilasento.ir";
 const ALLOWED_COOKIE_NAMES = new Set(["sAccessToken", "sFrontToken", "player_id"]);
 const hasAuthCookie = (value) => /(?:^|; )(?:sAccessToken|sFrontToken)=/.test(value);
 

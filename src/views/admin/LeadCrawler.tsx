@@ -113,6 +113,8 @@ const PHONE_STATUS_FA: Record<string, string> = {
   captcha_required: "نیاز به تأیید کپچا (دستی)",
   no_contact: "بدون دکمه تماس",
   not_available: "در دسترس نبود",
+  contact_not_found: "اطلاعات تماس این آگهی در دیوار پیدا نشد (HTTP 404)",
+  ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410)",
   blocked: "مسدود",
   error: "خطا",
 };

@@ -324,8 +324,16 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
   if (!contactUuid) return { phones: [], reason: 'no_contact' };
   const res = await httpPostJson(
     `${API}/v8/postcontact/web/contact_info_v2/${token}`,
-    { contact_uuid: contactUuid, tracker_session_id: '' },
-    { timeoutMs, cookie, Origin: WEB, Referer: `${WEB}/v/${token}` }
+    { contact_uuid: contactUuid },
+    {
+      timeoutMs,
+      cookie,
+      headers: {
+        Accept: 'application/json',
+        Origin: WEB,
+        Referer: `${WEB}/v/${token}`,
+      },
+    }
   );
   let data = null;
   try {
@@ -339,6 +347,8 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
     return { phones: [], reason: type === 'LOGIN_REQUIRED' ? 'login_required' : 'blocked' };
   }
   if (data?.hip_action) return { phones: [], reason: 'captcha_required' };
+  if (res.status === 404) return { phones: [], reason: 'contact_not_found' };
+  if (res.status === 410) return { phones: [], reason: 'ad_unavailable' };
   if (res.status !== 200) return { phones: [], reason: 'error_' + res.status };
   // Phones hide somewhere inside widget_list; deep-walk all strings.
   const phones = extractPhones(JSON.stringify(data));

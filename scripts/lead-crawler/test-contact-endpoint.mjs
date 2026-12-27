@@ -41,7 +41,7 @@ async function withMockResponse(status, payload, callback) {
 {
   const { result, request } = await withMockResponse(200, {
     widget_list: [{ widget_type: "UNEXPANDABLE_ROW", data: { title: "شماره موبایل", value: "09123456789" } }],
-  }, () => fetchDivarPhones(postToken, contactUuid, currentCookie));
+  }, () => fetchDivarPhones(postToken, "", currentCookie));
   assert.equal(result.reason, "ok");
   assert.deepEqual(result.phones, ["09123456789"]);
   assert.equal(request.options.method, "POST");

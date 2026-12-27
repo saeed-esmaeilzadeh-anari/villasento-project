@@ -1,10 +1,20 @@
 (() => {
   const CHANNEL = "VILASENTO_DIVAR_BRIDGE";
-  if (!["https://vilasento.ir", "https://www.vilasento.ir"].includes(location.origin)) return;
+  const ALLOWED_ORIGINS = new Set([
+    "https://vilasento.ir",
+    "https://www.vilasento.ir",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000"
+  ]);
+
+  // Match only the production hosts or the standard local Next.js dev origins.
+  if (!ALLOWED_ORIGINS.has(location.origin)) return;
+
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     const message = event.data;
     if (!message || message.channel !== CHANNEL || !["PING", "CONNECT", "DISCONNECT", "RUN"].includes(message.type)) return;
+
     chrome.runtime.sendMessage({ channel: CHANNEL, ...message }, (response) => {
       const error = chrome.runtime.lastError;
       window.postMessage({

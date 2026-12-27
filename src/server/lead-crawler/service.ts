@@ -540,7 +540,7 @@ export async function completeDivarExtensionRun(intentId: string, rawCookie: str
   const intent = extensionIntents.get(intentId);
   extensionIntents.delete(intentId);
   if (!intent || intent.expiresAt <= Date.now()) throw new ApiError(410, "درخواست اتصال افزونه منقضی شده است؛ دوباره تلاش کنید.");
-  if (typeof rawCookie !== "string" || rawCookie.length > 4_000 || /[\\r\\n]/.test(rawCookie)) {
+  if (typeof rawCookie !== "string" || rawCookie.length > 4_000 || /[\r\n]/.test(rawCookie)) {
     throw badRequest("اطلاعات نشست افزونه معتبر نیست.");
   }
   const allowed = new Set(["sAccessToken", "sFrontToken", "player_id"]);

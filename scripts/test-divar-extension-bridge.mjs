@@ -6,7 +6,7 @@ const root = new URL("../", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
 
 const manifest = JSON.parse(await read("extension/divar-session-bridge/manifest.json"));
-assert.equal(manifest.version, "1.0.2");
+assert.equal(manifest.version, "1.0.3");
 for (const pattern of ["http://localhost/*", "http://127.0.0.1/*"]) {
   assert.ok(manifest.host_permissions.includes(pattern), `host permission includes ${pattern}`);
   assert.ok(manifest.content_scripts[0].matches.includes(pattern), `content script matches ${pattern}`);
@@ -68,7 +68,8 @@ const context = {
   chrome: {
     cookies: {
       getAll: async () => [
-        { name: "sAccessToken", value: "test-session-token" },
+        { name: "token", value: "current-session-jwt" },
+        { name: "did", value: "device-id-123" },
         { name: "player_id", value: "test-player" },
         { name: "unrelated", value: "must-not-be-sent" }
       ]
@@ -122,7 +123,7 @@ const localRun = await dispatch(
 assert.equal(localRun?.ok, true, "local-origin run request completes");
 assert.equal(fetchCalls[0]?.url, "http://localhost:3000/api/admin/lead-crawler/extension/run", "local run is sent to the local Next.js server");
 const localBody = JSON.parse(fetchCalls[0].options.body);
-assert.equal(localBody.cookie, "sAccessToken=test-session-token; player_id=test-player", "only allowlisted Divar cookies are forwarded");
+assert.equal(localBody.cookie, "token=current-session-jwt; did=device-id-123; player_id=test-player", "only allowlisted current Divar cookies are forwarded");
 
 const productionRun = await dispatch(
   { channel, type: "RUN", intentId: "production-intent-1234567890123456789012345678901234567890" },

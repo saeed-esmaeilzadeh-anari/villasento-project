@@ -24,7 +24,7 @@ async function sendRun(intentId) {
       body: JSON.stringify({ intentId, cookie })
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: data?.message || "اتصال به ویلاسنتو ناموفق بود." };
+    if (!response.ok) return { ok: false, error: data?.error || data?.message || "اتصال به ویلاسنتو ناموفق بود." };
     const manifest = data?.data || data?.result || data;
     return { ok: true, result: { runId: manifest?.id || null } };
   } catch {

@@ -13,30 +13,70 @@
  */
 import { httpGet, httpPostJson, httpGetViaCurl, BlockedError } from './http.mjs';
 import { extractPhones } from './util.mjs';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const API = 'https://api.divar.ir';
 const WEB = 'https://divar.ir';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let citiesCache = null; // { cities: [{id, name, slug, parent}] }
 
-/** Load the bundled slim city list (generated once from /v2/places/cities). */
-export function loadDivarCities() {
-  const p = path.join(__dirname, '..', 'assets', 'divar-cities.json');
-  const data = JSON.parse(readFileSync(p, 'utf8'));
-  return data.cities; // [{id, name, slug, parent}]
+/**
+ * City list loader — fetched once from the public /v2/places/cities endpoint
+ * and cached in memory plus a per-host temp file. (Replaces the previously
+ * bundled 84KB asset so the repo stays lean; city resolution needs network
+ * on first use only.)
+ */
+export async function ensureDivarCities() {
+  if (citiesCache?.cities?.length) return citiesCache;
+  const cacheFile = path.join(tmpdir(), 'villasento-divar-cities.json');
+  try {
+    citiesCache = JSON.parse(await readFile(cacheFile, 'utf8'));
+    if (citiesCache?.cities?.length) return citiesCache;
+  } catch { /* no cache file yet */ }
+  const res = await httpGet(`${API}/v2/places/cities`, { timeoutMs: 20000 });
+  if (res.status !== 200) throw new Error(`دریافت فهرست شهرهای دیوار ناموفق بود: HTTP ${res.status}`);
+  const data = res.json();
+  citiesCache = {
+    cities: (data.cities || []).map((c) => ({ id: c.id, name: c.name, slug: c.slug, parent: c.parent ?? null })),
+  };
+  try { await writeFile(cacheFile, JSON.stringify(citiesCache), 'utf8'); } catch { /* best-effort */ }
+  return citiesCache;
+}
+
+/** Test hook: seed the in-memory cache without network (offline test suites). */
+export function _setDivarCitiesForTests(list) {
+  citiesCache = { cities: list };
+}
+
+/** Search a city list by English slug, numeric id or Persian name (exact hits ranked first). */
+export function pickDivarCities(cities, query, limit = 8) {
+  const raw = String(query || '').trim();
+  const q = raw.toLowerCase();
+  if (q.length < 2 && !/^\d+$/.test(q)) return []; // single-digit numeric ids are valid (Tehran = 1)
+  const starts = [];
+  const includes = [];
+  for (const c of cities || []) {
+    const slug = String(c.slug || '').toLowerCase();
+    const name = String(c.name || '');
+    if (slug === q || String(c.id) === q || name === raw) starts.push(c);
+    else if (slug.startsWith(q) || slug.includes(q)) includes.push(c);
+    else if (name.startsWith(raw) || name.includes(raw)) includes.push(c);
+    if (starts.length + includes.length >= 200) break;
+  }
+  return [...starts, ...includes].slice(0, limit);
 }
 
 /** Resolve a city query (english slug or Persian name) to the city record. */
-export function resolveDivarCity(query) {
-  const q = String(query || '').trim().toLowerCase();
-  const cities = loadDivarCities();
-  let hit = cities.find((c) => c.slug === q) || cities.find((c) => String(c.id) === q);
-  if (!hit) hit = cities.find((c) => c.name === query);
-  if (!hit) hit = cities.find((c) => c.slug?.includes(q) && q.length >= 3);
-  return hit || null;
+export async function resolveDivarCity(query) {
+  const { cities } = await ensureDivarCities();
+  const hits = pickDivarCities(cities, query, 1);
+  if (!hits.length) return null;
+  const raw = String(query || '').trim();
+  const q = raw.toLowerCase();
+  const exact = hits.find((c) => String(c.slug).toLowerCase() === q || String(c.id) === q || c.name === raw);
+  return exact ?? hits[0];
 }
 
 /** Normalize one postlist/w/search response body. Exported for offline tests. */

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
   Newspaper, Settings, ScrollText, Download, ShieldCheck, Eye, PlusCircle, UserPlus, MapPin, CreditCard,
-  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound,
+  MessageSquare, Phone, Activity, TrendingUp, Megaphone, UserRound, Radar,
   PanelRightClose, PanelRightOpen, ChevronLeft,
 } from "lucide-react";
 import {
@@ -32,6 +32,7 @@ import { AuditSection } from "./admin/Audit";
 import { SupportSection } from "./admin/Support";
 import { CommsSection } from "./admin/Comms";
 import { RetargetingSection } from "./admin/Retargeting";
+import { LeadCrawlerSection } from "./admin/LeadCrawler";
 import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 import { GrowthEngineSection } from "./admin/GrowthEngine";
@@ -52,6 +53,7 @@ const SECTIONS = [
   { key: "growth", label: "رشد هوشمند ویلاسنتو", icon: TrendingUp },
   { key: "comms", label: "ارتباطات و ربات‌ها", icon: MessageSquare },
   { key: "retargeting", label: "بازاریابی هوشمند و بازگشت مشتری", icon: Megaphone },
+  { key: "lead-crawler", label: "خزنده سرنخ (دیوار/شیپور)", icon: Radar },
   // Smart Lead CRM lives on its dedicated page (/dashboard/marketing).
   { key: "lead-crm", label: "بازاریابی و جذب سرنخ", icon: UserPlus, href: "/dashboard/marketing" },
   { key: "settings", label: "تنظیمات سامانه", icon: Settings },
@@ -62,7 +64,7 @@ const NAV_GROUPS = [
   { label: "نمای کلی", keys: ["dashboard"] },
   { label: "مدیریت سامانه", keys: ["listings", "users", "agents", "requests"] },
   { label: "عملیات و مالی", keys: ["finance", "trust", "regions"] },
-  { label: "ارتباطات و بازاریابی", keys: ["support", "comms", "retargeting", "lead-crm"] },
+  { label: "ارتباطات و بازاریابی", keys: ["support", "comms", "retargeting", "lead-crawler", "lead-crm"] },
   { label: "محتوا و هوشمندسازی", keys: ["cms", "seo-autopilot", "growth"] },
   { label: "تنظیمات و نظارت", keys: ["settings", "audit"] },
 ];
@@ -191,6 +193,7 @@ export function AdminView({ section }: { section?: string }) {
           {renderActive === "growth" && <GrowthEngineSection />}
           {renderActive === "comms" && <CommsSection />}
           {renderActive === "retargeting" && <RetargetingSection />}
+          {renderActive === "lead-crawler" && <LeadCrawlerSection />}
           {renderActive === "settings" && <SettingsSection />}
           {renderActive === "audit" && <AuditSection />}
           {renderActive === "support" && <SupportSection />}

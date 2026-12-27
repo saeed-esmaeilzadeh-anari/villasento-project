@@ -110,7 +110,6 @@ try {
     props: { pageProps: { ad: {
       id: "470537350",
       title: "منزل آزمایشی دانشجو",
-      url: "https://www.sheypoor.com/mashhad/home-470537350.html",
       telephone: "09123334455",
       price: [{ amount: 150000000000 }],
       location: "مشهد، دانشجو",
@@ -119,10 +118,35 @@ try {
   const nextData = parseSheypoorDetailHtml(currentHtml, {
     adUrl: "https://www.sheypoor.com/mashhad/home-470537350.html",
     expectedAdId: "470537350",
+    expectedTitle: "منزل 255 متری دانشجو 12",
   });
   assert.equal(nextData.status, "ok");
   assert.equal(nextData.row.code, "470537350");
   assert.deepEqual(nextData.phones, ["09123334455"]);
+
+  // A modern detail Flight object may contain only an exact ID and phone.
+  // The URL/title are reused from the matching search candidate only.
+  setFlightPayload([{
+    id: "470537350",
+    phone: "09125554433",
+    description: "مشخصات عمومی آگهی",
+  }]);
+  const sparseFlight = await fetchSheypoorDetail(
+    "https://www.sheypoor.com/mashhad/home-470537350.html",
+    {
+      expectedAdId: "470537350",
+      expectedTitle: "منزل 255 متری دانشجو 12",
+      fallbackListing: { postedAt: "امروز", priceText: "اجاره توافقی", location: "مشهد، دانشجو", attributes: [{ k: "متراژ", v: "255" }] },
+    }
+  );
+  assert.equal(sparseFlight.status, "ok");
+  assert.equal(sparseFlight.row.code, "470537350");
+  assert.equal(sparseFlight.row.title, "منزل 255 متری دانشجو 12");
+  assert.equal(sparseFlight.row.postedAt, "امروز");
+  assert.equal(sparseFlight.row.priceText, "اجاره توافقی");
+  assert.equal(sparseFlight.row.location, "مشهد، دانشجو");
+  assert.deepEqual(sparseFlight.row.attributes, [{ k: "متراژ", v: "255" }]);
+  assert.deepEqual(sparseFlight.phones, ["09125554433"]);
 
   // The target id may be represented by its canonical URL rather than an id field.
   currentHtml = `<!doctype html><script type="application/ld+json">${JSON.stringify({

@@ -5,7 +5,7 @@ const originalFetch = globalThis.fetch;
 const postToken = "ga6iG-6u";
 const contactUuid = "test-contact-uuid";
 const legacyCookie = "sAccessToken=legacy-session-jwt; player_id=legacy-player";
-const currentCookie = "token=current-session-jwt; did=device-id-123";
+const currentCookie = "token=current-session-jwt; did=device-id-123; sAccessToken=legacy-session-jwt; player_id=legacy-player";
 
 async function withMockResponse(status, payload, callback) {
   let request;
@@ -52,6 +52,42 @@ async function withMockResponse(status, payload, callback) {
   assert.equal(request.options.headers.Origin, "https://divar.ir");
   assert.equal(request.options.headers.Referer, "https://divar.ir/v/" + postToken);
   assert.equal(request.options.headers.Accept, "application/json");
+}
+
+// If the current token/did contract returns 404, retry exactly once using
+// this same browser session's documented sAccessToken + contact_uuid contract.
+{
+  const requests = [];
+  let call = 0;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url: String(url), options });
+    call += 1;
+    if (call === 1) {
+      return new Response(JSON.stringify({ type: "CONTACT_NOT_FOUND" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({
+      widget_list: [{ widget_type: "UNEXPANDABLE_ROW", data: { title: "شماره موبایل", value: "09125556677" } }],
+    }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const result = await fetchDivarPhones(postToken, contactUuid, currentCookie);
+    assert.equal(result.reason, "ok");
+    assert.deepEqual(result.phones, ["09125556677"]);
+    assert.equal(requests.length, 2, "one compatibility retry only");
+    assert.deepEqual(JSON.parse(requests[0].options.body), {});
+    assert.equal(requests[0].options.headers.Authorization, "Basic current-session-jwt");
+    assert.deepEqual(JSON.parse(requests[1].options.body), { contact_uuid: contactUuid });
+    assert.equal(requests[1].options.headers.Cookie, "sAccessToken=legacy-session-jwt; player_id=legacy-player");
+    assert.equal(requests[1].options.headers.Authorization, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 // Legacy session cookies retain the older contact_uuid request.

@@ -327,45 +327,90 @@ function readCookieValue(cookieHeader, name) {
   return '';
 }
 
-export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
-  const { timeoutMs = 30000 } = opts;
-  if (!cookie) return { phones: [], reason: 'login_required' };
+function cookieSubset(cookieHeader, names) {
+  const allowed = new Set(names);
+  return String(cookieHeader || "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => {
+      const equals = part.indexOf("=");
+      return equals > 0 && allowed.has(part.slice(0, equals));
+    })
+    .join("; ");
+}
 
-  // Current Divar web sessions use token + did cookies. Cross-origin calls
-  // also need the JWT repeated in Authorization: Basic and an empty body.
-  // Keep the contact_uuid request only as a fallback for legacy sessions.
-  const sessionJwt = readCookieValue(cookie, 'token');
-  const useCurrentSessionContract = Boolean(sessionJwt);
-  if (!useCurrentSessionContract && !contactUuid) return { phones: [], reason: 'no_contact' };
-
-  const headers = {
-    Accept: 'application/json',
-    Origin: WEB,
-    Referer: `${WEB}/v/${token}`,
-  };
-  if (sessionJwt) headers.Authorization = `Basic ${sessionJwt}`;
-
-  const res = await httpPostJson(
-    `${API}/v8/postcontact/web/contact_info_v2/${token}`,
-    useCurrentSessionContract ? {} : { contact_uuid: contactUuid },
-    { timeoutMs, cookie, headers }
-  );
+function parseDivarContactResponse(res) {
   let data = null;
   try {
     data = res.json();
   } catch {
     /* non-json */
   }
-  if (res.status === 401) return { phones: [], reason: 'session_expired' };
+
+  if (data?.hip_action) return { phones: [], reason: "captcha_required" };
+  if (res.status === 401) return { phones: [], reason: "session_expired" };
   if (res.status === 403) {
-    const type = data?.type || '';
-    return { phones: [], reason: type === 'LOGIN_REQUIRED' ? 'login_required' : 'blocked' };
+    const type = data?.type || "";
+    return { phones: [], reason: type === "LOGIN_REQUIRED" ? "login_required" : "blocked" };
   }
-  if (data?.hip_action) return { phones: [], reason: 'captcha_required' };
-  if (res.status === 404) return { phones: [], reason: 'contact_endpoint_not_found' };
-  if (res.status === 410) return { phones: [], reason: 'ad_unavailable' };
-  if (res.status !== 200) return { phones: [], reason: 'error_' + res.status };
-  // Phones hide somewhere inside widget_list; deep-walk all strings.
+  if (res.status === 404) return { phones: [], reason: "contact_endpoint_not_found" };
+  if (res.status === 410) return { phones: [], reason: "ad_unavailable" };
+  if (res.status === 429) return { phones: [], reason: "rate_limited" };
+  if (res.status !== 200) return { phones: [], reason: "error_" + res.status };
+
   const phones = extractPhones(JSON.stringify(data));
-  return { phones, reason: phones.length ? 'ok' : 'not_available' };
+  return { phones, reason: phones.length ? "ok" : "not_available" };
+}
+
+/**
+ * Retrieve public contact information using the current authenticated browser
+ * session only. Current token/did sessions use an empty payload and Basic JWT.
+ * If that contract returns 404, retry once with the observed legacy sAccessToken
+ * + contact_uuid contract. No OTP automation, captcha bypass, or cookie logging.
+ */
+export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
+  const { timeoutMs = 30000 } = opts;
+  if (!cookie) return { phones: [], reason: "login_required" };
+
+  const sessionJwt = readCookieValue(cookie, "token");
+  const legacySessionToken = readCookieValue(cookie, "sAccessToken");
+  const useCurrentSessionContract = Boolean(sessionJwt);
+  if (!useCurrentSessionContract && !contactUuid) return { phones: [], reason: "no_contact" };
+
+  const endpoint = `${API}/v8/postcontact/web/contact_info_v2/${token}`;
+  const headers = {
+    Accept: "application/json",
+    Origin: WEB,
+    Referer: `${WEB}/v/${token}`,
+  };
+  if (sessionJwt) headers.Authorization = `Basic ${sessionJwt}`;
+
+  let res = await httpPostJson(
+    endpoint,
+    useCurrentSessionContract ? {} : { contact_uuid: contactUuid },
+    { timeoutMs, cookie, headers }
+  );
+  let parsed = parseDivarContactResponse(res);
+
+  // The token/did form is not accepted by every active session/API version.
+  // Only retry 404, and only when the user's same browser session also contains
+  // the legacy auth cookie and this exact ad supplies its own contact UUID.
+  if (
+    useCurrentSessionContract &&
+    res.status === 404 &&
+    contactUuid &&
+    legacySessionToken
+  ) {
+    const legacyHeaders = { ...headers };
+    delete legacyHeaders.Authorization;
+    const legacyCookie = cookieSubset(cookie, ["sAccessToken", "player_id"]) || `sAccessToken=${legacySessionToken}`;
+    res = await httpPostJson(
+      endpoint,
+      { contact_uuid: contactUuid },
+      { timeoutMs, cookie: legacyCookie, headers: legacyHeaders }
+    );
+    parsed = parseDivarContactResponse(res);
+  }
+
+  return parsed;
 }

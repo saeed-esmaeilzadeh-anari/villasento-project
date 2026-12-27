@@ -39,8 +39,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     if (message.type === "PING") {
       const { enabled } = await chrome.storage.session.get("enabled");
+      if (!enabled) return { ok: true, result: { enabled: false, sessionDetected: false } };
       const cookie = await getDivarCookieHeader();
-      return { ok: true, result: { enabled: Boolean(enabled), sessionDetected: Boolean(cookie) } };
+      return { ok: true, result: { enabled: true, sessionDetected: Boolean(cookie) } };
     }
     if (message.type === "CONNECT") {
       await chrome.storage.session.set({ enabled: true });

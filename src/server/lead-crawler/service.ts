@@ -200,7 +200,10 @@ const realDeps: CrawlerDeps = {
 // ────────────────────────────── constants ──────────────────────────────
 
 const DATA_ROOT = process.env.LEAD_CRAWLER_DATA_DIR || path.join(process.cwd(), "data", "lead-crawler");
-const RUN_ID_RE = /^run-[0-9]{8}-[0-9]{6}-[a-z0-9]{4,10}$/i;
+// Stamp is HHMM (4 digits) as produced by tehranStamp(); older runs/tests used
+// HHMMSS (6). Accept both — a stricter regex made stop/detail/download/image
+// lookups 404 for every real run id like run-20261227-1154-6243c6.
+const RUN_ID_RE = /^run-[0-9]{8}-[0-9]{4,6}-[a-z0-9]{4,10}$/i;
 const DAY_DIR_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const ARTIFACT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,140}$/;
 const STALE_RUNNING_MS = 15 * 60 * 1000;
@@ -647,7 +650,11 @@ export async function stopRun(runId: string): Promise<CrawlRunManifest> {
   const dir = await findRunDir(runId);
   const manifest = dir ? await readManifestAt(dir) : null;
   if (!manifest) throw new ApiError(404, "اجرای موردنظر یافت نشد");
-  if (!live) throw badRequest("اجرای فعالی برای توقف وجود ندارد");
+  if (!live) {
+    throw badRequest(
+      "این اجرا در فرآیند فعلی سرور فعال نیست (تکمیل شده یا سرور ری‌استارت شده است). فهرست را بروزرسانی کنید."
+    );
+  }
   live.cancel = true;
   manifest.progress.phase = "stopping";
   manifest.updatedAt = new Date().toISOString();

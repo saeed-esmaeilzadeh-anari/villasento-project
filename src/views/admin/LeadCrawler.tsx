@@ -134,6 +134,10 @@ export function LeadCrawlerSection() {
   const runsQ = useQuery({
     queryKey: ["lead-crawler-runs"],
     queryFn: () => api.get<{ config: CrawlerConfig; runs: CrawlRun[] }>("/api/admin/lead-crawler"),
+    // Live progress: poll while any run is executing (the manifest on disk is
+    // updated by the executor after every item), otherwise no polling.
+    refetchInterval: (query) =>
+      (query.state.data?.runs ?? []).some((r) => r.status === "running") ? 3000 : false,
   });
 
   const runs = useMemo(() => runsQ.data?.runs ?? [], [runsQ.data]);
@@ -204,6 +208,7 @@ export function LeadCrawlerSection() {
     queryKey: ["lead-crawler-run", expandedRun],
     queryFn: () => api.get<CrawlRunDetail>(`/api/admin/lead-crawler?run=${encodeURIComponent(expandedRun ?? "")}`),
     enabled: Boolean(expandedRun),
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 4000 : false),
   });
 
   const canRun = city.trim().length >= 2 && category.trim().length >= 2 && !anyRunning && !runM.isPending;
@@ -402,8 +407,11 @@ export function LeadCrawlerSection() {
             run={r}
             expanded={expandedRun === r.id}
             onToggle={() => setExpandedRun(expandedRun === r.id ? null : r.id)}
+            onStop={() => stopM.mutate(r.id)}
+            stopPending={stopM.isPending}
             detail={expandedRun === r.id ? detailQ.data : undefined}
             detailLoading={expandedRun === r.id && detailQ.isFetching}
+            detailError={expandedRun === r.id && detailQ.isError ? detailQ.error.message : undefined}
           />
         ))}
       </div>
@@ -414,13 +422,16 @@ export function LeadCrawlerSection() {
 // ───────────────────────────── run card ─────────────────────────────
 
 function RunCard({
-  run, expanded, onToggle, detail, detailLoading,
+  run, expanded, onToggle, onStop, stopPending, detail, detailLoading, detailError,
 }: {
   run: CrawlRun;
   expanded: boolean;
   onToggle: () => void;
+  onStop: () => void;
+  stopPending?: boolean;
   detail?: CrawlRunDetail;
   detailLoading?: boolean;
+  detailError?: string;
 }) {
   const res = run.result;
   const p = run.progress;
@@ -480,7 +491,13 @@ function RunCard({
             {expanded ? "بستن جزئیات" : "مشاهده آگهی‌ها"}
           </Button>
           {run.status === "running" && (
-            <Button size="sm" variant="destructive" className="gap-1.5 h-8 text-xs" onClick={onToggle}>
+            <Button
+              size="sm"
+              variant="destructive"
+              className="gap-1.5 h-8 text-xs"
+              disabled={stopPending}
+              onClick={onStop}
+            >
               <Square className="h-3.5 w-3.5" /> توقف از کارت اجرا
             </Button>
           )}
@@ -490,7 +507,12 @@ function RunCard({
       {expanded && (
         <div className="border-t bg-muted/30 p-4">
           {detailLoading && <Skeleton className="h-32 rounded-xl" />}
-          {!detailLoading && detail && detail.items.length === 0 && (
+          {!detailLoading && detailError && (
+            <div className="rounded-xl bg-red-500/5 border border-red-500/30 p-2.5 text-[11px] text-red-600 text-center">
+              خطا در دریافت جزئیات اجرا: {detailError}
+            </div>
+          )}
+          {!detailLoading && !detailError && detail && detail.items.length === 0 && (
             <div className="text-xs text-muted-foreground text-center py-4">موردی ثبت نشده است.</div>
           )}
           {!detailLoading && detail && detail.items.length > 0 && (

@@ -168,7 +168,7 @@ export type CrawlerDeps = {
   }): Promise<{ rows: LeadRow[]; url?: string; notFound?: boolean }>;
   fetchSheypoorDetail(
     adUrl: string,
-    opts?: { timeoutMs?: number; expectedAdId?: string }
+    opts?: { timeoutMs?: number; expectedAdId?: string; expectedTitle?: string; fallbackListing?: LeadRow | null }
   ): Promise<{ status: string; row?: LeadRow | null; phones?: string[]; images?: string[]; error?: string }>;
   saveAdImages(opts: {
     urls: string[];

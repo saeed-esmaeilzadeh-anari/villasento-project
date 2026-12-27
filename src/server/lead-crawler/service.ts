@@ -812,7 +812,7 @@ async function executeRun(
       let phones: string[] = [];
       let phoneStatus = "not_available";
       if (post.hideContact) phoneStatus = "no_contact";
-      else if (!post.contactUuid) phoneStatus = "no_contact";
+      else if (!post.contactUuid && !/(?:^|;\s*)token=/.test(divarCookie)) phoneStatus = "no_contact";
       else if (stopDivarPhoneRequests) phoneStatus = "blocked";
       else if (!divarCookie) phoneStatus = "login_required";
       else {
@@ -933,7 +933,7 @@ async function executeRun(
       await deps.sleep(input.delayMs);
       let detail;
       try {
-        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code });
+        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code, expectedTitle: cand.title });
       } catch (e) {
         pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
         continue;

@@ -28,6 +28,7 @@ const PHONE_STATUS_FA = {
   captcha_required: 'نیاز به تأیید کپچا (دستی)',
   no_contact: 'بدون دکمه تماس',
   not_available: 'در دسترس نبود',
+  contact_endpoint_not_found: 'خطای 404 سرویس تماس دیوار (بررسی نشست/API)',
   blocked: 'مسدود',
 };
 

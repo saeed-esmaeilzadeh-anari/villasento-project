@@ -115,6 +115,7 @@ const PHONE_STATUS_FA: Record<string, string> = {
   no_contact: "بدون دکمه تماس",
   not_available: "در دسترس نبود",
   contact_not_found: "اطلاعات تماس این آگهی در دیوار پیدا نشد (HTTP 404)",
+  contact_endpoint_not_found: "سرویس تماس دیوار پاسخ 404 داد؛ قرارداد درخواست یا نشست احراز هویت را بررسی کنید",
   ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410)",
   blocked: "مسدود",
   error: "خطا",

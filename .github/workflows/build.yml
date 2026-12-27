@@ -38,6 +38,8 @@ jobs:
         run: node scripts/test-divar-extension-bridge.mjs
       - name: Run Divar contact endpoint regression tests
         run: node scripts/lead-crawler/test-contact-endpoint.mjs
+      - name: Run Sheypoor detail contact regression tests
+        run: node scripts/lead-crawler/test-sheypoor-detail.mjs
       - name: Install dependencies
         run: npm ci
       - name: Run financial integration source guards

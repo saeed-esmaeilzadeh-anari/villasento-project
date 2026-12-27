@@ -340,7 +340,7 @@ async function collectSheypoor(t) {
     await sleep(delayMs);
     let detail;
     try {
-      detail = await fetchSheypoorDetail(cand.link, { timeoutMs });
+      detail = await fetchSheypoorDetail(cand.link, { timeoutMs, expectedAdId: cand.code });
     } catch (e) {
       console.log(`  [${i}/${rows.length}] ${cand.code} خطای جزئیات: ${e.message}`);
       continue;
@@ -349,6 +349,10 @@ async function collectSheypoor(t) {
       console.log(`  [${i}/${rows.length}] ${cand.code} حذف شده (404)`);
       continue;
     }
+    const detailParsed = detail.status === 'ok' && Boolean(detail.row);
+    if (!detailParsed) {
+      console.log(`  [${i}/${rows.length}] ${cand.code} جزئیات قابل تحلیل نبود: ${detail.error || detail.status || 'پاسخ نامعتبر'}`);
+    }
     const row = detail.row || cand;
 
     let phones = [];
@@ -356,7 +360,9 @@ async function collectSheypoor(t) {
     if (detail.phones?.length) {
       phones = detail.phones;
       phoneStatus = 'ok';
-    } else if (row.phoneMasked) {
+    } else if (!detailParsed) {
+      phoneStatus = 'detail_error';
+    } else if (row.phoneMasked && /[*xX•]/.test(String(row.phoneMasked))) {
       phoneStatus = 'masked';
     }
 

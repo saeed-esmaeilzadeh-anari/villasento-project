@@ -340,6 +340,16 @@ function detailUrlHasAdId(value, adId) {
   }
 }
 
+function detailObjectLooksLikeListing(node) {
+  if (!node || typeof node !== "object") return false;
+  const attributes = node.attributes && typeof node.attributes === "object" ? node.attributes : node;
+  const id = node.id ?? node.adId ?? node.ad_id ?? node.postId ?? node.post_id ??
+    node.listingId ?? node.listing_id ?? attributes.id;
+  const title = attributes.title || node.title || node.name || node.headline;
+  const url = attributes.url || node.url || node.canonicalUrl || node.canonical_url || node.link;
+  return id != null && Boolean(title) && Boolean(url);
+}
+
 function detailObjectMatchesAd(node, adId) {
   if (!node || typeof node !== "object" || !adId) return false;
   const attributes = node.attributes && typeof node.attributes === "object" ? node.attributes : {};
@@ -382,7 +392,7 @@ function collectDetailObjectsForAd(node, adId, out = [], seen = new Set(), depth
     return out;
   }
 
-  if (detailObjectMatchesAd(node, adId)) {
+  if ((adId && detailObjectMatchesAd(node, adId)) || (!adId && detailObjectLooksLikeListing(node))) {
     const adapted = adaptDetailObject(node, adId);
     if (adapted) out.push(adapted);
   }
@@ -447,7 +457,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {})
   const flightObjects = extractListingObjects(payload);
   const structured = readStructuredDetailScripts(html, adId);
   const candidates = [
-    ...flightObjects.filter((object) => detailObjectMatchesAd(object, adId)),
+    ...flightObjects.filter((object) => adId ? detailObjectMatchesAd(object, adId) : detailObjectLooksLikeListing(object)),
     ...structured.objects,
   ];
   const main = adId

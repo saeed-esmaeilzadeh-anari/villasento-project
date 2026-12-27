@@ -136,11 +136,16 @@ try {
     {
       expectedAdId: "470537350",
       expectedTitle: "منزل 255 متری دانشجو 12",
+      fallbackListing: { postedAt: "امروز", priceText: "اجاره توافقی", location: "مشهد، دانشجو", attributes: [{ k: "متراژ", v: "255" }] },
     }
   );
   assert.equal(sparseFlight.status, "ok");
   assert.equal(sparseFlight.row.code, "470537350");
   assert.equal(sparseFlight.row.title, "منزل 255 متری دانشجو 12");
+  assert.equal(sparseFlight.row.postedAt, "امروز");
+  assert.equal(sparseFlight.row.priceText, "اجاره توافقی");
+  assert.equal(sparseFlight.row.location, "مشهد، دانشجو");
+  assert.deepEqual(sparseFlight.row.attributes, [{ k: "متراژ", v: "255" }]);
   assert.deepEqual(sparseFlight.phones, ["09125554433"]);
 
   // The target id may be represented by its canonical URL rather than an id field.

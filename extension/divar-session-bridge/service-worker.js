@@ -8,8 +8,8 @@ const LOCAL_DEV_ORIGINS = new Set([
   "http://127.0.0.1:3000"
 ]);
 const PRODUCTION_API = "https://www.vilasento.ir";
-const ALLOWED_COOKIE_NAMES = new Set(["sAccessToken", "sFrontToken", "player_id"]);
-const hasAuthCookie = (value) => /(?:^|; )(?:sAccessToken|sFrontToken)=/.test(value);
+const ALLOWED_COOKIE_NAMES = new Set(["token", "did", "sAccessToken", "sFrontToken", "player_id"]);
+const hasAuthCookie = (value) => /(?:^|; )(?:token|sAccessToken|sFrontToken)=/.test(value);
 
 /**
  * Resolve the API origin from the actual content-script sender, never from
@@ -43,7 +43,7 @@ async function sendRun(intentId, apiOrigin) {
   if (!enabled) return { ok: false, error: "ابتدا اتصال افزونه را از پنل فعال کنید." };
 
   let cookie = await getDivarCookieHeader();
-  if (!cookie || !/(?:^|; )sAccessToken=|(?:^|; )sFrontToken=/.test(cookie)) {
+  if (!cookie || !/(?:^|; )(?:token|sAccessToken|sFrontToken)=/.test(cookie)) {
     cookie = "";
     return { ok: false, error: "نشست دیوار پیدا نشد؛ در همان مرورگر وارد حساب دیوار شوید." };
   }

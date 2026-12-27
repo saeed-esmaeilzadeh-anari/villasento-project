@@ -486,7 +486,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {})
  * incomplete RSC document, retry once with the same public URL through curl
  * (HTTP/1.1); never bypass 403/429 or authentication controls.
  */
-export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId } = {}) {
+export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, curlFetcher = httpGetViaCurl } = {}) {
   let res;
   try {
     res = await httpGet(adUrl, { timeoutMs });
@@ -502,7 +502,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
 
   let curlResponse = null;
   try {
-    curlResponse = await httpGetViaCurl(adUrl, { timeoutMs });
+    curlResponse = await curlFetcher(adUrl, { timeoutMs });
   } catch (error) {
     // Keep the primary parser diagnostic; curl is a compatibility fallback.
   }

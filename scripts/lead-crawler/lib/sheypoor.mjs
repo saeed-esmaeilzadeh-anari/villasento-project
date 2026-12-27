@@ -281,8 +281,61 @@ export function bestImagesFromText(text, adId) {
   return [...byHash.values()];
 }
 
-/** Detail page: contains the UNMASKED phone (when the seller exposes it) and all image variants. */
-export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000 } = {}) {
+const PHONE_FIELD_KEYS = /^(?:telephone|phone|mobile|cellphone|cell_phone|contactphone|contactnumber|phone_number|phonenumber|mobile_number|mobilenumber|tel)$/i;
+
+function collectPublicPhoneFields(node, out = [], seen = new Set(), depth = 0) {
+  if (!node || typeof node !== "object" || seen.has(node) || depth > 8) return out;
+  seen.add(node);
+
+  if (Array.isArray(node)) {
+    for (const item of node) collectPublicPhoneFields(item, out, seen, depth + 1);
+    return out;
+  }
+
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === "string" && PHONE_FIELD_KEYS.test(key)) {
+      out.push(value);
+    } else if (value && typeof value === "object") {
+      collectPublicPhoneFields(value, out, seen, depth + 1);
+    }
+  }
+  return out;
+}
+
+function publicPhonesForListing(main, payload) {
+  const values = [
+    main?.attributes?.telephone,
+    ...collectPublicPhoneFields(main),
+  ];
+
+  // Sheypoor may serialize the public consultant contact beside the listing
+  // object in the same detail-page payload. Read only that named object rather
+  // than scanning unrelated recommendations and page-wide strings.
+  const consultantIndex = payload.indexOf('"consultant"');
+  if (consultantIndex >= 0) {
+    const consultant = tryParseObjectAt(payload, consultantIndex);
+    if (consultant) values.push(...collectPublicPhoneFields(consultant));
+  }
+
+  // Some detail payload versions expose the public phone under a Persian
+  // full-attribute label instead of an English JSON field.
+  for (const item of main?.fullAttributes || []) {
+    if (/(?:شماره|تلفن|موبایل|تماس)/i.test(String(item?.key || "")) && item?.value != null) {
+      values.push(String(item.value));
+    }
+  }
+
+  const found = new Set();
+  for (const value of values) {
+    const raw = String(value || "").trim();
+    if (!raw || /[*xX•]/.test(raw)) continue; // never reconstruct a masked value
+    for (const phone of extractPhones(raw)) found.add(phone);
+  }
+  return [...found];
+}
+
+/** Detail page: only returns a phone if it is publicly present in this ad's detail payload. */
+export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId } = {}) {
   let res;
   try {
     res = await httpGet(adUrl, { timeoutMs });
@@ -295,51 +348,40 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000 } = {}) {
 
   const payload = extractFlightChunks(res.text()).join('');
   const objs = extractListingObjects(payload);
-  const adIdGuess = (adUrl.match(/-(\d+)(?:\.html)?\/?$/) || [])[1] || '';
-  const main =
-    objs.find((o) => String(o.id) === adIdGuess) ||
-    objs.find((o) => o.attributes?.telephone) ||
-    objs[0];
-  const row = main ? normalizeListing(main) : null;
-  const adId = row?.code || adIdGuess;
 
-  // phone: prefer the structured (unmasked) value from the detail object, then
-  // targeted regions (agency "consultant" objects / telephone fields), then the
-  // whole payload (a detail page belongs to a single ad). Masked 09xxXXXxxxx
-  // numbers never match the phone regex, so only real digits are collected.
-  let phones = [];
-  const tel = main?.attributes?.telephone || '';
-  if (tel && !/X/i.test(tel)) phones = extractPhones(tel);
-  if (!phones.length) {
-    const raw = String(payload);
-    const regions = [];
-    let ci = raw.indexOf('consultant');
-    while (ci >= 0 && regions.length < 6) {
-      regions.push(raw.slice(ci, ci + 700));
-      ci = raw.indexOf('consultant', ci + 700);
-    }
-    let ti = raw.indexOf('telephone');
-    while (ti >= 0 && regions.length < 12) {
-      regions.push(raw.slice(Math.max(0, ti - 40), ti + 300));
-      ti = raw.indexOf('telephone', ti + 300);
-    }
-    for (const r of regions) {
-      const found = extractPhones(r);
-      if (found.length) {
-        phones = found;
-        break;
-      }
-    }
-    if (!phones.length) phones = extractPhones(raw.slice(0, 400000));
+  let pathId = '';
+  try {
+    pathId = new URL(adUrl, WEB).pathname.match(/(?:^|[-/])(\\d+)(?:\\.html)?\\/?$/)?.[1] || '';
+  } catch {
+    // expectedAdId is provided by the caller in the admin and CLI workflows.
+  }
+  const adId = String(expectedAdId || pathId || '');
+  const main = adId
+    ? objs.find((o) => String(o.id) === adId) || null
+    : objs.length === 1 ? objs[0] : null;
+
+  // Never fall back to an arbitrary recommendation/listing on the same page:
+  // doing so can attach another seller's phone to this ad.
+  if (!main) {
+    return {
+      status: 'error',
+      row: null,
+      phones: [],
+      images: [],
+      error: adId
+        ? `آگهی ${adId} در داده‌های صفحه جزئیات شیپور پیدا نشد`
+        : 'شناسه دقیق آگهی از نشانی صفحه قابل تشخیص نبود',
+    };
   }
 
-  const images = bestImagesFromText(payload, adId);
+  const row = normalizeListing(main);
+  const phones = publicPhonesForListing(main, payload);
+  const images = bestImagesFromText(payload, adId || row.code);
 
   return {
-    status: row ? 'ok' : 'error',
+    status: 'ok',
     row,
     phones,
     images,
-    error: row ? undefined : 'ساختار صفحه جزئیات شیپور تغییر کرده است',
   };
 }

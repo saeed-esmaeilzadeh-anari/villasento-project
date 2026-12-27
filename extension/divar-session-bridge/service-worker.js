@@ -1,6 +1,7 @@
 const CHANNEL = "VILASENTO_DIVAR_BRIDGE";
 const API = "https://vilasento.ir";
 const ALLOWED_COOKIE_NAMES = new Set(["sAccessToken", "sFrontToken", "player_id"]);
+const hasAuthCookie = (value) => /(?:^|; )(?:sAccessToken|sFrontToken)=/.test(value);
 
 async function getDivarCookieHeader() {
   const cookies = await chrome.cookies.getAll({ domain: "divar.ir" });
@@ -41,7 +42,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const { enabled } = await chrome.storage.session.get("enabled");
       if (!enabled) return { ok: true, result: { enabled: false, sessionDetected: false } };
       const cookie = await getDivarCookieHeader();
-      return { ok: true, result: { enabled: true, sessionDetected: Boolean(cookie) } };
+      return { ok: true, result: { enabled: true, sessionDetected: hasAuthCookie(cookie) } };
     }
     if (message.type === "CONNECT") {
       await chrome.storage.session.set({ enabled: true });

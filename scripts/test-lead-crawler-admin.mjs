@@ -36,6 +36,19 @@ process.env.LEAD_CRAWLER_DATA_DIR = tmpRoot;
   ok(parsed.maxItems === LC.DEFAULTS.maxItems && parsed.maxItems === 40, "defaults applied (maxItems=40)");
   ok(parsed.delayMs === 1200 && parsed.includeImages === true, "defaults applied (delayMs/includeImages)");
 
+  // ── one-time extension bridge challenge (no network, no cookie persistence) ──
+  const bridgeIntent = LC.createDivarExtensionIntent(
+    { id: "admin-bridge-test", phone: "09120000000", fullName: "Bridge Test" },
+    { source: "divar", city: "chalus", category: "villa" }
+  );
+  ok(bridgeIntent.intentId.length >= 40 && bridgeIntent.expiresInSeconds === 90, "extension challenge is high-entropy and short-lived");
+  let bridgeError = null;
+  try { await LC.completeDivarExtensionRun(bridgeIntent.intentId, ""); } catch (e) { bridgeError = e; }
+  ok(bridgeError?.status === 401, "extension challenge rejects missing Divar session");
+  bridgeError = null;
+  try { await LC.completeDivarExtensionRun(bridgeIntent.intentId, "sAccessToken=not-a-real-token"); } catch (e) { bridgeError = e; }
+  ok(bridgeError?.status === 410, "extension challenge is consumed once and cannot be replayed");
+
   let threw = null;
   try { LC.normalizeRunInput({ source: "everywhere", city: "chalus", category: "villa" }); } catch (e) { threw = e; }
   ok(Boolean(threw), "bad source rejected by zod");

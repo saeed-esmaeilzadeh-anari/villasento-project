@@ -40,8 +40,6 @@ const runActionSchema = z.object({
   maxPages: z.number().int().min(1).max(15).optional(),
   delayMs: z.number().int().min(400).max(10_000).optional(),
   includeImages: z.boolean().optional(),
-  // Divar session cookie (operator's OWN account) — memory only, never stored
-  divarCookie: z.string().max(4_000).optional(),
   // stop field
   id: z.string().max(80).optional(),
 });

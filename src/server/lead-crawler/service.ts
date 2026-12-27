@@ -521,6 +521,40 @@ async function auditSafe(action: string, entityId: string, meta: unknown): Promi
   }
 }
 
+type ExtensionIntent = { user: { id: string; phone: string; fullName: string | null }; input: Omit<RunInputParsed, "divarCookie">; expiresAt: number };
+const extensionIntents = new Map<string, ExtensionIntent>();
+
+/** One-time, short-lived bridge challenge. Cookie is supplied only when the run starts. */
+export function createDivarExtensionIntent(user: ExtensionIntent["user"], raw: unknown): { intentId: string; expiresInSeconds: number } {
+  const input = normalizeRunInput({ ...(raw as Record<string, unknown>), divarCookie: undefined });
+  if (input.source === "sheypoor") throw badRequest("برای اجرای فقط شیپور نیازی به اتصال دیوار نیست.");
+  const now = Date.now();
+  for (const [key, value] of extensionIntents) if (value.expiresAt <= now) extensionIntents.delete(key);
+  const intentId = randomBytes(32).toString("base64url");
+  extensionIntents.set(intentId, { user, input: { ...input, divarCookie: undefined } as Omit<RunInputParsed, "divarCookie">, expiresAt: now + 90_000 });
+  return { intentId, expiresInSeconds: 90 };
+}
+
+/** Consume the challenge once and keep the allowlisted session only in process memory. */
+export async function completeDivarExtensionRun(intentId: string, rawCookie: string): Promise<StartRunResult> {
+  const intent = extensionIntents.get(intentId);
+  extensionIntents.delete(intentId);
+  if (!intent || intent.expiresAt <= Date.now()) throw new ApiError(410, "درخواست اتصال افزونه منقضی شده است؛ دوباره تلاش کنید.");
+  if (typeof rawCookie !== "string" || rawCookie.length > 4_000 || /[\r\n]/.test(rawCookie)) {
+    throw badRequest("اطلاعات نشست افزونه معتبر نیست.");
+  }
+  const allowed = new Set(["sAccessToken", "sFrontToken", "player_id"]);
+  const safePairs = rawCookie.split(";").map((part) => part.trim()).filter((part) => {
+    const i = part.indexOf("=");
+    return i > 0 && allowed.has(part.slice(0, i).trim());
+  });
+  const cookie = safePairs.join("; ");
+  if (!safePairs.some((part) => part.startsWith("sAccessToken=") || part.startsWith("sFrontToken="))) {
+    throw new ApiError(401, "نشست دیوار در مرورگر پیدا نشد؛ ابتدا وارد حساب دیوار شوید.");
+  }
+  return startRun(intent.user, { ...intent.input, divarCookie: cookie });
+}
+
 /** Exclusive across the process AND (best effort) across manifests on disk. */
 async function ensureNoActiveRun(): Promise<void> {
   if (activeRunId && active.has(activeRunId)) {
@@ -755,6 +789,7 @@ async function executeRun(
     await setPhase("divar.details");
     await touch({ total: candidates.length, collected: candidates.length });
     let i = 0;
+    let stopDivarPhoneRequests = false;
     for (const cand of candidates) {
       i++;
       if (state.cancel) {
@@ -779,6 +814,7 @@ async function executeRun(
       let phoneStatus = "not_available";
       if (post.hideContact) phoneStatus = "no_contact";
       else if (!post.contactUuid) phoneStatus = "no_contact";
+      else if (stopDivarPhoneRequests) phoneStatus = "blocked";
       else if (!divarCookie) phoneStatus = "login_required";
       else {
         try {
@@ -787,10 +823,22 @@ async function executeRun(
           });
           phones = cRes.phones;
           phoneStatus = cRes.reason;
+          if (cRes.reason === "blocked" || cRes.reason === "rate_limited") {
+            stopDivarPhoneRequests = true;
+            result.blocked.divar = true;
+            pushError("دیوار: دریافت شماره تماس به‌دلیل محدودیت دسترسی متوقف شد؛ درخواست تماس دیگری ارسال نمی‌شود.");
+          }
           await deps.sleep(input.delayMs);
         } catch (e) {
-          phoneStatus = "error";
-          pushError(`دیوار ${post.code}: خطای دریافت تماس: ${errMsg(e)}`);
+          if (e instanceof BlockedError) {
+            phoneStatus = e.status === 429 ? "rate_limited" : "blocked";
+            stopDivarPhoneRequests = true;
+            result.blocked.divar = true;
+            pushError("دیوار: محدودیت دسترسی هنگام دریافت شماره تماس؛ درخواست تماس دیگری ارسال نمی‌شود.");
+          } else {
+            phoneStatus = "error";
+            pushError(`دیوار ${post.code}: خطای دریافت تماس: ${errMsg(e)}`);
+          }
         }
       }
 

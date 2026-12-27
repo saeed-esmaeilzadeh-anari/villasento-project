@@ -333,9 +333,10 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
   } catch {
     /* non-json */
   }
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 401) return { phones: [], reason: 'session_expired' };
+  if (res.status === 403) {
     const type = data?.type || '';
-    return { phones: [], reason: type === 'LOGIN_REQUIRED' || res.status === 401 ? 'login_required' : 'blocked' };
+    return { phones: [], reason: type === 'LOGIN_REQUIRED' ? 'login_required' : 'blocked' };
   }
   if (data?.hip_action) return { phones: [], reason: 'captcha_required' };
   if (res.status !== 200) return { phones: [], reason: 'error_' + res.status };

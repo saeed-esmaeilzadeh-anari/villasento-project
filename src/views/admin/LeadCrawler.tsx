@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, ChevronDown, ChevronUp, Download, ExternalLink, FileSpreadsheet,
-  Images, Loader2, MapPin, Play, RefreshCw, Radar, Square, XCircle,
+  Images, Loader2, MapPin, Play, RefreshCw, Radar, Square, XCircle, ShieldCheck, Plug,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDateTime, faNum } from "@/lib/fa";
@@ -107,7 +107,9 @@ const PHASE_FA: Record<string, string> = {
 const PHONE_STATUS_FA: Record<string, string> = {
   ok: "دریافت شد",
   masked: "نیمه‌مخفی (فهرست شیپور)",
-  login_required: "نیاز به کوکی حساب دیوار",
+  login_required: "نیاز به ورود به حساب دیوار",
+  session_expired: "نشست دیوار منقضی شده",
+  rate_limited: "محدودیت تعداد درخواست",
   captcha_required: "نیاز به تأیید کپچا (دستی)",
   no_contact: "بدون دکمه تماس",
   not_available: "در دسترس نبود",
@@ -153,7 +155,9 @@ export function LeadCrawlerSection() {
   const [maxPages, setMaxPages] = useState("8");
   const [delayMs, setDelayMs] = useState("1200");
   const [includeImages, setIncludeImages] = useState(true);
-  const [divarCookie, setDivarCookie] = useState("");
+  const [divarConnection, setDivarConnection] = useState<"unknown" | "connected" | "missing" | "disabled">("unknown");
+  const [divarSessionDetected, setDivarSessionDetected] = useState(false);
+  const [divarLastChecked, setDivarLastChecked] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // ── city search (debounced) ──
@@ -171,23 +175,63 @@ export function LeadCrawlerSection() {
     return () => clearTimeout(t);
   }, [cityQuery]);
 
+  const extensionMessage = (type: "PING" | "CONNECT" | "DISCONNECT" | "RUN", extra: Record<string, unknown> = {}) =>
+    new Promise<{ ok: boolean; result?: { enabled?: boolean; sessionDetected?: boolean; runId?: string }; error?: string }>((resolve, reject) => {
+      const requestId = `vs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const timeout = window.setTimeout(() => {
+        window.removeEventListener("message", onMessage);
+        reject(new Error("افزونه ویلاسنتو در دسترس نیست؛ آن را نصب و صفحه را Refresh کنید."));
+      }, 12000);
+      const onMessage = (event: MessageEvent) => {
+        if (event.source !== window || event.origin !== window.location.origin) return;
+        const data = event.data;
+        if (data?.channel !== "VILASENTO_DIVAR_BRIDGE" || data?.type !== "RESULT" || data?.requestId !== requestId) return;
+        window.clearTimeout(timeout);
+        window.removeEventListener("message", onMessage);
+        resolve(data);
+      };
+      window.addEventListener("message", onMessage);
+      window.postMessage({ channel: "VILASENTO_DIVAR_BRIDGE", type, requestId, ...extra }, window.location.origin);
+    });
+
+  const checkDivarConnection = async (type: "PING" | "CONNECT" | "DISCONNECT" = "PING") => {
+    const response = await extensionMessage(type);
+    if (!response.ok) throw new Error(response.error || "بررسی اتصال افزونه ناموفق بود.");
+    const enabled = Boolean(response.result?.enabled);
+    const detected = Boolean(response.result?.sessionDetected);
+    setDivarConnection(type === "DISCONNECT" || !enabled ? "disabled" : detected ? "connected" : "missing");
+    setDivarSessionDetected(detected);
+    setDivarLastChecked(new Date().toISOString());
+    return response.result;
+  };
+
+  useEffect(() => {
+    if (source === "sheypoor") return;
+    void checkDivarConnection("PING").catch(() => setDivarConnection("unknown"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── mutations ──
   const runM = useMutation({
-    mutationFn: () =>
-      api.post<CrawlRun>("/api/admin/lead-crawler", {
-        action: "run",
-        source,
-        city,
-        category,
+    mutationFn: async () => {
+      const runInput = {
+        source, city, category,
         maxItems: Number(maxItems) || undefined,
         maxPages: Number(maxPages) || undefined,
         delayMs: Number(delayMs) || undefined,
         includeImages,
-        divarCookie: divarCookie.trim() || undefined,
-      }),
+      };
+      if (source === "sheypoor") {
+        const manifest = await api.post<CrawlRun>("/api/admin/lead-crawler", { action: "run", ...runInput });
+        return { id: manifest.id };
+      }
+      const intent = await api.post<{ intentId: string }>("/api/admin/lead-crawler/extension/intent", runInput);
+      const response = await extensionMessage("RUN", { intentId: intent.intentId });
+      if (!response.ok) throw new Error(response.error || "افزونه نتوانست خزیدن دیوار را آغاز کند.");
+      return { id: response.result?.runId };
+    },
     onSuccess: (m) => {
-      toast.success(`اجرای ${m.id} آغاز شد؛ پیشرفت در همین صفحه به‌روزرسانی می‌شود.`);
-      setDivarCookie("");
+      toast.success(m.id ? `اجرای ${m.id} آغاز شد؛ پیشرفت در همین صفحه به‌روزرسانی می‌شود.` : "درخواست اجرا ارسال شد؛ وضعیت در همین صفحه به‌روزرسانی می‌شود.");
       void qc.invalidateQueries({ queryKey: ["lead-crawler-runs"] });
     },
     onError: (e) => toast.error(e.message),
@@ -314,6 +358,43 @@ export function LeadCrawlerSection() {
           </div>
         </div>
 
+        {source !== "sheypoor" && (
+          <div className="rounded-2xl border bg-muted/20 p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><ShieldCheck className="h-4 w-4" /></span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold">اتصال امن حساب دیوار</div>
+                <div className="text-[11px] text-muted-foreground">کوکی از افزونه خوانده می‌شود و به کد صفحه یا حافظه دائمی منتقل نمی‌شود.</div>
+              </div>
+              <Badge variant="outline" className={cn("mr-auto", divarConnection === "connected" ? "border-emerald-500/40 text-emerald-600" : "text-muted-foreground")}>
+                {divarConnection === "connected" ? "نشست در مرورگر شناسایی شد" : divarConnection === "missing" ? "نیازمند ورود به دیوار" : divarConnection === "disabled" ? "اتصال غیرفعال است" : "وضعیت بررسی نشده"}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => void checkDivarConnection("CONNECT").then(() => toast.success("اتصال افزونه فعال شد.")).catch((e) => toast.error(e.message))}>
+                <Plug className="h-3.5 w-3.5 ml-1" /> اتصال حساب دیوار
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void checkDivarConnection("PING").then(() => toast.success("وضعیت اتصال بررسی شد.")).catch((e) => toast.error(e.message))}>
+                <RefreshCw className="h-3.5 w-3.5 ml-1" /> بررسی اتصال
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void checkDivarConnection("DISCONNECT").then(() => toast.success("استفاده افزونه از نشست غیرفعال شد.")).catch((e) => toast.error(e.message))}>
+                <XCircle className="h-3.5 w-3.5 ml-1" /> قطع اتصال
+              </Button>
+              {divarLastChecked && <span className="self-center text-[10px] text-muted-foreground">آخرین بررسی: {faDateTime(divarLastChecked)}</span>}
+            </div>
+            {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
+            <details className="text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer font-bold">راهنمای نصب افزونه Chrome</summary>
+              <ol className="list-decimal pr-5 mt-2 space-y-1">
+                <li>پوشه افزونه را از Repository دریافت کنید.</li>
+                <li>در <code>chrome://extensions</code> گزینه Developer mode را روشن کنید.</li>
+                <li>روی Load unpacked بزنید و پوشه <code>extension/divar-session-bridge</code> را انتخاب کنید.</li>
+                <li>به دیوار وارد شوید و سپس «اتصال حساب دیوار» را بزنید.</li>
+              </ol>
+            </details>
+          </div>
+        )}
+
         {/* advanced */}
         <div>
           <button
@@ -342,17 +423,7 @@ export function LeadCrawlerSection() {
                   <span className="text-xs font-bold">دانلود عکس‌ها</span>
                   <Switch checked={includeImages} onCheckedChange={setIncludeImages} />
                 </div>
-                {source !== "sheypoor" && (
-                  <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">کوکی نشست دیوار (اختیاری — فقط برای شماره تماس)</label>
-                    <Input
-                      type="password"
-                      value={divarCookie}
-                      onChange={(e) => setDivarCookie(e.target.value)}
-                      placeholder="فقط در حافظه همین اجرا استفاده می‌شود؛ ذخیره نمی‌شود"
-                    />
-                  </div>
-                )}
+
               </div>
             </div>
           )}

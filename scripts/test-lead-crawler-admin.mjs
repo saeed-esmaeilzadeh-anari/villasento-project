@@ -308,7 +308,7 @@ process.env.LEAD_CRAWLER_DATA_DIR = tmpRoot;
   ok(cfg.categories.some((c) => c.value === "villa" && c.label === "ویلا"), "panel config exposes categories with Persian labels");
   ok(cfg.limits.minDelayMs === 400, "panel config exposes rate-limit floor");
 
-  console.log("──────────────────────────────");
+  console.log("──────────────────────────────────");
   console.log(`RESULT: {"passed":${passed},"total":${passed}} — ALL CHECKS PASSED`);
   process.exit(0);
 })().catch((e) => {

@@ -362,13 +362,16 @@ function detailObjectMatchesAd(node, adId) {
   return urls.some((url) => detailUrlHasAdId(url, adId));
 }
 
-function adaptDetailObject(node, adId) {
+function adaptDetailObject(node, adId, adUrl, expectedTitle) {
   if (!node || typeof node !== "object") return null;
   const sourceAttributes = node.attributes && typeof node.attributes === "object"
     ? node.attributes
     : node;
-  const title = sourceAttributes.title || node.title || node.name || node.headline || "";
-  const url = sourceAttributes.url || node.url || node.canonicalUrl || node.canonical_url || node.link || "";
+  const matchesRequestedAd = Boolean(adId && detailObjectMatchesAd(node, adId));
+  const title = sourceAttributes.title || node.title || node.name || node.headline ||
+    (matchesRequestedAd ? expectedTitle : "");
+  const url = sourceAttributes.url || node.url || node.canonicalUrl || node.canonical_url || node.link ||
+    (matchesRequestedAd ? adUrl : "");
   if (!title || !url) return null;
 
   return {
@@ -383,28 +386,28 @@ function adaptDetailObject(node, adId) {
   };
 }
 
-function collectDetailObjectsForAd(node, adId, out = [], seen = new Set(), depth = 0) {
+function collectDetailObjectsForAd(node, adId, adUrl, expectedTitle, out = [], seen = new Set(), depth = 0) {
   if (!node || typeof node !== "object" || seen.has(node) || depth > 16) return out;
   seen.add(node);
 
   if (Array.isArray(node)) {
-    for (const item of node) collectDetailObjectsForAd(item, adId, out, seen, depth + 1);
+    for (const item of node) collectDetailObjectsForAd(item, adId, adUrl, expectedTitle, out, seen, depth + 1);
     return out;
   }
 
   if ((adId && detailObjectMatchesAd(node, adId)) || (!adId && detailObjectLooksLikeListing(node))) {
-    const adapted = adaptDetailObject(node, adId);
+    const adapted = adaptDetailObject(node, adId, adUrl, expectedTitle);
     if (adapted) out.push(adapted);
   }
 
   for (const value of Object.values(node)) {
     if (value && typeof value === "object") {
-      collectDetailObjectsForAd(value, adId, out, seen, depth + 1);
+      collectDetailObjectsForAd(value, adId, adUrl, expectedTitle, out, seen, depth + 1);
     } else if (typeof value === "string" && value.length < 2_000_000) {
       const trimmed = value.trim();
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         try {
-          collectDetailObjectsForAd(JSON.parse(trimmed), adId, out, seen, depth + 1);
+          collectDetailObjectsForAd(JSON.parse(trimmed), adId, adUrl, expectedTitle, out, seen, depth + 1);
         } catch {
           // Arbitrary RSC strings are not necessarily standalone JSON.
         }
@@ -414,7 +417,7 @@ function collectDetailObjectsForAd(node, adId, out = [], seen = new Set(), depth
   return out;
 }
 
-function readStructuredDetailScripts(html, adId) {
+function readStructuredDetailScripts(html, adId, adUrl, expectedTitle) {
   const found = [];
   let scriptCount = 0;
   const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -431,7 +434,7 @@ function readStructuredDetailScripts(html, adId) {
     try {
       const parsed = JSON.parse(body);
       scriptCount += 1;
-      collectDetailObjectsForAd(parsed, adId, found);
+      collectDetailObjectsForAd(parsed, adId, adUrl, expectedTitle, found);
     } catch {
       // Ignore malformed/streaming JSON blocks and continue with other sources.
     }
@@ -444,7 +447,7 @@ function readStructuredDetailScripts(html, adId) {
  * currently observed: Next Flight payload, __NEXT_DATA__, and JSON-LD.
  * A match is accepted only when the listing id or its canonical URL matches.
  */
-export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {}) {
+export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expectedTitle = "" } = {}) {
   const flightChunks = extractFlightChunks(String(html || ""));
   const payload = flightChunks.join("");
   let pathId = "";
@@ -455,9 +458,18 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {})
   }
   const adId = String(expectedAdId || pathId || "");
   const flightObjects = extractListingObjects(payload);
-  const structured = readStructuredDetailScripts(html, adId);
+  const flightStructuredObjects = [];
+  for (const chunk of flightChunks) {
+    try {
+      collectDetailObjectsForAd(JSON.parse(chunk), adId, adUrl, expectedTitle, flightStructuredObjects);
+    } catch {
+      // Keep the text scanner below for non-JSON Flight chunks.
+    }
+  }
+  const structured = readStructuredDetailScripts(html, adId, adUrl, expectedTitle);
   const candidates = [
     ...flightObjects.filter((object) => adId ? detailObjectMatchesAd(object, adId) : detailObjectLooksLikeListing(object)),
+    ...flightStructuredObjects,
     ...structured.objects,
   ];
   const main = adId
@@ -496,7 +508,7 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId } = {})
  * incomplete RSC document, retry once with the same public URL through curl
  * (HTTP/1.1); never bypass 403/429 or authentication controls.
  */
-export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, curlFetcher = httpGetViaCurl } = {}) {
+export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, expectedTitle = "", curlFetcher = httpGetViaCurl } = {}) {
   let res;
   try {
     res = await httpGet(adUrl, { timeoutMs });
@@ -507,7 +519,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
   if (res.status === 404 || res.status === 410) return { status: "not_found" };
   if (res.status !== 200) throw new Error(`شیپور جزئیات ناموفق: HTTP ${res.status}`);
 
-  const first = parseSheypoorDetailHtml(res.text(), { adUrl, expectedAdId });
+  const first = parseSheypoorDetailHtml(res.text(), { adUrl, expectedAdId, expectedTitle });
   if (first.status === "ok") return first;
 
   let curlResponse = null;
@@ -523,7 +535,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
     return { status: "not_found" };
   }
   if (curlResponse?.status === 200) {
-    const second = parseSheypoorDetailHtml(curlResponse.text(), { adUrl, expectedAdId });
+    const second = parseSheypoorDetailHtml(curlResponse.text(), { adUrl, expectedAdId, expectedTitle });
     if (second.status === "ok") return second;
     return {
       ...second,

@@ -318,22 +318,37 @@ export async function fetchDivarPost(token, opts = {}) {
  * Requires the user's own logged-in Divar session cookie (optional).
  * Never bypasses captcha/auth: on HIP challenge we report `captcha_required`.
  */
+function readCookieValue(cookieHeader, name) {
+  const prefix = `${name}=`;
+  for (const part of String(cookieHeader || '').split(';')) {
+    const item = part.trim();
+    if (item.startsWith(prefix)) return item.slice(prefix.length);
+  }
+  return '';
+}
+
 export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
   const { timeoutMs = 30000 } = opts;
   if (!cookie) return { phones: [], reason: 'login_required' };
-  if (!contactUuid) return { phones: [], reason: 'no_contact' };
+
+  // Current Divar web sessions use token + did cookies. Cross-origin calls
+  // also need the JWT repeated in Authorization: Basic and an empty body.
+  // Keep the contact_uuid request only as a fallback for legacy sessions.
+  const sessionJwt = readCookieValue(cookie, 'token');
+  const useCurrentSessionContract = Boolean(sessionJwt);
+  if (!useCurrentSessionContract && !contactUuid) return { phones: [], reason: 'no_contact' };
+
+  const headers = {
+    Accept: 'application/json',
+    Origin: WEB,
+    Referer: `${WEB}/v/${token}`,
+  };
+  if (sessionJwt) headers.Authorization = `Basic ${sessionJwt}`;
+
   const res = await httpPostJson(
     `${API}/v8/postcontact/web/contact_info_v2/${token}`,
-    { contact_uuid: contactUuid },
-    {
-      timeoutMs,
-      cookie,
-      headers: {
-        Accept: 'application/json',
-        Origin: WEB,
-        Referer: `${WEB}/v/${token}`,
-      },
-    }
+    useCurrentSessionContract ? {} : { contact_uuid: contactUuid },
+    { timeoutMs, cookie, headers }
   );
   let data = null;
   try {
@@ -347,7 +362,7 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
     return { phones: [], reason: type === 'LOGIN_REQUIRED' ? 'login_required' : 'blocked' };
   }
   if (data?.hip_action) return { phones: [], reason: 'captcha_required' };
-  if (res.status === 404) return { phones: [], reason: 'contact_not_found' };
+  if (res.status === 404) return { phones: [], reason: 'contact_endpoint_not_found' };
   if (res.status === 410) return { phones: [], reason: 'ad_unavailable' };
   if (res.status !== 200) return { phones: [], reason: 'error_' + res.status };
   // Phones hide somewhere inside widget_list; deep-walk all strings.

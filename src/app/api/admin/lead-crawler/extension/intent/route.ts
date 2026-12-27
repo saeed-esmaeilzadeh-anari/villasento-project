@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handler, ok, parseBody } from "@/server/http";
+import { handler, ok, parseBody, forbidden } from "@/server/http";
 import { requireRole } from "@/server/session";
 import { limitOrThrow } from "@/server/rateLimit";
 import * as LC from "@/server/lead-crawler/service";
 
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
+  const origin = req.headers.get("origin");
+  if (!origin || origin !== new URL(req.url).origin) throw forbidden("درخواست اتصال افزونه از مبدأ معتبر ارسال نشده است.");
   const user = await requireRole();
   await limitOrThrow("lead-crawler-run:" + user.id, 4, 60 * 60_000, "سقف اجرای خزنده: ۴ بار در هر ساعت. بین اجراها صبر کنید.");
   const body = await parseBody(req, z.object({

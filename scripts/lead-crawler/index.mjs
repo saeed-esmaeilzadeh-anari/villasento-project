@@ -102,12 +102,9 @@ if (args.values.help) {
 }
 
 if (args.values['list-cities']) {
-  const hits = [args.values['list-cities']].map((q) => resolveDivarCity(q)).filter(Boolean);
-  if (hits.length) {
-    for (const c of hits) console.log(`divar: id=${c.id}  slug=${c.slug}  name=${c.name}`);
-  } else {
-    console.log('شهری با این نام/اسلاگ پیدا نشد. مثال: chalus , sari , tehran , mazandaran');
-  }
+  const c = await resolveDivarCity(args.values['list-cities']);
+  if (c) console.log(`divar: id=${c.id}  slug=${c.slug}  name=${c.name}`);
+  else console.log('شهری با این نام/اسلاگ پیدا نشد. مثال: chalus , sari , tehran , mazandaran');
   process.exit(0);
 }
 
@@ -147,7 +144,7 @@ function logJsonl(row) {
 }
 
 /** resolve shared city/category into per-source values */
-function resolveTargets() {
+async function resolveTargets() {
   const t = {};
   if (source === 'divar' || source === 'both') {
     const divarCat = args.values['divar-category'] || category;
@@ -156,7 +153,7 @@ function resolveTargets() {
       t.divarCityLabel = `id:${args.values['divar-city-id']}`;
     } else {
       const q = args.values['divar-city'] || city;
-      const c = resolveDivarCity(q);
+      const c = await resolveDivarCity(q);
       if (!c) {
         fail(`شهر دیوار «${q}» پیدا نشد. با --list-cities جستجو کنید یا اسلاگ انگلیسی بدهید (مثل chalus).`);
       }
@@ -391,7 +388,7 @@ async function collectSheypoor(t) {
 }
 
 // ---------------------------------------------------------------- main
-const targets = resolveTargets();
+const targets = await resolveTargets();
 const allRows = [];
 const summary = { divar: { ok: 0, blocked: false }, sheypoor: { ok: 0, blocked: false } };
 

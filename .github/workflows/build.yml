@@ -34,6 +34,8 @@ jobs:
           cache: npm
       - name: Run stay rental discoverability regression tests
         run: node scripts/test-stays-discoverability.mjs
+      - name: Run Divar extension bridge regression tests
+        run: node scripts/test-divar-extension-bridge.mjs
       - name: Install dependencies
         run: npm ci
       - name: Run financial integration source guards

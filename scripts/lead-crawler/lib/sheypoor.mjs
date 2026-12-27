@@ -467,11 +467,26 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expect
     }
   }
   const structured = readStructuredDetailScripts(html, adId, adUrl, expectedTitle);
-  const candidates = [
+  const candidatePool = [
     ...flightObjects.filter((object) => adId ? detailObjectMatchesAd(object, adId) : detailObjectLooksLikeListing(object)),
     ...flightStructuredObjects,
     ...structured.objects,
   ];
+  // The same listing can be found by both the Flight scanner and the decoded
+  // Flight/JSON walker. Deduplicate by its own ID before ambiguity checks.
+  const uniqueCandidates = new Map();
+  for (const candidate of candidatePool) {
+    const candidateId = candidate?.id ?? candidate?.adId ?? candidate?.ad_id ??
+      candidate?.attributes?.id ?? candidate?.attributes?.adId;
+    const candidateUrl = candidate?.attributes?.url || candidate?.url || "";
+    const key = candidateId != null
+      ? `id:${String(candidateId)}`
+      : candidateUrl ? `url:${String(candidateUrl)}` : "";
+    if (!key || !uniqueCandidates.has(key)) {
+      uniqueCandidates.set(key || `anonymous:${uniqueCandidates.size}`, candidate);
+    }
+  }
+  const candidates = [...uniqueCandidates.values()];
   const main = adId
     ? candidates.find((object) => detailObjectMatchesAd(object, adId)) || null
     : candidates.length === 1 ? candidates[0] : null;

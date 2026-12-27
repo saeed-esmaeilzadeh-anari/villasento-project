@@ -66,6 +66,10 @@ try {
   assert.match(missing.error, /470537350/);
 
   // No expected ID + multiple listing objects must also fail closed.
+  setFlightPayload([
+    listing("470537350", "09120000000"),
+    listing("999999999", "09129999999"),
+  ]);
   const ambiguous = await fetchSheypoorDetail("https://www.sheypoor.com/detail", {});
   assert.equal(ambiguous.status, "error");
   assert.deepEqual(ambiguous.phones, []);

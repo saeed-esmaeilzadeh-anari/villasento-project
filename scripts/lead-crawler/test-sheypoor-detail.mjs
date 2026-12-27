@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fetchSheypoorDetail } from "./lib/sheypoor.mjs";
+import { fetchSheypoorDetail, parseSheypoorDetailHtml } from "./lib/sheypoor.mjs";
 
 const originalFetch = globalThis.fetch;
 let currentHtml = "";
@@ -57,10 +57,10 @@ try {
 
   // An unrelated listing is never used as a fallback for a missing target id.
   setFlightPayload([listing("999999999", "09129999999")]);
-  const missing = await fetchSheypoorDetail(
-    "https://www.sheypoor.com/mashhad/home-470537350.html",
-    { expectedAdId: "470537350" }
-  );
+  const missing = parseSheypoorDetailHtml(currentHtml, {
+    adUrl: "https://www.sheypoor.com/mashhad/home-470537350.html",
+    expectedAdId: "470537350",
+  });
   assert.equal(missing.status, "error");
   assert.deepEqual(missing.phones, []);
   assert.match(missing.error, /470537350/);
@@ -70,7 +70,7 @@ try {
     listing("470537350", "09120000000"),
     listing("999999999", "09129999999"),
   ]);
-  const ambiguous = await fetchSheypoorDetail("https://www.sheypoor.com/detail", {});
+  const ambiguous = parseSheypoorDetailHtml(currentHtml, { adUrl: "https://www.sheypoor.com/detail" });
   assert.equal(ambiguous.status, "error");
   assert.deepEqual(ambiguous.phones, []);
 
@@ -96,6 +96,64 @@ try {
     { expectedAdId: "470537350" }
   );
   assert.deepEqual(consultantPhone.phones, ["09122222222"]);
+
+ 
+  // Some detail versions publish the target in __NEXT_DATA__ rather than Flight.
+  currentHtml = `<!doctype html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+    props: { pageProps: { ad: {
+      id: "470537350",
+      title: "منزل آزمایشی دانشجو",
+      url: "https://www.sheypoor.com/mashhad/home-470537350.html",
+      telephone: "09123334455",
+      price: [{ amount: 150000000000 }],
+      location: "مشهد، دانشجو",
+    } } },
+  })}</script>`;
+  const nextData = parseSheypoorDetailHtml(currentHtml, {
+    adUrl: "https://www.sheypoor.com/mashhad/home-470537350.html",
+    expectedAdId: "470537350",
+  });
+  assert.equal(nextData.status, "ok");
+  assert.equal(nextData.row.code, "470537350");
+  assert.deepEqual(nextData.phones, ["09123334455"]);
+
+  // The target id may be represented by its canonical URL rather than an id field.
+  currentHtml = `<!doctype html><script type="application/ld+json">${JSON.stringify({
+    "@type": "Product",
+    name: "منزل آزمایشی دانشجو",
+    url: "https://www.sheypoor.com/mashhad/home-470537350.html",
+    telephone: "09124445566",
+    offers: { price: "150000000000" },
+  })}</script>`;
+  const byCanonicalUrl = parseSheypoorDetailHtml(currentHtml, {
+    adUrl: "https://www.sheypoor.com/mashhad/home-470537350.html",
+    expectedAdId: "470537350",
+  });
+  assert.equal(byCanonicalUrl.status, "ok");
+  assert.equal(byCanonicalUrl.row.code, "470537350");
+  assert.deepEqual(byCanonicalUrl.phones, ["09124445566"]);
+
+  // If Node fetch returns a shell, a public HTTP/1.1 fallback can supply the
+  // same ad's structured HTML. It never follows an unrelated ad.
+  const primaryHtml = currentHtml;
+  globalThis.fetch = async () => new Response("<html><body>app shell</body></html>", {
+    status: 200,
+    headers: { "Content-Type": "text/html" },
+  });
+  let curlCalled = false;
+  const retried = await fetchSheypoorDetail(
+    "https://www.sheypoor.com/mashhad/home-470537350.html",
+    {
+      expectedAdId: "470537350",
+      curlFetcher: async () => {
+        curlCalled = true;
+        return { status: 200, text: () => primaryHtml };
+      },
+    }
+  );
+  assert.equal(curlCalled, true);
+  assert.equal(retried.status, "ok");
+  assert.deepEqual(retried.phones, ["09124445566"]);
 
   console.log("✅ Sheypoor detail tests passed (exact ad match, public phones, masked values, fail-closed ambiguity).");
 } finally {

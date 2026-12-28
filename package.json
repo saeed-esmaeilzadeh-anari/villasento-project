@@ -72,7 +72,8 @@
     "test:sheypoor-detail": "node scripts/lead-crawler/test-sheypoor-detail.mjs",
     "test:lead-crawler-manifest": "node scripts/lead-crawler/test-atomic-file.mjs",
     "test:divar-contact-endpoint": "node scripts/lead-crawler/test-contact-endpoint.mjs",
-    "test:lead-crawler-admin": "npx -y esbuild scripts/test-lead-crawler-admin.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/lead-crawler-admin.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --external:exceljs && node .test-bundle/lead-crawler-admin.mjs"
+    "test:lead-crawler-admin": "npx -y esbuild scripts/test-lead-crawler-admin.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/lead-crawler-admin.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --external:exceljs && node .test-bundle/lead-crawler-admin.mjs",
+    "test:tab-runner": "node scripts/lead-crawler/test-tab-runner.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

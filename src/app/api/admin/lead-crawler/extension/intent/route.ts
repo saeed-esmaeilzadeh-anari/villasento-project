@@ -62,6 +62,8 @@ export const POST = handler(async (req: Request): Promise<NextResponse> => {
     maxPages: z.number().int().min(1).max(15).optional(),
     delayMs: z.number().int().min(400).max(10_000).optional(),
     includeImages: z.boolean().optional(),
+    // Optional single-ad manual diagnostic («تشخیص وضعیت تماس»): Divar ad code.
+    adCode: z.string().trim().regex(/^[A-Za-z0-9-]{4,40}$/, "کد آگهی معتبر نیست").optional(),
   }));
   return ok(LC.createDivarExtensionIntent(user, body));
 });

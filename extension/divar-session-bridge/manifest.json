@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VillaSento – Divar Session Bridge",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "اتصال امن نشست دیوار به خزنده سرنخ ویلاسنتو؛ بدون ذخیره کوکی",
   "permissions": [
     "cookies",

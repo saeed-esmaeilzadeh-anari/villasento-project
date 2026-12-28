@@ -296,6 +296,10 @@ export async function fetchDivarPost(token, opts = {}) {
     html = viaCurl.text();
   } else if (viaCurl && (viaCurl.status === 404 || viaCurl.status === 410)) {
     return { status: viaCurl.status === 404 ? 'not_found' : 'deleted' };
+  } else if (viaCurl && (viaCurl.status === 403 || viaCurl.status === 429)) {
+    // curl receives the real status even when the page is degraded — report it
+    // as access blocking instead of a misleading "structure changed" error.
+    throw new BlockedError(viaCurl.status, url);
   } else {
     const res = await httpGet(url, { timeoutMs });
     if (res.status === 404 || res.status === 410) return { status: res.status === 404 ? 'not_found' : 'deleted' };
@@ -339,43 +343,199 @@ function cookieSubset(cookieHeader, names) {
     .join("; ");
 }
 
-function parseDivarContactResponse(res) {
+/**
+ * Privacy-safe classification of one Divar contact_info_v2 response.
+ *
+ * Taxonomy (reason) uses ONLY what Divar actually returned — never guessed:
+ *   ok | login_required | session_expired | captcha_required | rate_limited
+ *   contact_not_available | contact_restricted | unknown_access_denied
+ *   endpoint_contract_mismatch | ad_unavailable | error_<status>
+ *
+ * The companion `diagnostics` object carries metadata only: HTTP status,
+ * Divar response `type`, short error code, auth-recognition and captcha flags,
+ * which contract was used. It NEVER contains cookie values, tokens, JWTs,
+ * OTP codes or phone numbers, and is safe to log/persist.
+ */
+const SAFE_TOKEN_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+function safeType(v) {
+  const s = String(v ?? "").trim();
+  return SAFE_TOKEN_RE.test(s) ? s : null;
+}
+
+function classifyContactResponse(res, contract) {
   let data = null;
   try {
     data = res.json();
   } catch {
-    /* non-json */
+    /* non-json body */
   }
 
-  if (data?.hip_action) return { phones: [], reason: "captcha_required" };
-  if (res.status === 401) return { phones: [], reason: "session_expired" };
+  const diagnostics = {
+    httpStatus: res.status,
+    responseType: safeType(data?.type),
+    errorCode: safeType(data?.error_code) ?? safeType(data?.error?.code),
+    authRecognized: null, // true = Divar accepted the session, false = rejected, null = unknowable
+    sessionExpired: false,
+    captcha: false,
+    contactActionAvailable: null,
+    contract: contract ?? null,
+    restricted: false,
+  };
+
+  const finish = (reason, patch = {}) => {
+    Object.assign(diagnostics, patch);
+    return { phones: [], reason, diagnostics };
+  };
+
+  const type = String(data?.type || "");
+
+  // Human-verification challenge (HIP) — never bypassed.
+  if (data?.hip_action || /CAPTCHA/i.test(type)) {
+    diagnostics.captcha = true;
+    return finish("captcha_required", { restricted: true, authRecognized: true });
+  }
+  if (res.status === 401) {
+    return finish("session_expired", { authRecognized: false, sessionExpired: true });
+  }
   if (res.status === 403) {
-    const type = data?.type || "";
-    return { phones: [], reason: type === "LOGIN_REQUIRED" ? "login_required" : "blocked" };
+    diagnostics.restricted = true;
+    diagnostics.authRecognized = false;
+    if (type === "LOGIN_REQUIRED") return finish("login_required");
+    if (/RATE|LIMIT/i.test(type)) return finish("rate_limited");
+    if (type) return finish("contact_restricted");
+    return finish("unknown_access_denied"); // 403 with no usable body
   }
-  if (res.status === 404) return { phones: [], reason: "contact_endpoint_not_found" };
-  if (res.status === 410) return { phones: [], reason: "ad_unavailable" };
-  if (res.status === 429) return { phones: [], reason: "rate_limited" };
-  if (res.status !== 200) return { phones: [], reason: "error_" + res.status };
+  if (res.status === 404) {
+    // Divar answers 404 both for "this ad has no contact object" (ad-level,
+    // session is fine) and for a contract/session mismatch.
+    diagnostics.authRecognized = true;
+    if (type === "CONTACT_NOT_FOUND" || type === "NOT_FOUND") {
+      return finish("contact_not_available");
+    }
+    return finish("endpoint_contract_mismatch");
+  }
+  if (res.status === 410) {
+    return finish("ad_unavailable", { authRecognized: true });
+  }
+  if (res.status === 429) {
+    return finish("rate_limited", { restricted: true });
+  }
+  if (res.status !== 200) {
+    return finish("error_" + res.status);
+  }
 
+  // 200 — session was recognized by definition.
+  diagnostics.authRecognized = true;
   const phones = extractPhones(JSON.stringify(data));
-  return { phones, reason: phones.length ? "ok" : "not_available" };
+  return phones.length
+    ? { phones, reason: "ok", diagnostics }
+    : finish("contact_not_available");
+}
+
+/** Test/exported hook — direct access to the classifier for offline suites. */
+export function _parseDivarContactResponseForTests(res, contract) {
+  return classifyContactResponse(res, contract);
+}
+
+function decodeJwtExp(jwt) {
+  try {
+    const part = String(jwt || "").split(".")[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
+    return Number.isFinite(json?.exp) ? Number(json.exp) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Inspect a Divar session cookie header WITHOUT exposing any secret.
+ * Returns only cookie-name booleans and JWT expiry timing derived from the
+ * `token` (preferred) or `sAccessToken` payload — never the values themselves.
+ * Used for pre-flight checks so an expired session is detected before any
+ * request and never silently replaces a valid one.
+ */
+export function inspectDivarSession(cookie) {
+  const names = String(cookie || "")
+    .split(";")
+    .map((p) => p.trim().split("=")[0])
+    .filter(Boolean);
+  const token = readCookieValue(cookie, "token");
+  const legacy = readCookieValue(cookie, "sAccessToken");
+  const front = readCookieValue(cookie, "sFrontToken");
+  const did = readCookieValue(cookie, "did");
+  const jwt = token || legacy;
+  const exp = decodeJwtExp(jwt);
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    cookieNamesPresent: names,
+    hasCurrentSession: Boolean(token),
+    hasLegacySession: Boolean(legacy),
+    hasFrontToken: Boolean(front),
+    hasDid: Boolean(did),
+    sessionExpiresAt: exp, // unix seconds | null (not a JWT → unknown)
+    sessionExpired: exp != null && exp <= now,
+    sessionExpiresInSeconds: exp != null ? exp - now : null,
+  };
 }
 
 /**
  * Retrieve public contact information using the current authenticated browser
  * session only. Current token/did sessions use an empty payload and Basic JWT.
- * If that contract returns 404, retry once with the observed legacy sAccessToken
- * + contact_uuid contract. No OTP automation, captcha bypass, or cookie logging.
+ * If that contract returns 404, retry ONCE with the observed legacy sAccessToken
+ * + contact_uuid contract (documented, bounded fallback — never retried after
+ * an explicit access restriction such as 403/429/captcha).
+ * No OTP automation, captcha bypass, or cookie logging anywhere.
  */
 export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
   const { timeoutMs = 30000 } = opts;
-  if (!cookie) return { phones: [], reason: "login_required" };
+  if (!cookie) {
+    return {
+      phones: [],
+      reason: "login_required",
+      diagnostics: {
+        httpStatus: null, responseType: null, errorCode: null,
+        authRecognized: false, sessionExpired: false, captcha: false,
+        contactActionAvailable: null, contract: null, restricted: false,
+      },
+    };
+  }
 
+  const session = inspectDivarSession(cookie);
   const sessionJwt = readCookieValue(cookie, "token");
   const legacySessionToken = readCookieValue(cookie, "sAccessToken");
   const useCurrentSessionContract = Boolean(sessionJwt);
-  if (!useCurrentSessionContract && !contactUuid) return { phones: [], reason: "no_contact" };
+
+  // Expired sessions are rejected BEFORE any network request: never silently
+  // replace a valid session with an expired one, never hammer a dead session.
+  if (session.sessionExpired) {
+    return {
+      phones: [],
+      reason: "session_expired",
+      diagnostics: {
+        httpStatus: null, responseType: null, errorCode: null,
+        authRecognized: false, sessionExpired: true, captcha: false,
+        contactActionAvailable: null,
+        contract: useCurrentSessionContract ? "current" : legacySessionToken ? "legacy" : null,
+        restricted: false,
+      },
+    };
+  }
+
+  if (!useCurrentSessionContract && !contactUuid) {
+    return {
+      phones: [],
+      reason: "no_contact",
+      diagnostics: {
+        httpStatus: null, responseType: null, errorCode: null,
+        authRecognized: null, sessionExpired: false, captcha: false,
+        contactActionAvailable: false, contract: null, restricted: false,
+      },
+    };
+  }
 
   const endpoint = `${API}/v8/postcontact/web/contact_info_v2/${token}`;
   const headers = {
@@ -385,16 +545,18 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
   };
   if (sessionJwt) headers.Authorization = `Basic ${sessionJwt}`;
 
+  const contract = useCurrentSessionContract ? "current" : "legacy";
   let res = await httpPostJson(
     endpoint,
     useCurrentSessionContract ? {} : { contact_uuid: contactUuid },
     { timeoutMs, cookie, headers }
   );
-  let parsed = parseDivarContactResponse(res);
+  let parsed = classifyContactResponse(res, contract);
 
   // The token/did form is not accepted by every active session/API version.
-  // Only retry 404, and only when the user's same browser session also contains
-  // the legacy auth cookie and this exact ad supplies its own contact UUID.
+  // Only retry a 404 (ad/contract level — safe), and only when the user's same
+  // browser session also contains the legacy auth cookie and this exact ad
+  // supplies its own contact UUID. Restricted outcomes are never retried.
   if (
     useCurrentSessionContract &&
     res.status === 404 &&
@@ -409,7 +571,7 @@ export async function fetchDivarPhones(token, contactUuid, cookie, opts = {}) {
       { contact_uuid: contactUuid },
       { timeoutMs, cookie: legacyCookie, headers: legacyHeaders }
     );
-    parsed = parseDivarContactResponse(res);
+    parsed = classifyContactResponse(res, "legacy");
   }
 
   return parsed;

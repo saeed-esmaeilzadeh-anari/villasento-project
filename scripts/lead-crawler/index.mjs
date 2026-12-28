@@ -284,10 +284,18 @@ async function collectDivar(t) {
 
 function phoneStatusFaShort(s) {
   const m = {
-    login_required: 'نیاز-کوکی',
+    login_required: 'نیاز-ورود',
+    session_expired: 'نشست-منقضی',
     no_contact: 'بدون-تماس',
     not_available: 'ناموجود',
+    contact_not_available: 'ناموجود',
+    contact_not_found: 'تماس-یافت-نشد',
     captcha_required: 'کپچا',
+    rate_limited: 'محدودیت-موقت',
+    contact_restricted: 'رد-دسترسی',
+    unknown_access_denied: 'رد-نامشخص',
+    endpoint_contract_mismatch: 'ناسازگاری-قرارداد',
+    ad_unavailable: 'آگهی-ناموجود',
     ok: 'اوکی',
     masked: 'مخفی',
   };

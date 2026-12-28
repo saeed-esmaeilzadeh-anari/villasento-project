@@ -6,10 +6,12 @@ import { limitOrThrow } from "@/server/rateLimit";
 import * as LC from "@/server/lead-crawler/service";
 
 /**
- * Panel → server answers for browser-assisted Divar contact tasks. The phone
- * numbers themselves are stored into the run rows (that is the product);
- * the diagnostics stay metadata-only. Tasks not belonging to the run (or with
- * a mismatched ad token) are ignored server-side.
+ * Panel → server answers for browser-assisted contact tasks (Divar AND
+ * Sheypoor, run-time AND list repair). The phone numbers themselves are
+ * stored into the run rows (that is the product); repair answers are also
+ * appended to phones-repair.jsonl and, once the batch completes, the Excel is
+ * regenerated from the merged rows. Tasks not belonging to the run (or with a
+ * mismatched ad token) are ignored server-side.
  */
 export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const user = await requireRole();
@@ -25,6 +27,6 @@ export const POST = handler(async (req: Request): Promise<NextResponse> => {
       httpStatus: z.number().int().nullable().optional(),
     })).min(1).max(10),
   }));
-  const stored = LC.pushContactResults(body.runId, body.results);
-  return ok({ stored });
+  const result = await LC.pushContactResults(body.runId, body.results);
+  return ok(result);
 });

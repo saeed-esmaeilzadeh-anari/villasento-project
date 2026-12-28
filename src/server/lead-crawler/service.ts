@@ -276,7 +276,7 @@ export const STATUS_FA: Record<string, string> = {
   interrupted: "ناتمام (قطع‌شده)",
 };
 
-// ───────────────────────── validation ─────────────────────────
+// ───────────────────────────── validation ─────────────────────────────
 
 export const runInputSchema = z.object({
   source: z.enum(["divar", "sheypoor", "both"]),

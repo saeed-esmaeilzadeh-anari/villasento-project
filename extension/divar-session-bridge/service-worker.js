@@ -190,31 +190,37 @@ async function fetchDivarContactInBrowser(token, contactUuid) {
 }
 
 /**
- * Browser-side Sheypoor contact retrieval (v1.1.1): Sheypoor renders the FULL
- * phone number into the ad page only for logged-in visitors, and its edge is
- * unreachable from datacenter egress (the anonymous server-side detail fetch
- * returns masked numbers only). Fetching the SAME page from THIS browser
- * (own session, own IP, real TLS) behaves exactly like normal browsing.
- * Nothing is logged or persisted here; only what Sheypoor itself serves to
- * this visitor is reported.
+ * Sheypoor ad-link normalization (v1.3.0): the same ad can reach the runner in
+ * several shapes — an absolute https://www.sheypoor.com/v/…html URL, the apex
+ * https://sheypoor.com/v/… form, a city-subdomain URL, or a RELATIVE /v/…
+ * path (exactly how Sheypoor prints links in its own listing markup). The
+ * apex form is rewritten to www (verified: some networks fail the apex
+ * resolution/TLS while www always answers). Anything off sheypoor.com is
+ * rejected, so the allowlist stays strict.
  */
-function isSheypoorAdUrl(url) {
+function normalizeSheypoorAdUrl(rawUrl) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) return null;
   try {
-    const u = new URL(url);
-    return (
-      u.protocol === "https:" &&
-      (u.hostname === "sheypoor.com" || u.hostname.endsWith(".sheypoor.com"))
-    );
+    const u = new URL(raw, "https://www.sheypoor.com/");
+    if (u.protocol !== "https:") return null;
+    let host = u.hostname.toLowerCase();
+    if (host === "sheypoor.com") host = "www.sheypoor.com";
+    if (!(host === "www.sheypoor.com" || host.endsWith(".sheypoor.com"))) return null;
+    u.hostname = host;
+    u.protocol = "https:";
+    return u.toString();
   } catch {
-    return false;
+    return null;
   }
 }
 
 async function fetchSheypoorContactInBrowser(adUrl) {
-  if (!isSheypoorAdUrl(adUrl)) {
+  const normalized = normalizeSheypoorAdUrl(adUrl);
+  if (!normalized) {
     return { reason: "invalid_url", phones: [], httpStatus: null };
   }
-  const response = await fetch(adUrl, {
+  const response = await fetch(normalized, {
     method: "GET",
     credentials: "include",
     headers: { "Accept": "text/html,application/xhtml+xml" },
@@ -245,14 +251,17 @@ async function fetchSheypoorContactInBrowser(adUrl) {
 /**
  * Injected into the ad tab by chrome.scripting.executeScript — MUST stay
  * fully self-contained (no references to service-worker scope). Waits for
- * the page to settle, reads tel: links / rendered text / embedded page data,
- * and if nothing is found clicks the reveal control once, then re-scans.
- * Masked placeholders (0915XXX2104) can never match the digit-only pattern.
+ * the page to settle, reads tel: links / rendered text / embedded page data /
+ * document HTML, and if nothing is found clicks the reveal controls (v1.3.0:
+ * Sheypoor's real inline revealer is a SPAN like «0937XXX6013(نمایش کامل)»,
+ * not a button — the click pass now covers it), then re-scans. Masked
+ * placeholders can never match the digit-only pattern.
  */
 async function extractContactInPage(cfg) {
   const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
   const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-  const REVEAL_LABEL_RE = /(نمایش.*(شماره|اطلاعات تماس)|اطلاعات تماس|مشاهده شماره|show.*(phone|contact))/i;
+  const REVEAL_LABEL_RE = /(نمایش.*(شماره|اطلاعات تماس|کامل)|اطلاعات تماس|مشاهده شماره|show.*(phone|contact))/i;
+  const MASKED_RE = /09\d{2}[Xx*]{2,5}\d{2,4}/;
   const SESSION_LINK_RE = /\/session/i;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -293,7 +302,9 @@ async function extractContactInPage(cfg) {
     // 2) rendered text.
     phones = scanPhones(document.body ? document.body.innerText : "");
     if (phones.length) return { phones, via: "text" };
-    // 3) embedded page data — the SSR JSON often carries the contact field.
+    // 3) embedded page data — the SSR/RSC JSON often carries the contact
+    //    field (verified live: the agency «consultant» object holds the FULL
+    //    number in its slug even for anonymous visitors).
     let data = "";
     let budget = 2 * 1024 * 1024;
     for (const script of document.querySelectorAll("script")) {
@@ -305,30 +316,39 @@ async function extractContactInPage(cfg) {
     }
     phones = scanPhones(data);
     if (phones.length) return { phones, via: "data" };
+    // 4) last resort — the whole document HTML catches numbers kept in
+    //    attributes or in non-script elements the text pass missed.
+    const html = document.documentElement ? String(document.documentElement.outerHTML || "") : "";
+    if (html) {
+      phones = scanPhones(html.length > 3 * 1024 * 1024 ? html.slice(0, 3 * 1024 * 1024) : html);
+      if (phones.length) return { phones, via: "html" };
+    }
     return { phones: [], via: "none" };
   }
 
-  function findRevealElement() {
-    for (const el of document.querySelectorAll('button, [role="button"], a[href]')) {
+  /** Visible, short controls whose label looks like a reveal control. */
+  function collectRevealCandidates() {
+    const candidates = [];
+    for (const el of document.querySelectorAll('button, [role="button"], a[href], span')) {
       const label = toLatinDigits(el.textContent || "").replace(/[\s\u200c]+/g, " ").trim();
       if (!label || label.length > 60) continue;
-      if (!REVEAL_LABEL_RE.test(label)) continue;
+      if (!REVEAL_LABEL_RE.test(label) && !MASKED_RE.test(label)) continue;
       const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
       if (rect && rect.width === 0 && rect.height === 0) continue;
-      return el;
+      candidates.push(el);
     }
-    return null;
+    // The span that itself carries the masked number («…(نمایش کامل)») is
+    // Sheypoor's real inline revealer — try those first.
+    return candidates.sort((a, b) => {
+      const aMasked = MASKED_RE.test(toLatinDigits(a.textContent || "")) ? 0 : 1;
+      const bMasked = MASKED_RE.test(toLatinDigits(b.textContent || "")) ? 0 : 1;
+      return aMasked - bMasked;
+    });
   }
 
-  function tryClickReveal() {
-    const el = findRevealElement();
-    if (!el) return { clicked: false, loginRequired: false };
+  function sessionLinked(el) {
     const href = typeof el.getAttribute === "function" ? el.getAttribute("href") : null;
-    // A reveal control that points at /session means this visitor is NOT
-    // logged in — report it instead of navigating the tab away.
-    if (href && SESSION_LINK_RE.test(String(href))) return { clicked: false, loginRequired: true };
-    try { el.click(); return { clicked: true, loginRequired: false }; }
-    catch { return { clicked: false, loginRequired: false }; }
+    return Boolean(href && SESSION_LINK_RE.test(String(href)));
   }
 
   async function scanUntil(durationMs) {
@@ -344,12 +364,25 @@ async function extractContactInPage(cfg) {
   const first = await scanUntil(cfg && cfg.settleMs ? cfg.settleMs : 8000);
   if (first.phones.length > 0) return { phones: first.phones, via: first.via, reason: "ok" };
 
-  const reveal = tryClickReveal();
-  if (reveal.loginRequired) return { phones: [], via: "reveal", reason: "login_required" };
-  if (reveal.clicked) {
-    const second = await scanUntil(cfg && cfg.afterClickMs ? cfg.afterClickMs : 6000);
-    if (second.phones.length > 0) {
-      return { phones: second.phones, via: second.via + "+click", reason: "ok" };
+  // Click the reveal controls one by one (masked-number span first, then the
+  // «اطلاعات تماس» button) and re-scan after each click.
+  const candidates = collectRevealCandidates();
+  const tried = new Set();
+  for (const el of candidates.slice(0, 2)) {
+    if (!el || tried.has(el)) continue;
+    tried.add(el);
+    // A reveal control that points at /session means this visitor is NOT
+    // logged in — report it instead of navigating the tab away.
+    if (sessionLinked(el)) return { phones: [], via: "reveal", reason: "login_required" };
+    try { el.click(); } catch { continue; }
+    const scan = await scanUntil(cfg && cfg.afterClickMs ? cfg.afterClickMs : 6000);
+    if (scan.phones.length > 0) {
+      return { phones: scan.phones, via: scan.via + "+click", reason: "ok" };
+    }
+    // Anonymous visitors who click the inline revealer are navigated to the
+    // login page — report that instead of a vague not_available.
+    if (typeof location !== "undefined" && String(location.pathname || "").startsWith("/session")) {
+      return { phones: [], via: "reveal", reason: "login_required" };
     }
   }
   return { phones: [], via: "none", reason: "not_available" };
@@ -374,20 +407,30 @@ async function waitForTabComplete(tabId, timeoutMs) {
  * ONE ad page at a time, in a real background tab of THIS browser. The tab
  * is always closed again; only the phone numbers Sheypoor itself rendered
  * for this visitor are reported. reason: ok | not_available |
- * login_required | invalid_url | busy | error_timeout | error_tab
+ * login_required | invalid_url | busy | error_injection | error_tab
  */
 let sheypoorTabBusy = false;
 async function runSheypoorTabContact(adUrl) {
-  if (!isSheypoorAdUrl(adUrl)) return { reason: "invalid_url", phones: [] };
+  const url = normalizeSheypoorAdUrl(adUrl);
+  if (!url) return { reason: "invalid_url", phones: [] };
   if (sheypoorTabBusy) return { reason: "busy", phones: [] };
   sheypoorTabBusy = true;
   let tabId = null;
   try {
-    const tab = await chrome.tabs.create({ url: adUrl, active: false });
+    const tab = await chrome.tabs.create({ url, active: false });
     tabId = tab && typeof tab.id === "number" ? tab.id : null;
     if (tabId == null) return { reason: "error_tab", phones: [] };
-    const complete = await waitForTabComplete(tabId, 20000);
-    if (!complete) return { reason: "error_timeout", phones: [] };
+    await waitForTabComplete(tabId, 20000);
+    // Sheypoor redirects anonymous visitors to /session — report that
+    // instead of scanning the login page (checked even when the load event
+    // was late, because the redirect may already have happened).
+    try {
+      const current = await chrome.tabs.get(tabId);
+      const path = current && current.url ? new URL(current.url).pathname : "";
+      if (String(path).startsWith("/session")) return { reason: "login_required", phones: [] };
+    } catch { /* tab already gone — the injection below surfaces it */ }
+    // Even when the load event is late (slow page), the rendered DOM is
+    // usually usable — extraction is still attempted instead of failing.
     const injections = await chrome.scripting.executeScript({
       target: { tabId },
       func: extractContactInPage,

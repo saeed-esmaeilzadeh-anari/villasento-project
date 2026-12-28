@@ -233,6 +233,184 @@ async function fetchSheypoorContactInBrowser(adUrl) {
   };
 }
 
+// ── Contact Tab Runner (v1.2.0): real-page Sheypoor contact retrieval ──
+// A service-worker fetch() cannot always see what a real visitor sees: part
+// of the Sheypoor contact UI is rendered after hydration and the reveal
+// control may send anonymous visitors to /session. Opening the ad in a REAL
+// background tab of the operator's own logged-in browser, letting it render
+// normally, clicking the reveal control when needed and reading the result
+// from the DOM behaves exactly like a human visit — same session, same IP,
+// same TLS, and no bypass of any protection.
+
+/**
+ * Injected into the ad tab by chrome.scripting.executeScript — MUST stay
+ * fully self-contained (no references to service-worker scope). Waits for
+ * the page to settle, reads tel: links / rendered text / embedded page data,
+ * and if nothing is found clicks the reveal control once, then re-scans.
+ * Masked placeholders (0915XXX2104) can never match the digit-only pattern.
+ */
+async function extractContactInPage(cfg) {
+  const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+  const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+  const REVEAL_LABEL_RE = /(نمایش.*(شماره|اطلاعات تماس)|اطلاعات تماس|مشاهده شماره|show.*(phone|contact))/i;
+  const SESSION_LINK_RE = /\/session/i;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function toLatinDigits(value) {
+    return String(value || "").replace(/[۰-۹٠-٩]/g, (ch) => {
+      const p = PERSIAN_DIGITS.indexOf(ch);
+      if (p >= 0) return String(p);
+      const a = ARABIC_DIGITS.indexOf(ch);
+      return a >= 0 ? String(a) : ch;
+    });
+  }
+
+  function scanPhones(text) {
+    const found = new Set();
+    const s = toLatinDigits(text);
+    // Digit-boundary lookarounds keep ids/dates/prices from matching.
+    const re = /(?<!\d)(?:\+98|0098|98|0)?9\d{2}[-\s]?\d{3}[-\s]?\d{4}(?!\d)/g;
+    for (const raw of s.match(re) || []) {
+      let p = raw.replace(/[-\s]/g, "");
+      if (p.startsWith("+98")) p = "0" + p.slice(3);
+      else if (p.startsWith("0098")) p = "0" + p.slice(4);
+      else if (p.startsWith("98") && p.length === 12) p = "0" + p.slice(2);
+      else if (p.length === 10 && p.startsWith("9")) p = "0" + p;
+      if (/^09\d{9}$/.test(p)) found.add(p);
+    }
+    return [...found];
+  }
+
+  function scanAll() {
+    // 1) tel: links are the strongest signal.
+    const tels = [];
+    for (const a of document.querySelectorAll('a[href^="tel:"]')) {
+      try { tels.push(decodeURIComponent(String(a.getAttribute("href") || ""))); }
+      catch { /* skip malformed href */ }
+    }
+    let phones = [...new Set(tels.flatMap((t) => scanPhones(t)))];
+    if (phones.length) return { phones, via: "tel" };
+    // 2) rendered text.
+    phones = scanPhones(document.body ? document.body.innerText : "");
+    if (phones.length) return { phones, via: "text" };
+    // 3) embedded page data — the SSR JSON often carries the contact field.
+    let data = "";
+    let budget = 2 * 1024 * 1024;
+    for (const script of document.querySelectorAll("script")) {
+      const t = String(script.textContent || "");
+      if (!t || t.length > budget) continue;
+      data += "\n" + t;
+      budget -= t.length;
+      if (budget <= 0) break;
+    }
+    phones = scanPhones(data);
+    if (phones.length) return { phones, via: "data" };
+    return { phones: [], via: "none" };
+  }
+
+  function findRevealElement() {
+    for (const el of document.querySelectorAll('button, [role="button"], a[href]')) {
+      const label = toLatinDigits(el.textContent || "").replace(/[\s\u200c]+/g, " ").trim();
+      if (!label || label.length > 60) continue;
+      if (!REVEAL_LABEL_RE.test(label)) continue;
+      const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+      if (rect && rect.width === 0 && rect.height === 0) continue;
+      return el;
+    }
+    return null;
+  }
+
+  function tryClickReveal() {
+    const el = findRevealElement();
+    if (!el) return { clicked: false, loginRequired: false };
+    const href = typeof el.getAttribute === "function" ? el.getAttribute("href") : null;
+    // A reveal control that points at /session means this visitor is NOT
+    // logged in — report it instead of navigating the tab away.
+    if (href && SESSION_LINK_RE.test(String(href))) return { clicked: false, loginRequired: true };
+    try { el.click(); return { clicked: true, loginRequired: false }; }
+    catch { return { clicked: false, loginRequired: false }; }
+  }
+
+  async function scanUntil(durationMs) {
+    const deadline = Date.now() + Math.max(500, durationMs);
+    let scan = scanAll();
+    while (scan.phones.length === 0 && Date.now() < deadline) {
+      await sleep(500);
+      scan = scanAll();
+    }
+    return scan;
+  }
+
+  const first = await scanUntil(cfg && cfg.settleMs ? cfg.settleMs : 8000);
+  if (first.phones.length > 0) return { phones: first.phones, via: first.via, reason: "ok" };
+
+  const reveal = tryClickReveal();
+  if (reveal.loginRequired) return { phones: [], via: "reveal", reason: "login_required" };
+  if (reveal.clicked) {
+    const second = await scanUntil(cfg && cfg.afterClickMs ? cfg.afterClickMs : 6000);
+    if (second.phones.length > 0) {
+      return { phones: second.phones, via: second.via + "+click", reason: "ok" };
+    }
+  }
+  return { phones: [], via: "none", reason: "not_available" };
+}
+
+/** Polls chrome.tabs until the tab finished loading (or the deadline passed). */
+async function waitForTabComplete(tabId, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab && tab.status === "complete") return true;
+    } catch {
+      return false; // tab closed by the user / not reachable anymore
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return false;
+}
+
+/**
+ * ONE ad page at a time, in a real background tab of THIS browser. The tab
+ * is always closed again; only the phone numbers Sheypoor itself rendered
+ * for this visitor are reported. reason: ok | not_available |
+ * login_required | invalid_url | busy | error_timeout | error_tab
+ */
+let sheypoorTabBusy = false;
+async function runSheypoorTabContact(adUrl) {
+  if (!isSheypoorAdUrl(adUrl)) return { reason: "invalid_url", phones: [] };
+  if (sheypoorTabBusy) return { reason: "busy", phones: [] };
+  sheypoorTabBusy = true;
+  let tabId = null;
+  try {
+    const tab = await chrome.tabs.create({ url: adUrl, active: false });
+    tabId = tab && typeof tab.id === "number" ? tab.id : null;
+    if (tabId == null) return { reason: "error_tab", phones: [] };
+    const complete = await waitForTabComplete(tabId, 20000);
+    if (!complete) return { reason: "error_timeout", phones: [] };
+    const injections = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: extractContactInPage,
+      args: [{ settleMs: 8000, afterClickMs: 6000 }],
+    });
+    const value = injections && injections[0] ? injections[0].result : null;
+    if (!value || typeof value !== "object") return { reason: "error_injection", phones: [] };
+    const phones = Array.isArray(value.phones)
+      ? value.phones.filter((p) => /^09\d{9}$/.test(String(p)))
+      : [];
+    if (value.reason === "ok" && phones.length > 0) return { reason: "ok", phones };
+    if (value.reason === "login_required") return { reason: "login_required", phones: [] };
+    return { reason: "not_available", phones: [] };
+  } catch {
+    return { reason: "error_tab", phones: [] };
+  } finally {
+    if (tabId != null) {
+      try { await chrome.tabs.remove(tabId); } catch { /* already gone */ }
+    }
+    sheypoorTabBusy = false;
+  }
+}
+
 async function sendRun(intentId, apiOrigin, needDivar) {
   const { enabled } = await chrome.storage.session.get("enabled");
   if (!enabled) return { ok: false, error: "ابتدا اتصال افزونه را از پنل فعال کنید." };
@@ -308,6 +486,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { ok: true, result: await fetchSheypoorContactInBrowser(String(message.url ?? "")) };
       } catch {
         return { ok: false, error: "درخواست تماس شیپور از مرورگر ناموفق بود." };
+      }
+    }
+    if (message.type === "TAB_SHEYPOOR_CONTACT") {
+      const { enabled } = await chrome.storage.session.get("enabled");
+      if (!enabled) return { ok: false, error: "ابتدا اتصال افزونه را از پنل فعال کنید." };
+      try {
+        return { ok: true, result: await runSheypoorTabContact(String(message.url ?? "")) };
+      } catch {
+        return { ok: false, error: "باز کردن صفحه آگهی در مرورگر ناموفق بود." };
       }
     }
     return { ok: false, error: "درخواست افزونه نامعتبر است." };

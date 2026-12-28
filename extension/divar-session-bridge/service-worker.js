@@ -46,7 +46,7 @@ function resolveApiOrigin(sender) {
 async function getDivarCookieHeader() {
   const cookies = await chrome.cookies.getAll({ domain: "divar.ir" });
   return cookies
-    .filter((cookie) => ALLOWED_COOKIE_NAMES.has(cookie.name) && cookie.value && ![\r\n;].test(cookie.value))
+    .filter((cookie) => ALLOWED_COOKIE_NAMES.has(cookie.name) && cookie.value && !/[\r\n;]/.test(cookie.value))
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
 }

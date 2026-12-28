@@ -26,7 +26,7 @@ function isTrustedSiteOrigin(origin: string | null, requestUrl: string): boolean
   if (configuredSiteUrl) {
     try {
       const configured = new URL(configuredSiteUrl);
-      if (configured.protocol === "https://" || process.env.NODE_ENV !== "production") {
+      if (configured.protocol === "https:" || process.env.NODE_ENV !== "production") {
         allowedOrigins.add(configured.origin);
       }
     } catch {

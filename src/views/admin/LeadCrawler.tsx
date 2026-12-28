@@ -223,15 +223,16 @@ export function LeadCrawlerSection() {
   }, [cityQuery]);
 
   const extensionMessage = (
-    type: "PING" | "CONNECT" | "DISCONNECT" | "RUN" | "CONTACT_FETCH" | "SHEYPOOR_CONTACT_FETCH",
+    type: "PING" | "CONNECT" | "DISCONNECT" | "RUN" | "CONTACT_FETCH" | "SHEYPOOR_CONTACT_FETCH" | "TAB_SHEYPOOR_CONTACT",
     extra: Record<string, unknown> = {},
+    timeoutMs = 12000,
   ) =>
     new Promise<{ ok: boolean; result?: { enabled?: boolean; sessionDetected?: boolean; sessionExpiresInSeconds?: number | null; sessionExpired?: boolean; sheypoorSessionDetected?: boolean; runId?: string; diagnostic?: DivarDiagnosticResult | null; reason?: string; phones?: string[]; httpStatus?: number; responseType?: string | null; restricted?: boolean }; error?: string }>((resolve, reject) => {
       const requestId = `vs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const timeout = window.setTimeout(() => {
         window.removeEventListener("message", onMessage);
         reject(new Error("پل افزونه پاسخ نداد. در chrome://extensions > Details > Site access، دسترسی https://www.vilasento.ir را فعال کنید؛ سپس افزونه را Reload و صفحه ویلاسنتو را با Ctrl+Shift+R تازه‌سازی کنید."));
-      }, 12000);
+      }, timeoutMs);
       const onMessage = (event: MessageEvent) => {
         if (event.source !== window || event.origin !== window.location.origin) return;
         const data = event.data;
@@ -407,7 +408,7 @@ export function LeadCrawlerSection() {
       const response = await extensionMessage("RUN", { intentId: intent.intentId, needDivar: true });
       if (!response.ok) throw new Error(response.error || "افزونه پاسخ نداد؛ اتصال را بررسی کنید.");
       const diag = response.result?.diagnostic;
-      if (!diag) throw new Error("پاسخ تشخیصی دریافت نشد؛ افزونه را در chrome://extensions با Reload بروزرسانی کنید (نسخه ۱.۱.۰).");
+      if (!diag) throw new Error("پاسخ تشخیصی دریافت نشد؛ افزونه را در chrome://extensions با Reload بروزرسانی کنید (نسخه ۱.۲.۰).");
       return { source: "server", phones: (diag.phones ?? []) as string[], diag: { ...diag, phones: (diag.phones ?? []) as string[] } };
     },
     onSuccess: (o) => {
@@ -427,8 +428,43 @@ export function LeadCrawlerSection() {
   // page opened before the content script) can no longer silently disable
   // browser retrieval and push every number onto the blocked server path.
   // Repair tasks (kind=repair rows of a finished run) use the same loop.
+  // Task dispatch helpers — every task request re-enables the bridge once if
+  // the extension reports it is not enabled yet (the storage.session flag
+  // resets on extension reload / browser restart, which previously made every
+  // task bounce silently and left the list empty).
+  const dispatchTaskMessage = async (
+    type: "CONTACT_FETCH" | "SHEYPOOR_CONTACT_FETCH" | "TAB_SHEYPOOR_CONTACT",
+    extra: Record<string, unknown>,
+    timeoutMs = 12000,
+  ) => {
+    let response = await extensionMessage(type, extra, timeoutMs);
+    if (!response.ok && typeof response.error === "string" && response.error.includes("ابتدا اتصال افزونه")) {
+      try { await extensionMessage("CONNECT"); } catch { return response; }
+      response = await extensionMessage(type, extra, timeoutMs);
+    }
+    return response;
+  };
+  // Sheypoor tasks run in a REAL hidden tab (Contact Tab Runner, extension
+  // v1.2.0): the page renders fully with the logged-in session, the reveal
+  // control is clicked when needed and the number is read from the DOM.
+  // Extensions ≤1.1.1 don't know the new message type — fall back to the
+  // service-worker fetch path so the loop keeps working during rollouts.
+  const dispatchSheypoorTask = (task: { link: string | null }) =>
+    (async () => {
+      try {
+        const tabResponse = await dispatchTaskMessage("TAB_SHEYPOOR_CONTACT", { url: task.link ?? "" }, 45000);
+        if (!tabResponse.ok && typeof tabResponse.error === "string" && tabResponse.error.includes("نامعتبر")) {
+          return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url: task.link ?? "" });
+        }
+        return tabResponse;
+      } catch {
+        return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url: task.link ?? "" });
+      }
+    })();
   const [repairRunId, setRepairRunId] = useState<string | null>(null);
   const [repairPending, setRepairPending] = useState(0);
+  // Persian operator notice shown above the runs list (extension/login hints).
+  const [assistNotice, setAssistNotice] = useState<string | null>(null);
   useEffect(() => {
     connectionRef.current = divarConnection;
   }, [divarConnection]);
@@ -442,12 +478,22 @@ export function LeadCrawlerSection() {
     let cancelled = false;
     let timer: number | undefined;
     let lastConnectAttempt = 0;
+    let pingFailures = 0;
+    let sheypoorNoPhoneStreak = 0;
     const tick = async () => {
       try {
         // Self-heal: make sure the bridge is usable before dispatching.
         if (connectionRef.current !== "connected" && Date.now() - lastConnectAttempt > 20000) {
           lastConnectAttempt = Date.now();
-          try { await checkRef.current("PING"); } catch { /* keep trying */ }
+          try {
+            await checkRef.current("PING");
+            pingFailures = 0;
+          } catch {
+            pingFailures += 1;
+            if (pingFailures >= 2) {
+              setAssistNotice("برای دریافت شماره‌ها این صفحه باید باز بماند و افزونه فعال باشد؛ در chrome://extensions افزونه را Reload و این صفحه را با Ctrl+Shift+R تازه‌سازی کنید.");
+            }
+          }
         }
         const targets: string[] = [];
         if (anyRunning && activeRun?.id) targets.push(activeRun.id);
@@ -464,21 +510,42 @@ export function LeadCrawlerSection() {
           for (const t of data.tasks ?? []) {
             if (cancelled) return;
             const response = t.kind === "sheypoor"
-              ? await extensionMessage("SHEYPOOR_CONTACT_FETCH", { url: t.link ?? "" })
-              : await extensionMessage("CONTACT_FETCH", { token: t.token, contactUuid: t.contactUuid ?? "" });
+              ? await dispatchSheypoorTask(t)
+              : await dispatchTaskMessage("CONTACT_FETCH", { token: t.token, contactUuid: t.contactUuid ?? "" });
             if (!response.ok) continue; // leave the task for its fallback/next claim
+            const reason = (response.result?.reason as string) || "error";
+            const phones = (response.result?.phones ?? []) as string[];
+            if (reason === "busy") continue; // one tab at a time; retried on the next tick
+            // Sheypoor repeatedly says "no number in this browser" — stop the
+            // batch after 5 tries and tell the operator the likely cause.
+            if (t.kind === "sheypoor") {
+              if (phones.length > 0) sheypoorNoPhoneStreak = 0;
+              else if (reason === "not_available" || reason.startsWith("error")) sheypoorNoPhoneStreak += 1;
+              if (reason === "login_required") {
+                setAssistNotice("شیپور می‌گوید برای نمایش شماره باید وارد حساب شوید؛ در همین مرورگر وارد حساب شیپور شوید، سپس دوباره «دریافت شماره‌های ناقص از مرورگر» را بزنید.");
+                setRepairRunId(null);
+                setRepairPending(0);
+                return;
+              }
+              if (sheypoorNoPhoneStreak >= 5) {
+                setAssistNotice("پس از ۵ تلاش، شماره‌ای از مرورگر شما دریافت نشد؛ احتمالاً پروفایل مرورگر به حساب شیپور وارد نیست یا این آگهی‌ها شماره تماس ندارند. در همین مرورگر وارد حساب شیپور شوید و دوباره تلاش کنید.");
+                setRepairRunId(null);
+                setRepairPending(0);
+                return;
+              }
+            }
             await api.post("/api/admin/lead-crawler/extension/contact-results", {
               runId,
               results: [{
                 id: t.id,
                 token: t.token,
-                phones: (response.result?.phones ?? []) as string[],
-                reason: (response.result?.reason as string) || "error",
+                phones,
+                reason,
                 responseType: (response.result?.responseType as string) ?? null,
                 httpStatus: (response.result?.httpStatus as number) ?? null,
               }],
             });
-            if (t.kind === "sheypoor" && (response.result?.phones?.length ?? 0) > 0) {
+            if (t.kind === "sheypoor" && phones.length > 0) {
               void qc.invalidateQueries({ queryKey: ["lead-crawler-run", runId] });
             }
           }
@@ -515,6 +582,23 @@ export function LeadCrawlerSection() {
       return false;
     },
   });
+
+  // Auto-repair: opening a finished run that still has phone-less rows starts
+  // the browser repair batch automatically — the operator should not need to
+  // press the manual button. One automatic attempt per run per page load; the
+  // manual button stays as the fallback and can re-run the batch.
+  const autoRepairTriedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!expandedRun || repairRunId === expandedRun || repairM.isPending) return;
+    const detail = detailQ.data;
+    if (!detail || detail.status === "running") return;
+    const res = detail.result;
+    if (!res || res.leads <= res.phonesOk) return;
+    if (autoRepairTriedRef.current.has(expandedRun)) return;
+    autoRepairTriedRef.current.add(expandedRun);
+    repairM.mutate(expandedRun);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedRun, detailQ.data, repairRunId, repairM.isPending]);
 
   const canRun = city.trim().length >= 2 && category.trim().length >= 2 && !anyRunning && !runM.isPending;
 
@@ -658,7 +742,7 @@ export function LeadCrawlerSection() {
                 <span className="text-muted-foreground">برای نمایش شماره‌های شیپور، در همین مرورگر وارد حساب شیپور شوید و دوباره «بررسی اتصال» را بزنید.</span>
               )}
             </div>
-            {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه (نسخه ۱.۱.۰) را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
+            {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه (نسخه ۱.۲.۰) را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
             {divarSessionDetected && divarSessionExpired && (
               <p className="text-[11px] font-bold text-red-600">نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید، سپس «اتصال حساب دیوار» را دوباره بزنید.</p>
             )}
@@ -719,7 +803,7 @@ export function LeadCrawlerSection() {
             <details className="text-[11px] text-muted-foreground">
               <summary className="cursor-pointer font-bold">راهنمای نصب افزونه Chrome</summary>
               <ol className="list-decimal pr-5 mt-2 space-y-1">
-                <li>پوشه افزونه را از Repository دریافت کنید (نسخه ۱.۱.۰ یا جدیدتر).</li>
+                <li>پوشه افزونه را از Repository دریافت کنید (نسخه ۱.۲.۰ یا جدیدتر).</li>
                 <li>در <code>chrome://extensions</code> گزینه Developer mode را روشن کنید.</li>
                 <li>روی Load unpacked بزنید و پوشه <code>extension/divar-session-bridge</code> را انتخاب کنید.</li>
                 <li>به دیوار و شیپور وارد شوید و سپس «اتصال حساب دیوار» را بزنید.</li>
@@ -807,6 +891,22 @@ export function LeadCrawlerSection() {
           <Progress
             value={activeRun.progress.total > 0 ? Math.round((activeRun.progress.processed / activeRun.progress.total) * 100) : 5}
           />
+        </div>
+      )}
+
+      {/* assist notice (extension / Sheypoor login guidance) */}
+      {assistNotice && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs flex items-start gap-2">
+          <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+          <span className="flex-1 leading-6">{assistNotice}</span>
+          <button
+            type="button"
+            aria-label="بستن"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={() => setAssistNotice(null)}
+          >
+            <XCircle className="h-4 w-4" />
+          </button>
         </div>
       )}
 

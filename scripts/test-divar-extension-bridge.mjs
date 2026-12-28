@@ -6,7 +6,10 @@ const root = new URL("../", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
 
 const manifest = JSON.parse(await read("extension/divar-session-bridge/manifest.json"));
-assert.equal(manifest.version, "1.0.4");
+assert.equal(manifest.version, "1.2.0");
+for (const permission of ["tabs", "scripting"]) {
+  assert.ok(manifest.permissions.includes(permission), `permission includes ${permission}`);
+}
 for (const pattern of ["http://localhost/*", "http://127.0.0.1/*"]) {
   assert.ok(manifest.host_permissions.includes(pattern), `host permission includes ${pattern}`);
   assert.ok(manifest.content_scripts[0].matches.includes(pattern), `content script matches ${pattern}`);
@@ -17,7 +20,7 @@ const workerSource = await read("extension/divar-session-bridge/service-worker.j
 const intentRoute = await read("src/app/api/admin/lead-crawler/extension/intent/route.ts");
 
 assert.ok(intentRoute.includes("new URL(requestUrl).origin"), "intent route allows its own local development request origin");
-assert.ok(intentRoute.includes("process.env.NODE_ENV !== \"production\""), "local origins are not added to the production allowlist");
+assert.ok(intentRoute.includes('process.env.NODE_ENV !== "production"'), "local origins are not added to the production allowlist");
 
 function createBridge(origin) {
   const handlers = {};
@@ -51,10 +54,10 @@ assert.equal(typeof localBridge.handlers.message, "function", "bridge injects on
 localBridge.handlers.message({
   source: localBridge.window,
   origin: "http://localhost:3000",
-  data: { channel: "VILASENTO_DIVAR_BRIDGE", type: "PING", requestId: "local-ping" }
+  data: { channel: "VILASENTO_DIVAR_BRIDGE", type: "TAB_SHEYPOOR_CONTACT", requestId: "local-tab" }
 });
-assert.equal(localBridge.sent.length, 1, "local bridge forwards the ping to the extension worker");
-assert.equal(localBridge.posted[0].data.requestId, "local-ping", "local bridge returns the matching response");
+assert.equal(localBridge.sent.length, 1, "local bridge forwards the tab contact request to the extension worker");
+assert.equal(localBridge.posted[0].data.requestId, "local-tab", "local bridge returns the matching response");
 
 const unsupportedBridge = createBridge("http://localhost:3001");
 assert.equal(unsupportedBridge.handlers.message, undefined, "unsupported local ports do not receive the bridge");

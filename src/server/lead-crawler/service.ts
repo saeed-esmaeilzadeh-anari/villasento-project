@@ -497,6 +497,16 @@ export async function getRunDetail(runId: string): Promise<RunDetail | null> {
       /* no log yet */
     }
   }
+  // Merge persisted repair answers (browser-assisted re-retrieval) over the
+  // raw items so the «مشاهده آگهی‌ها» list shows the recovered numbers too.
+  const repairs = await readRepairRecords(dir);
+  for (const it of items) {
+    const rec = repairs.get(`${it.source}:${it.code}`);
+    if (rec?.phones?.length && !it.phones.length) {
+      it.phones = rec.phones;
+      it.phoneStatus = "ok";
+    }
+  }
   return { ...m, items };
 }
 
@@ -569,8 +579,11 @@ export function createDivarExtensionIntent(user: ExtensionIntent["user"], raw: u
 
 type ContactTask = {
   id: string;
-  token: string;
-  contactUuid: string | null;
+  kind: "divar" | "sheypoor";
+  token: string; // divar: ad token (e.g. gam2z9EK) — sheypoor: numeric ad id
+  contactUuid: string | null; // divar only
+  link: string | null; // sheypoor only: ad page URL fetched from the browser
+  repair: boolean; // created by the list-view repair action (no executor waiting)
   createdAt: number;
   dispatchedAt: number | null;
   result: { phones: string[]; reason: string; diagnostics?: unknown } | null;
@@ -580,6 +593,12 @@ const contactTasksByRun = new Map<string, Map<string, ContactTask>>();
 const CONTACT_TASK_TTL_MS = 15 * 60_000;
 const CONTACT_TASK_REPULL_MS = 8_000;
 const BROWSER_ASSIST_WAIT_MS = 15_000;
+// Once a browser answer HAS arrived for a run, later tasks keep the full wait;
+// when the panel never answered (closed page), later tasks wait only briefly
+// so a run without the panel does not stall 15 s per ad on a blocked fallback.
+const BROWSER_ASSIST_SILENT_WAIT_MS = 4_000;
+/** runId → the browser answered at least once (drives the adaptive wait). */
+const browserAssistAlive = new Map<string, boolean>();
 
 function pruneContactTasks(now = Date.now()): void {
   for (const [runId, tasks] of contactTasksByRun) {
@@ -590,8 +609,13 @@ function pruneContactTasks(now = Date.now()): void {
   }
 }
 
-/** Register one pending browser-assist task per ad token (idempotent). */
-function createContactTask(runId: string, token: string, contactUuid: string | null): string {
+/** Register one pending browser-assist task per ad (idempotent per kind+token). */
+function createContactTask(
+  runId: string,
+  kind: "divar" | "sheypoor",
+  token: string,
+  opts: { contactUuid?: string | null; link?: string | null; repair?: boolean } = {}
+): string {
   pruneContactTasks();
   let tasks = contactTasksByRun.get(runId);
   if (!tasks) {
@@ -599,39 +623,221 @@ function createContactTask(runId: string, token: string, contactUuid: string | n
     contactTasksByRun.set(runId, tasks);
   }
   for (const task of tasks.values()) {
-    if (task.token === token && !task.result) return task.id;
+    if (task.kind === kind && task.token === token && !task.result) return task.id;
   }
   const id = randomBytes(8).toString("hex");
-  tasks.set(id, { id, token, contactUuid: contactUuid || null, createdAt: Date.now(), dispatchedAt: null, result: null });
+  tasks.set(id, {
+    id,
+    kind,
+    token,
+    contactUuid: opts.contactUuid || null,
+    link: opts.link || null,
+    repair: Boolean(opts.repair),
+    createdAt: Date.now(),
+    dispatchedAt: null,
+    result: null,
+  });
   return id;
 }
 
 /** Panel poll: claim up to `limit` pending tasks (re-claimable after 8 s). */
-export function pullContactTasks(runId: string, limit = 2): { id: string; token: string; contactUuid: string }[] {
+export function pullContactTasks(
+  runId: string,
+  limit = 2
+): { id: string; kind: "divar" | "sheypoor"; token: string; contactUuid: string; link: string | null }[] {
   if (!/^run-[A-Za-z0-9-]{8,60}$/.test(runId)) return [];
   const tasks = contactTasksByRun.get(runId);
   if (!tasks) return [];
   const now = Date.now();
-  const out: { id: string; token: string; contactUuid: string }[] = [];
+  const out: { id: string; kind: "divar" | "sheypoor"; token: string; contactUuid: string; link: string | null }[] = [];
   for (const task of tasks.values()) {
     if (out.length >= limit) break;
     if (task.result) continue;
     if (task.dispatchedAt && now - task.dispatchedAt < CONTACT_TASK_REPULL_MS) continue;
     task.dispatchedAt = now;
-    out.push({ id: task.id, token: task.token, contactUuid: task.contactUuid ?? "" });
+    out.push({ id: task.id, kind: task.kind, token: task.token, contactUuid: task.contactUuid ?? "", link: task.link ?? null });
   }
   return out;
 }
 
-/** Panel answers: store browser retrieval results for the executor. */
-export function pushContactResults(
-  runId: string,
-  results: { id: string; token: string; phones: string[]; reason: string; responseType?: string | null; httpStatus?: number | null }[]
-): number {
+/** Total unresolved tasks for a run (drives the panel's repair loop). */
+export function countPendingContactTasks(runId: string): number {
   if (!/^run-[A-Za-z0-9-]{8,60}$/.test(runId)) return 0;
   const tasks = contactTasksByRun.get(runId);
   if (!tasks) return 0;
+  let n = 0;
+  for (const task of tasks.values()) if (!task.result) n++;
+  return n;
+}
+
+// ── list-view phone repair (the «مشاهده آگهی‌ها» numbers) ──
+// A finished run keeps every row it collected, including rows whose phone
+// retrieval failed (server-side 404 / masked-only detail). The repair action
+// turns those rows back into browser-assist tasks: the open panel re-issues
+// each contact request from the operator's own browser and the answer is
+// appended to phones-repair.jsonl, which getRunDetail merges over the items.
+// Phones are the product and belong in the run folder; diagnostics stay
+// metadata-only and no cookie is ever persisted.
+
+const REPAIR_FILE = "phones-repair.jsonl";
+
+type RepairRecord = {
+  source: "divar" | "sheypoor";
+  code: string;
+  phones: string[];
+  reason: string;
+  at: string;
+};
+
+function appendRepairRecord(dir: string, rec: RepairRecord): void {
+  try {
+    appendFileSync(safeRunFilePath(dir, REPAIR_FILE), JSON.stringify(rec) + "\n");
+  } catch {
+    /* logging must never abort the repair */
+  }
+}
+
+async function readRepairRecords(dir: string): Promise<Map<string, RepairRecord>> {
+  const out = new Map<string, RepairRecord>();
+  try {
+    const raw = await readFile(safeRunFilePath(dir, REPAIR_FILE), "utf8");
+    for (const line of raw.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const rec = JSON.parse(line) as RepairRecord;
+        if (rec?.code && (rec.source === "divar" || rec.source === "sheypoor")) {
+          out.set(`${rec.source}:${rec.code}`, rec); // latest record wins
+        }
+      } catch {
+        /* skip malformed line */
+      }
+    }
+  } catch {
+    /* no repair file yet */
+  }
+  return out;
+}
+
+/** Merge persisted repair answers over the raw run rows (in memory). */
+async function loadRowsWithRepairs(dir: string, jsonlFile: string): Promise<LeadRow[]> {
+  const rows: LeadRow[] = [];
+  try {
+    const raw = await readFile(safeRunFilePath(dir, jsonlFile), "utf8");
+    for (const line of raw.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        rows.push(JSON.parse(line) as LeadRow);
+      } catch {
+        /* skip malformed line */
+      }
+    }
+  } catch {
+    /* no log yet */
+  }
+  const repairs = await readRepairRecords(dir);
+  for (const row of rows) {
+    const rec = repairs.get(`${row.source}:${row.code}`);
+    if (rec?.phones?.length && !row.phones?.length) {
+      row.phones = rec.phones;
+      row.phoneStatus = "ok";
+    }
+  }
+  return rows;
+}
+
+/** Regenerate the Excel from merged rows once every repair task is answered. */
+async function regenerateExcelAfterRepair(runId: string, dir: string): Promise<boolean> {
+  const m = await readManifestAt(dir);
+  if (!m?.jsonlFile) return false;
+  const rows = await loadRowsWithRepairs(dir, m.jsonlFile);
+  if (!rows.length || !rows.some((r) => r.phones?.length)) return false;
+  const xlsxName =
+    sanitizeForFile(`leads-${m.params.source}-${m.params.city}-${m.params.category}`) +
+    `-repaired-${tehranStamp()}.xlsx`;
+  await writeLeadsXlsx(path.join(runAbsDir(dir), xlsxName), rows, { runId, repaired: true });
+  m.excelFile = xlsxName;
+  m.updatedAt = new Date().toISOString();
+  await writeManifest(m);
+  return true;
+}
+
+export type RepairStartResult = { created: number; alreadyOk: number; skipped: number };
+
+/**
+ * Queue browser-assist tasks for every run row that has no phone yet.
+ * Divar rows: token = row code (identical on Divar), fresh contact_uuid is
+ * resolved best-effort from the public post endpoint. Sheypoor rows: the
+ * browser fetches the ad page itself with the visitor's own session.
+ */
+export async function startRepairTasks(runId: string, maxRows = 40): Promise<RepairStartResult> {
+  const dir = await findRunDir(runId);
+  if (!dir) throw new ApiError(404, "اجرای موردنظر یافت نشد");
+  const m = await readManifestAt(dir);
+  if (!m) throw new ApiError(404, "اجرای موردنظر یافت نشد");
+  if (!m.jsonlFile) throw new ApiError(404, "این اجرا فهرست آگهی ندارد");
+  const rows = await loadRowsWithRepairs(dir, m.jsonlFile);
+  if (!rows.length) throw new ApiError(404, "فهرست آگهی این اجرا خالی است");
+  const existing = [...(contactTasksByRun.get(runId)?.values() ?? [])];
+  let created = 0;
+  let alreadyOk = 0;
+  let skipped = 0;
+  for (const row of rows) {
+    if (created >= maxRows) break;
+    const source = row.source === "sheypoor" ? "sheypoor" : row.source === "divar" ? "divar" : null;
+    const code = String(row.code ?? "").trim();
+    if (!source || !code) {
+      skipped++;
+      continue;
+    }
+    if (row.phones?.length) {
+      alreadyOk++;
+      continue;
+    }
+    if (existing.some((t) => t.kind === source && t.token === code && !t.result)) {
+      skipped++;
+      continue;
+    }
+    if (source === "divar") {
+      let contactUuid: string | null = null;
+      try {
+        const post = await realDeps.fetchDivarPost(code, { timeoutMs: 20_000 });
+        if (post.status === "ok") contactUuid = post.contactUuid ?? null;
+        else {
+          skipped++; // ad gone — the panel would only learn the same thing
+          continue;
+        }
+      } catch {
+        /* best-effort: the browser contract works without the uuid too */
+      }
+      createContactTask(runId, "divar", code, { contactUuid, repair: true });
+      created++;
+      await sleep(400); // gentle on the public detail endpoint
+    } else {
+      const link = String(row.link ?? "");
+      if (!/^https:\/\/([a-z0-9-]+\.)*sheypoor\.com\//i.test(link)) {
+        skipped++; // no safe ad URL recorded — nothing to fetch from the browser
+        continue;
+      }
+      createContactTask(runId, "sheypoor", code, { link, repair: true });
+      created++;
+    }
+  }
+  void auditSafe("lead-crawler.repair.start", runId, { created, alreadyOk, skipped });
+  return { created, alreadyOk, skipped };
+}
+
+/** Panel answers: store browser retrieval results for the executor + repair log. */
+export async function pushContactResults(
+  runId: string,
+  results: { id: string; token: string; phones: string[]; reason: string; responseType?: string | null; httpStatus?: number | null }[]
+): Promise<{ stored: number; repairAppended: number; excelRegenerated: boolean }> {
+  const empty = { stored: 0, repairAppended: 0, excelRegenerated: false };
+  if (!/^run-[A-Za-z0-9-]{8,60}$/.test(runId)) return empty;
+  const tasks = contactTasksByRun.get(runId);
+  if (!tasks) return empty;
+  const dir = await findRunDir(runId);
   let stored = 0;
+  let repairAppended = 0;
   for (const r of results ?? []) {
     const task = tasks.get(String(r?.id ?? ""));
     if (!task || task.token !== String(r?.token ?? "")) continue;
@@ -641,16 +847,42 @@ export function pushContactResults(
       diagnostics: { httpStatus: r.httpStatus ?? null, responseType: r.responseType ?? null },
     };
     stored++;
+    if (!task.repair) browserAssistAlive.set(runId, true);
+    if (task.repair && dir) {
+      // The visible product for already-finished runs: the retrieved numbers
+      // are persisted next to the run rows they belong to.
+      appendRepairRecord(dir, {
+        source: task.kind,
+        code: task.token,
+        phones: task.result.phones,
+        reason: task.result.reason,
+        at: new Date().toISOString(),
+      });
+      repairAppended++;
+    }
   }
-  return stored;
+  // Excel regeneration happens once the last pending answer of the batch is in.
+  let excelRegenerated = false;
+  if (dir && repairAppended > 0 && countPendingContactTasks(runId) === 0) {
+    try {
+      excelRegenerated = await regenerateExcelAfterRepair(runId, dir);
+    } catch {
+      excelRegenerated = false;
+    }
+  }
+  return { stored, repairAppended, excelRegenerated };
 }
 
 /** Bounded wait for the panel/extension to answer one contact task. */
 async function waitForContactResult(
   runId: string,
-  taskId: string,
-  timeoutMs = BROWSER_ASSIST_WAIT_MS
+  taskId: string
 ): Promise<{ phones: string[]; reason: string; diagnostics?: unknown } | null> {
+  // Full wait while the browser path is known to answer; short wait when the
+  // panel has never answered (closed page) so the run is not stalled per ad.
+  const timeoutMs = browserAssistAlive.get(runId)
+    ? BROWSER_ASSIST_WAIT_MS
+    : BROWSER_ASSIST_SILENT_WAIT_MS;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const task = contactTasksByRun.get(runId)?.get(taskId);
@@ -737,7 +969,11 @@ export async function completeDivarExtensionRun(
   return {
     ...(await startRun(intent.user, { ...intent.input, divarCookie: cookie }, realDeps, {
       sheypoorCookie,
-      extensionAssist: intent.input.source !== "sheypoor",
+      // Browser assist is enabled for EVERY extension-started run: Divar rows
+      // get contact tasks (the server contract is edge-blocked) and Sheypoor
+      // rows fall back to browser page retrieval when the relayed session
+      // yields nothing (masked-only detail).
+      extensionAssist: true,
     })),
     diagnostic: null,
   };
@@ -1152,7 +1388,9 @@ async function executeRun(
             // arrives (panel closed). A browser classification is authoritative
             // and is never retried server-side (no double requests, no repeated
             // restricted requests).
-            const taskId = createContactTask(manifest.id, post.token, post.contactUuid ?? null);
+            const taskId = createContactTask(manifest.id, "divar", post.token, {
+              contactUuid: post.contactUuid ?? null,
+            });
             cRes = await waitForContactResult(manifest.id, taskId);
           }
           if (!cRes) {
@@ -1304,6 +1542,23 @@ async function executeRun(
       if (detail.phones?.length) {
         phones = detail.phones;
         phoneStatus = "ok";
+      } else if (extensionAssist && !state.cancel) {
+        // Browser-assisted Sheypoor retrieval: the relayed session may be
+        // absent (never logged in / old extension) or the detail came back
+        // masked-only. The same page fetched from THIS browser with the
+        // visitor's own session is the one that actually shows the number.
+        const taskId = createContactTask(manifest.id, "sheypoor", row.code || cand.code, {
+          link: row.link || cand.link || "",
+        });
+        const bRes = await waitForContactResult(manifest.id, taskId);
+        if (bRes?.phones?.length) {
+          phones = bRes.phones;
+          phoneStatus = "ok";
+        } else if (row.phoneMasked && /[*xX•]/.test(String(row.phoneMasked))) {
+          phoneStatus = "masked";
+        } else if (bRes?.reason) {
+          phoneStatus = bRes.reason;
+        }
       } else if (!detailParsed) {
         phoneStatus = "detail_error";
       } else if (row.phoneMasked && /[*xX•]/.test(String(row.phoneMasked))) {
@@ -1340,6 +1595,7 @@ async function executeRun(
 
   // No more browser-assist tasks are expected once both source phases end.
   contactTasksByRun.delete(manifest.id);
+  browserAssistAlive.delete(manifest.id);
 
   if (state.cancel && !result.stopped) result.stopped = true;
 

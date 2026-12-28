@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, ChevronDown, ChevronUp, Download, ExternalLink, FileSpreadsheet,
@@ -223,7 +223,7 @@ export function LeadCrawlerSection() {
   }, [cityQuery]);
 
   const extensionMessage = (
-    type: "PING" | "CONNECT" | "DISCONNECT" | "RUN" | "CONTACT_FETCH",
+    type: "PING" | "CONNECT" | "DISCONNECT" | "RUN" | "CONTACT_FETCH" | "SHEYPOOR_CONTACT_FETCH",
     extra: Record<string, unknown> = {},
   ) =>
     new Promise<{ ok: boolean; result?: { enabled?: boolean; sessionDetected?: boolean; sessionExpiresInSeconds?: number | null; sessionExpired?: boolean; sheypoorSessionDetected?: boolean; runId?: string; diagnostic?: DivarDiagnosticResult | null; reason?: string; phones?: string[]; httpStatus?: number; responseType?: string | null; restricted?: boolean }; error?: string }>((resolve, reject) => {
@@ -258,8 +258,38 @@ export function LeadCrawlerSection() {
     return response.result;
   };
 
+  // Self-healing bridge check: the mount PING can fail while the extension is
+  // being reloaded or before the content script is ready — if it stays
+  // "unknown" forever, the browser-assist loop would silently never engage
+  // and every number would fall back to the blocked server path. Retry while
+  // the bridge is not confirmed; once connected, refresh only during runs.
+  const connectionRef = useRef(divarConnection);
+  const anyRunningRef = useRef(anyRunning);
   useEffect(() => {
-    void checkDivarConnection("PING").catch(() => setDivarConnection("unknown"));
+    connectionRef.current = divarConnection;
+  }, [divarConnection]);
+  useEffect(() => {
+    anyRunningRef.current = anyRunning;
+  }, [anyRunning]);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const attempt = async () => {
+      const skip = connectionRef.current === "connected" && !anyRunningRef.current;
+      if (!skip) {
+        try {
+          await checkDivarConnection("PING");
+        } catch {
+          setDivarConnection("unknown");
+        }
+      }
+      if (!cancelled) timer = window.setTimeout(attempt, 15000);
+    };
+    void attempt();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -302,6 +332,27 @@ export function LeadCrawlerSection() {
     onSuccess: () => {
       toast.success("درخواست توقف ثبت شد؛ آگهی‌های جمع‌آوری‌شده تا همین لحظه در اکسل ذخیره می‌شوند.");
       void qc.invalidateQueries({ queryKey: ["lead-crawler-runs"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // List-view phone repair: re-queue rows without a phone; the assist loop
+  // below answers each one from THIS browser and the list/Excel refresh.
+  const repairM = useMutation({
+    mutationFn: (runId: string) =>
+      api.post<{ created: number; alreadyOk: number; skipped: number }>(
+        "/api/admin/lead-crawler/extension/contact-repair",
+        { runId },
+      ),
+    onSuccess: (res, runId) => {
+      if (res.created > 0) {
+        setRepairRunId(runId);
+        setRepairPending(res.created);
+        toast.success(`${faNum(res.created)} آگهی برای دریافت شماره از مرورگر شما صف شد؛ این صفحه را باز نگه دارید.`);
+      } else {
+        toast.info("مورد جدیدی برای دریافت شماره پیدا نشد (شماره‌ها قبلا گرفته شده‌اند یا آگهی دیگر در دسترس نیست).");
+      }
+      void qc.invalidateQueries({ queryKey: ["lead-crawler-run", runId] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -367,36 +418,77 @@ export function LeadCrawlerSection() {
     onError: (e) => toast.error(e.message),
   });
 
-  // ── browser-assisted contact retrieval during runs ──
-  // While a run is active and the extension is connected, the executor creates
-  // small contact tasks; this loop picks them up, issues each request from THIS
-  // browser via the extension, and posts the answers back. If the panel is
-  // closed, the executor falls back to the server-side path automatically.
-  const contactAssistActive = anyRunning && divarConnection === "connected" && source !== "sheypoor";
+  // ── browser-assisted contact retrieval (runs + list repair) ──
+  // The executor creates small contact tasks (kind=divar contact_info_v2,
+  // kind=sheypoor ad page); this loop picks them up, issues each request from
+  // THIS browser via the extension, and posts the answers back. The loop is
+  // deliberately NOT gated on the connection badge state: it self-heals by
+  // PINGing the bridge inside the tick, so a stale badge (extension reload,
+  // page opened before the content script) can no longer silently disable
+  // browser retrieval and push every number onto the blocked server path.
+  // Repair tasks (kind=repair rows of a finished run) use the same loop.
+  const [repairRunId, setRepairRunId] = useState<string | null>(null);
+  const [repairPending, setRepairPending] = useState(0);
   useEffect(() => {
-    if (!contactAssistActive || !activeRun) return;
+    connectionRef.current = divarConnection;
+  }, [divarConnection]);
+  const checkRef = useRef(checkDivarConnection);
+  useEffect(() => {
+    checkRef.current = checkDivarConnection;
+  });
+  const contactAssistActive = anyRunning || Boolean(repairRunId);
+  useEffect(() => {
+    if (!contactAssistActive) return;
     let cancelled = false;
     let timer: number | undefined;
+    let lastConnectAttempt = 0;
     const tick = async () => {
       try {
-        const data = await api.get<{ tasks: { id: string; token: string; contactUuid: string }[] }>(
-          `/api/admin/lead-crawler/extension/contact-tasks?runId=${encodeURIComponent(activeRun.id)}`,
-        );
-        for (const t of data.tasks ?? []) {
+        // Self-heal: make sure the bridge is usable before dispatching.
+        if (connectionRef.current !== "connected" && Date.now() - lastConnectAttempt > 20000) {
+          lastConnectAttempt = Date.now();
+          try { await checkRef.current("PING"); } catch { /* keep trying */ }
+        }
+        const targets: string[] = [];
+        if (anyRunning && activeRun?.id) targets.push(activeRun.id);
+        if (repairRunId) targets.push(repairRunId);
+        for (const runId of [...new Set(targets)]) {
           if (cancelled) return;
-          const response = await extensionMessage("CONTACT_FETCH", { token: t.token, contactUuid: t.contactUuid ?? "" });
-          if (!response.ok) continue; // leave the task for the server-side fallback
-          await api.post("/api/admin/lead-crawler/extension/contact-results", {
-            runId: activeRun.id,
-            results: [{
-              id: t.id,
-              token: t.token,
-              phones: (response.result?.phones ?? []) as string[],
-              reason: (response.result?.reason as string) || "error",
-              responseType: (response.result?.responseType as string) ?? null,
-              httpStatus: (response.result?.httpStatus as number) ?? null,
-            }],
-          });
+          const data = await api.get<{
+            tasks: { id: string; kind: "divar" | "sheypoor"; token: string; contactUuid: string; link: string | null }[];
+            pending?: number;
+          }>(
+            `/api/admin/lead-crawler/extension/contact-tasks?runId=${encodeURIComponent(runId)}`,
+          );
+          if (runId === repairRunId) setRepairPending(data.pending ?? 0);
+          for (const t of data.tasks ?? []) {
+            if (cancelled) return;
+            const response = t.kind === "sheypoor"
+              ? await extensionMessage("SHEYPOOR_CONTACT_FETCH", { url: t.link ?? "" })
+              : await extensionMessage("CONTACT_FETCH", { token: t.token, contactUuid: t.contactUuid ?? "" });
+            if (!response.ok) continue; // leave the task for its fallback/next claim
+            await api.post("/api/admin/lead-crawler/extension/contact-results", {
+              runId,
+              results: [{
+                id: t.id,
+                token: t.token,
+                phones: (response.result?.phones ?? []) as string[],
+                reason: (response.result?.reason as string) || "error",
+                responseType: (response.result?.responseType as string) ?? null,
+                httpStatus: (response.result?.httpStatus as number) ?? null,
+              }],
+            });
+            if (t.kind === "sheypoor" && (response.result?.phones?.length ?? 0) > 0) {
+              void qc.invalidateQueries({ queryKey: ["lead-crawler-run", runId] });
+            }
+          }
+          // Repair finished when nothing is pending anymore.
+          if (runId === repairRunId && (data.pending ?? 0) === 0 && (data.tasks ?? []).length === 0) {
+            setRepairRunId(null);
+            setRepairPending(0);
+            void qc.invalidateQueries({ queryKey: ["lead-crawler-run", runId] });
+            void qc.invalidateQueries({ queryKey: ["lead-crawler-runs"] });
+          }
         }
       } catch { /* best-effort assist; server fallback covers failures */ }
       if (!cancelled) timer = window.setTimeout(tick, 2000);
@@ -407,7 +499,7 @@ export function LeadCrawlerSection() {
       if (timer) window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contactAssistActive, activeRun?.id]);
+  }, [contactAssistActive, activeRun?.id, repairRunId, source, anyRunning]);
 
   // ── detail expansion ──
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
@@ -415,7 +507,13 @@ export function LeadCrawlerSection() {
     queryKey: ["lead-crawler-run", expandedRun],
     queryFn: () => api.get<CrawlRunDetail>(`/api/admin/lead-crawler?run=${encodeURIComponent(expandedRun ?? "")}`),
     enabled: Boolean(expandedRun),
-    refetchInterval: (query) => (query.state.data?.status === "running" ? 4000 : false),
+    refetchInterval: (query) => {
+      if (query.state.data?.status === "running") return 4000;
+      // While a phone repair is running on the expanded run, live-refresh so
+      // retrieved numbers appear as they arrive.
+      if (expandedRun && repairRunId === expandedRun) return 2500;
+      return false;
+    },
   });
 
   const canRun = city.trim().length >= 2 && category.trim().length >= 2 && !anyRunning && !runM.isPending;
@@ -732,6 +830,10 @@ export function LeadCrawlerSection() {
             detail={expandedRun === r.id ? detailQ.data : undefined}
             detailLoading={expandedRun === r.id && detailQ.isFetching}
             detailError={expandedRun === r.id && detailQ.isError ? detailQ.error.message : undefined}
+            onRepair={() => repairM.mutate(r.id)}
+            repairDisabled={repairM.isPending}
+            repairing={repairRunId === r.id}
+            repairingLeft={repairRunId === r.id ? repairPending : null}
           />
         ))}
       </div>
@@ -743,6 +845,7 @@ export function LeadCrawlerSection() {
 
 function RunCard({
   run, expanded, onToggle, onStop, stopPending, detail, detailLoading, detailError,
+  onRepair, repairDisabled, repairing, repairingLeft,
 }: {
   run: CrawlRun;
   expanded: boolean;
@@ -752,6 +855,10 @@ function RunCard({
   detail?: CrawlRunDetail;
   detailLoading?: boolean;
   detailError?: string;
+  onRepair: () => void;
+  repairDisabled?: boolean;
+  repairing?: boolean;
+  repairingLeft?: number | null;
 }) {
   const res = run.result;
   const p = run.progress;
@@ -811,6 +918,20 @@ function RunCard({
             {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {expanded ? "بستن جزئیات" : "مشاهده آگهی‌ها"}
           </Button>
+          {run.status !== "running" && res && res.leads > res.phonesOk && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5 h-8 text-xs"
+              disabled={repairDisabled || repairing}
+              onClick={onRepair}
+            >
+              {repairing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="h-3.5 w-3.5" />}
+              {repairing
+                ? (repairingLeft != null ? `در حال دریافت شماره‌ها… ${faNum(repairingLeft)} باقی‌مانده` : "در حال دریافت شماره‌ها…")
+                : "دریافت شماره‌های ناقص از مرورگر"}
+            </Button>
+          )}
           {run.status === "running" && (
             <Button
               size="sm"

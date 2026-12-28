@@ -46,6 +46,77 @@ try {
   assert.equal(target.row.code, "470537350");
   assert.deepEqual(target.phones, ["09120000000"], "only the requested ad's public detail phone is returned");
 
+  // The operator's Sheypoor session cookie is passed through to the HTTP layer
+  // (never logged, never persisted): Sheypoor renders the FULL phone into the
+  // payload for logged-in visitors only (verified live 2026-12 — anonymous
+  // pages carry "0905XXX6525" and the reveal button redirects to /session).
+  {
+    let seenCookie;
+    globalThis.fetch = async (_url, options) => {
+      seenCookie = options?.headers?.Cookie;
+      return new Response(currentHtml, {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    };
+    setFlightPayload([listing("470537350", "09120000000")]);
+    await fetchSheypoorDetail("https://www.sheypoor.com/mashhad/home-470537350.html", {
+      expectedAdId: "470537350",
+      sheypoorCookie: "sheypoor_session=abc; XSRF-TOKEN=def",
+    });
+    assert.equal(seenCookie, "sheypoor_session=abc; XSRF-TOKEN=def", "session cookie reaches the HTTP layer");
+  }
+
+  // Modern detail payloads may carry the phone under the top-level `phone`
+  // field (live-observed): masked values stay unavailable, full values pass.
+  {
+    setFlightPayload([{
+      id: "470537350",
+      attributes: {
+        title: "آگهی آزمایشی 470537350",
+        url: "https://www.sheypoor.com/mashhad/home-470537350.html",
+      },
+      phone: "0905XXX6525",
+    }]);
+    const maskedModern = await fetchSheypoorDetail(
+      "https://www.sheypoor.com/mashhad/home-470537350.html",
+      { expectedAdId: "470537350" }
+    );
+    assert.equal(maskedModern.status, "ok");
+    assert.deepEqual(maskedModern.phones, [], "masked modern phone field stays unavailable");
+
+    setFlightPayload([{
+      id: "470537350",
+      attributes: {
+        title: "آگهی آزمایشی 470537350",
+        url: "https://www.sheypoor.com/mashhad/home-470537350.html",
+      },
+      phone: "09125554433",
+    }]);
+    const fullModern = await fetchSheypoorDetail(
+      "https://www.sheypoor.com/mashhad/home-470537350.html",
+      { expectedAdId: "470537350" }
+    );
+    assert.deepEqual(fullModern.phones, ["09125554433"], "full modern phone field is extracted");
+  }
+
+  // React flight artifacts like "$undefined" must never become phone values.
+  {
+    setFlightPayload([{
+      id: "470537350",
+      attributes: {
+        title: "آگهی آزمایشی 470537350",
+        url: "https://www.sheypoor.com/mashhad/home-470537350.html",
+      },
+      phone: "$undefined",
+    }]);
+    const artifact = await fetchSheypoorDetail(
+      "https://www.sheypoor.com/mashhad/home-470537350.html",
+      { expectedAdId: "470537350" }
+    );
+    assert.deepEqual(artifact.phones, [], "React $undefined artifact is not a phone");
+  }
+
   // If the public detail payload still masks the phone, do not reconstruct it.
   setFlightPayload([listing("470537350", "0912***0000")]);
   const masked = await fetchSheypoorDetail(
@@ -104,7 +175,7 @@ try {
   );
   assert.deepEqual(consultantPhone.phones, [], "adjacent consultant contact is not attributed to the ad");
 
- 
+
   // Some detail versions publish the target in __NEXT_DATA__ rather than Flight.
   currentHtml = `<!doctype html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
     props: { pageProps: { ad: {
@@ -186,7 +257,7 @@ try {
   assert.equal(retried.status, "ok");
   assert.deepEqual(retried.phones, ["09124445566"]);
 
-  console.log("✅ Sheypoor detail tests passed (exact ad match, public phones, masked values, fail-closed ambiguity).");
+  console.log("✅ Sheypoor detail tests passed (exact ad match, public phones, session-cookie passthrough, modern phone field, masked values, fail-closed ambiguity).");
 } finally {
   globalThis.fetch = originalFetch;
 }

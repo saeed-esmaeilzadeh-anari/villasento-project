@@ -45,7 +45,7 @@ export default async function CityPage({ params }: Props) {
     notFound();
   }
 
-  const [res, areas, topCities, relatedRegions] = await Promise.all([
+  const [res, areas, topCities, relatedRegions, relatedArticles] = await Promise.all([
     searchProperties({ cityId: city.id, pageSize: 12, sort: "NEWEST" }),
     db.area.findMany({ where: { cityId: city.id }, orderBy: { sort: "asc" }, take: 20 }),
     db.city.findMany({
@@ -65,6 +65,22 @@ export default async function CityPage({ params }: Props) {
       orderBy: { name: "asc" },
       take: 12,
     }),
+    // مطالب مرتبط بلاگ: اول مقاله‌های تگ‌شده با نام شهر، بعد مقاله‌های جدید
+    db.article.findMany({
+      where: { isPublished: true, tags: { contains: city.name } },
+      select: { id: true, title: true, slug: true, coverUrl: true },
+      orderBy: { publishedAt: "desc" },
+      take: 3,
+    })
+      .then((found) => found.length >= 3
+        ? found
+        : db.article.findMany({
+            where: { isPublished: true, id: { notIn: found.map((f) => f.id) } },
+            select: { id: true, title: true, slug: true, coverUrl: true },
+            orderBy: { publishedAt: "desc" },
+            take: 3 - found.length,
+          }).then((fill) => [...found, ...fill]))
+      .catch(() => [] as Array<{ id: string; title: string; slug: string; coverUrl: string | null }>),
   ]);
 
   const breadcrumb = breadcrumbJsonLd([
@@ -180,6 +196,29 @@ export default async function CityPage({ params }: Props) {
               </Link>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* مطالب مرتبط بلاگ (internal linking به مقالات شهر) */}
+      {relatedArticles.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-sm font-black mb-3">مطالب مرتبط در بلاگ ویلاسنتو</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-4">
+            {relatedArticles.map((a) => (
+              <Link key={a.slug} href={"/article/" + encodeURIComponent(a.slug)}
+                className="group overflow-hidden rounded-2xl border bg-card transition-all hover:border-primary/30 hover:shadow-sm">
+                {a.coverUrl && (
+                  <img src={a.coverUrl} alt={a.title} loading="lazy" className="aspect-[16/9] w-full object-cover" />
+                )}
+                <div className="p-3">
+                  <div className="text-xs font-bold leading-6 line-clamp-2 group-hover:text-primary transition-colors">{a.title}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <Link href="/articles" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">
+            همه مقالات بلاگ
+          </Link>
         </section>
       )}
     </div>

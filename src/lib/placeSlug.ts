@@ -41,6 +41,12 @@ export const PLACE_EN: Record<string, string> = {
   "فیلیان": "feilian", "خرابه امین": "kharabeh-amin", "قادرآباد": "ghader-abad",
   "فرح‌آباد": "farah-abad", "حسن‌آباد برجی": "hassanabad-borji", "رباطو": "rabatoo",
   "چاه‌مال": "chah-mal", "کلاته اسماعیل": "kalateh-esmail",
+  // بلاگ ویلاسنتو — مقاصد گردشگری مشهد و خراسان رضوی (مناطق + شهرهای همسایه)
+  "طرقبه": "torghabeh", "بینالود": "binalud", "کوهسنگی": "kohsangi",
+  "وکیل‌آباد": "vakil-abad", "وکیل آباد": "vakil-abad",
+  "نیشابور": "neyshabur", "تربت جام": "torbat-jam", "سرخس": "sarakhs",
+  "تربت حیدریه": "torbat-heydarieh", "قوچان": "ghoochan", "چناران": "chenaran",
+  "فریمان": "fariman", "کلات": "kalat",
 };
 
 export function placeSlug(name?: string | null): string {

@@ -60,7 +60,7 @@ export const DEFAULT_MENU: MenuItem[] = [
   { label: "رهن و اجاره ماهانه", to: "/l/rent-villa", icon: KeyRound },
   { label: "باغ‌ویلا", to: "/search?types=GARDEN_VILLA", icon: Building2 },
   { label: "جستجوی املاک", to: "/search", icon: Search },
-  { label: "مقالات", to: "/articles", icon: Newspaper },
+  { label: "بلاگ", to: "/articles", icon: Newspaper },
 ];
 
 /** مسیرهای تمیز سرور که نباید به hash-SPA بروند */

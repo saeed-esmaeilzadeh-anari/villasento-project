@@ -6,6 +6,7 @@ const INTERNAL_ORIGIN = "https://vilasento.invalid";
 export function isCleanPagePath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
   return path === "/articles" ||
+    /^\/articles\/(?:category|tag)\/[^/]+$/.test(path) ||
     path === "/stay" ||
     path === "/host/stays" ||
     // Dedicated admin surface (Smart Lead CRM) + public consent pages.

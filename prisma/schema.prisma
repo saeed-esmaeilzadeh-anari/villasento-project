@@ -586,6 +586,27 @@ model ArticleCategory {
   articles Article[]
 }
 
+model ArticleTag {
+  id       String               @id @default(cuid())
+  name     String
+  slug     String               @unique
+  isHot    Boolean              @default(false)
+  sort     Int                  @default(0)
+  articles ArticleTagOnArticle[]
+}
+
+// Additive m2m between Article and ArticleTag. The legacy comma-separated
+// `Article.tags` String column is intentionally KEPT (never dropped).
+model ArticleTagOnArticle {
+  articleId String
+  tagId     String
+  article   Article    @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag       ArticleTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@index([tagId])
+}
+
 model Article {
   id          String           @id @default(cuid())
   title       String
@@ -598,13 +619,19 @@ model Article {
   tags        String           @default("")
   viewCount   Int              @default(0)
   isPublished Boolean          @default(true)
+  // Additive blog-magazine fields (defaults keep existing rows valid):
+  isFeatured          Boolean @default(false)
+  featuredAt          DateTime?
+  relatedPropertyIds  String  @default("")
   publishedAt DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   author      User?            @relation(fields: [authorId], references: [id])
   category    ArticleCategory? @relation(fields: [categoryId], references: [id])
+  tagsOnArticles ArticleTagOnArticle[]
 
   @@index([isPublished])
+  @@index([isFeatured, isPublished])
 }
 
 model Banner {

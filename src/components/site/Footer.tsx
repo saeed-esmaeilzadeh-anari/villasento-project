@@ -57,7 +57,7 @@ export function Footer() {
             <li><a href="/host/stays" className="hover:text-primary">ثبت و مدیریت اقامتگاه</a></li>
             <li><Link to="/search?tt=RAHN" className="hover:text-primary">رهن کامل</Link></li>
             <li><Link to="/new-listing" className="hover:text-primary">ثبت آگهی ملک</Link></li>
-            <li><Link to="/articles" className="hover:text-primary">مقالات و راهنما</Link></li>
+            <li><Link to="/articles" className="hover:text-primary">بلاگ ویلاسنتو</Link></li>
           </ul>
         </div>
         <div>

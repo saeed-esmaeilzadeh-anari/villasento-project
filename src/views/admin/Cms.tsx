@@ -39,7 +39,7 @@ export function CmsSection() {
 type ArticleT = {
   id: string; title: string; slug: string; excerpt: string; content: string;
   coverUrl: string | null; categoryId: string | null; category?: { name: string } | null;
-  tags: string; viewCount: number; isPublished: boolean; publishedAt: string | null; createdAt: string;
+  tags: string; viewCount: number; isPublished: boolean; isFeatured?: boolean; publishedAt: string | null; createdAt: string;
   author?: { fullName: string | null } | null;
 };
 
@@ -86,6 +86,7 @@ function ArticlesAdmin() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge className={a.isPublished ? "bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]" : "bg-stone-100 text-stone-600 border-stone-200 text-[10px]"}>{a.isPublished ? "منتشرشده" : "پیش‌نویس"}</Badge>
+                  {a.isFeatured && <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px]">منتخب</Badge>}
                   {a.category && <span className="text-[10px] text-muted-foreground">{a.category.name}</span>}
                   <span className="text-[10px] text-muted-foreground">{faNum(a.viewCount)} بازدید</span>
                 </div>
@@ -128,6 +129,7 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
   const [categoryId, setCategoryId] = useState(article?.categoryId ?? "none");
   const [tags, setTags] = useState(article?.tags ?? "");
   const [isPublished, setIsPublished] = useState(article?.isPublished ?? true);
+  const [isFeatured, setIsFeatured] = useState(article?.isFeatured ?? false);
   const [uploading, setUploading] = useState(false);
 
   const doUpload = async (file: File) => {
@@ -206,16 +208,29 @@ function ArticleDialog({ open, article, categories, onClose, onSave, busy }: {
               </label>
             </div>
           </div>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <Switch checked={isPublished} onCheckedChange={setIsPublished} aria-label="انتشار" />
-            <span className="text-sm font-bold">انتشار عمومی</span>
-          </label>
-          <Button
-            className="w-full" disabled={busy || !title.trim() || !content.trim()}
-            onClick={() => onSave({ title, slug: slug.trim() || undefined, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished })}
-          >
-            ذخیره مقاله
-          </Button>
+          <div className="flex flex-wrap items-center gap-6">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Switch checked={isPublished} onCheckedChange={setIsPublished} aria-label="انتشار" />
+              <span className="text-sm font-bold">انتشار عمومی</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Switch checked={isFeatured} onCheckedChange={setIsFeatured} aria-label="منتخب" />
+              <span className="text-sm font-bold">نمایش در «منتخب‌ها» بلاگ</span>
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              className="flex-1" disabled={busy || !title.trim() || !content.trim()}
+              onClick={() => onSave({ title, slug: slug.trim() || undefined, excerpt, content, coverUrl: coverUrl || null, categoryId: categoryId === "none" ? null : categoryId, tags, isPublished, isFeatured })}
+            >
+              ذخیره مقاله
+            </Button>
+            {article?.id && article?.slug && (
+              <Button type="button" variant="outline" onClick={() => window.open(`/article/${encodeURIComponent(article.slug!)}`, "_blank")}>
+                پیش‌نمایش
+              </Button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

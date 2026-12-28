@@ -214,6 +214,48 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
+  // ── blog category & tag pages (real DB rows with published articles) ──
+  const [articleCategories, articleTagCounts] = await Promise.all([
+    safe(
+      db.articleCategory.findMany({
+        select: { slug: true, sort: true, _count: { select: { articles: { where: { isPublished: true } } } } },
+        orderBy: { sort: "asc" },
+        take: 100,
+      }),
+      "article-categories",
+      [] as Array<{ slug: string; sort: number; _count: { articles: number } }>
+    ),
+    safe(
+      db.articleTagOnArticle.groupBy({
+        by: ["tagId"],
+        where: { article: { isPublished: true } },
+        _count: { _all: true },
+      }),
+      "article-tag-counts",
+      [] as Array<{ tagId: string; _count: { _all: number } }>
+    ),
+  ]);
+  const tagSlugById = new Map(
+    await safe(
+      db.articleTag.findMany({ select: { id: true, slug: true } }),
+      "article-tag-slugs",
+      [] as Array<{ id: string; slug: string }>,
+    ).then((rows) => rows.map((r) => [r.id, r.slug] as const)),
+  );
+  const articleTags = articleTagCounts
+    .map((c) => ({ slug: tagSlugById.get(c.tagId), _count: { articles: c._count._all } }))
+    .filter((t): t is { slug: string; _count: { articles: number } } => Boolean(t.slug));
+  for (const category of articleCategories) {
+    if (category._count.articles >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(category.slug)) {
+      entries.push({ url: siteUrl("/articles/category/" + encodeURIComponent(category.slug)) });
+    }
+  }
+  for (const tag of articleTags) {
+    if (tag._count.articles >= MIN_INDEXABLE_LISTINGS && isValidSitemapSegment(tag.slug)) {
+      entries.push({ url: siteUrl("/articles/tag/" + encodeURIComponent(tag.slug)) });
+    }
+  }
+
   for (const page of pages) {
     if (isValidSitemapSegment(page.slug) && isIndexableCmsPage(page.content)) {
       entries.push({

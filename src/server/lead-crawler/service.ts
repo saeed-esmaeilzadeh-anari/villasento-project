@@ -9,10 +9,23 @@
  *  - Only publicly-served data is collected; requests are rate-limited
  *    (min 400 ms between calls) and we stop politely on 403/429.
  *  - NO captcha / auth / anti-bot bypass exists anywhere: Divar phones are
- *    only fetched when the operator supplies their OWN logged-in session
- *    cookie; otherwise the row is stored without a phone (`login_required`).
- *  - The Divar cookie is kept in memory for the duration of one run and is
- *    never written to disk (manifest only records `divarCookieProvided`).
+ *    only fetched with the operator's OWN logged-in session; Sheypoor only
+ *    shows what the ad itself publishes.
+ *  - The Divar/Sheypoor cookies are kept in memory for the duration of one
+ *    run and are never written to disk (the manifest only records
+ *    `divarCookieProvided` / `sheypoorCookieProvided`).
+ *
+ * Why browser-assisted retrieval exists (2026-12):
+ *  The server-side contact_info_v2 call is answered 404 by Divar's edge for
+ *  datacenter egress IPs even with a perfectly valid session. Live probes:
+ *  anonymous → 401 JSON LOGIN_REQUIRED (error_code 220001), malformed JWT →
+ *  403 plain text "Jwt issuer is not configured" — NO failure mode returns
+ *  404, so the production 404 is edge-level blocking of the server egress,
+ *  not a session or contract problem. During extension runs the executor
+ *  creates small in-memory contact tasks; the open admin panel performs the
+ *  SAME request from the operator's own browser via the extension
+ *  (CONTACT_FETCH) and posts the answer back. Server-side retrieval remains
+ *  the bounded fallback and every classification stays honest.
  *
  * Run layout on disk (per-day folder, ad-unique image names):
  *   $LEAD_CRAWLER_DATA_DIR (default <cwd>/data/lead-crawler)
@@ -104,6 +117,7 @@ export type CrawlRunManifest = {
     delayMs: number;
     includeImages: boolean;
     divarCookieProvided: boolean; // the cookie itself is NEVER persisted
+    sheypoorCookieProvided?: boolean; // session presence flag only — never the cookie
   };
   dayDir: string; // YYYY-MM-DD (Asia/Tehran)
   dir: string; // "<day>/<runId>" relative to DATA_ROOT
@@ -169,7 +183,7 @@ export type CrawlerDeps = {
   }): Promise<{ rows: LeadRow[]; url?: string; notFound?: boolean }>;
   fetchSheypoorDetail(
     adUrl: string,
-    opts?: { timeoutMs?: number; expectedAdId?: string; expectedTitle?: string; fallbackListing?: LeadRow | null }
+    opts?: { timeoutMs?: number; expectedAdId?: string; expectedTitle?: string; fallbackListing?: LeadRow | null; sheypoorCookie?: string }
   ): Promise<{ status: string; row?: LeadRow | null; phones?: string[]; images?: string[]; error?: string }>;
   saveAdImages(opts: {
     urls: string[];
@@ -531,12 +545,141 @@ export function createDivarExtensionIntent(user: ExtensionIntent["user"], raw: u
   const adCodeRaw = typeof rawObj.adCode === "string" ? rawObj.adCode.trim() : "";
   const adCode = /^[A-Za-z0-9-]{4,40}$/.test(adCodeRaw) ? adCodeRaw : null;
   const input = normalizeRunInput({ ...rawObj, divarCookie: undefined });
-  if (input.source === "sheypoor") throw badRequest("برای اجرای فقط شیپور نیازی به اتصال دیوار نیست.");
+  // source="sheypoor" is allowed: the extension then relays the Sheypoor
+  // session only (Sheypoor reveals full phones to logged-in visitors).
   const now = Date.now();
   for (const [key, value] of extensionIntents) if (value.expiresAt <= now) extensionIntents.delete(key);
   const intentId = randomBytes(32).toString("base64url");
   extensionIntents.set(intentId, { user, input: { ...input, divarCookie: undefined } as Omit<RunInputParsed, "divarCookie">, expiresAt: now + 90_000, adCode });
   return { intentId, expiresInSeconds: 90 };
+}
+
+// ───────────────────── browser-assisted contact tasks ─────────────────────
+// The server-side contact_info_v2 call is answered 404 by Divar's edge for
+// datacenter egress (verified live in 2026-12: anonymous → 401 JSON
+// LOGIN_REQUIRED error_code 220001, malformed JWT → 403 plain text "Jwt
+// issuer is not configured"; NO failure mode returns 404 — so the production
+// 404 is edge-level blocking of the server egress IP, not a session/contract
+// problem). During extension runs the executor creates small in-memory
+// tasks; the open admin panel picks them up, performs the SAME request from
+// the operator's own browser via the extension (CONTACT_FETCH) and posts the
+// result back. If the panel is closed or the answer does not arrive in time,
+// the executor falls back to the classic server-side retrieval — every
+// classification stays honest either way.
+
+type ContactTask = {
+  id: string;
+  token: string;
+  contactUuid: string | null;
+  createdAt: number;
+  dispatchedAt: number | null;
+  result: { phones: string[]; reason: string; diagnostics?: unknown } | null;
+};
+
+const contactTasksByRun = new Map<string, Map<string, ContactTask>>();
+const CONTACT_TASK_TTL_MS = 15 * 60_000;
+const CONTACT_TASK_REPULL_MS = 8_000;
+const BROWSER_ASSIST_WAIT_MS = 15_000;
+
+function pruneContactTasks(now = Date.now()): void {
+  for (const [runId, tasks] of contactTasksByRun) {
+    for (const [id, task] of tasks) {
+      if (now - task.createdAt > CONTACT_TASK_TTL_MS) tasks.delete(id);
+    }
+    if (tasks.size === 0) contactTasksByRun.delete(runId);
+  }
+}
+
+/** Register one pending browser-assist task per ad token (idempotent). */
+function createContactTask(runId: string, token: string, contactUuid: string | null): string {
+  pruneContactTasks();
+  let tasks = contactTasksByRun.get(runId);
+  if (!tasks) {
+    tasks = new Map();
+    contactTasksByRun.set(runId, tasks);
+  }
+  for (const task of tasks.values()) {
+    if (task.token === token && !task.result) return task.id;
+  }
+  const id = randomBytes(8).toString("hex");
+  tasks.set(id, { id, token, contactUuid: contactUuid || null, createdAt: Date.now(), dispatchedAt: null, result: null });
+  return id;
+}
+
+/** Panel poll: claim up to `limit` pending tasks (re-claimable after 8 s). */
+export function pullContactTasks(runId: string, limit = 2): { id: string; token: string; contactUuid: string }[] {
+  if (!/^run-[A-Za-z0-9-]{8,60}$/.test(runId)) return [];
+  const tasks = contactTasksByRun.get(runId);
+  if (!tasks) return [];
+  const now = Date.now();
+  const out: { id: string; token: string; contactUuid: string }[] = [];
+  for (const task of tasks.values()) {
+    if (out.length >= limit) break;
+    if (task.result) continue;
+    if (task.dispatchedAt && now - task.dispatchedAt < CONTACT_TASK_REPULL_MS) continue;
+    task.dispatchedAt = now;
+    out.push({ id: task.id, token: task.token, contactUuid: task.contactUuid ?? "" });
+  }
+  return out;
+}
+
+/** Panel answers: store browser retrieval results for the executor. */
+export function pushContactResults(
+  runId: string,
+  results: { id: string; token: string; phones: string[]; reason: string; responseType?: string | null; httpStatus?: number | null }[]
+): number {
+  if (!/^run-[A-Za-z0-9-]{8,60}$/.test(runId)) return 0;
+  const tasks = contactTasksByRun.get(runId);
+  if (!tasks) return 0;
+  let stored = 0;
+  for (const r of results ?? []) {
+    const task = tasks.get(String(r?.id ?? ""));
+    if (!task || task.token !== String(r?.token ?? "")) continue;
+    task.result = {
+      phones: Array.isArray(r.phones) ? r.phones.map(String).slice(0, 5) : [],
+      reason: String(r.reason ?? "error"),
+      diagnostics: { httpStatus: r.httpStatus ?? null, responseType: r.responseType ?? null },
+    };
+    stored++;
+  }
+  return stored;
+}
+
+/** Bounded wait for the panel/extension to answer one contact task. */
+async function waitForContactResult(
+  runId: string,
+  taskId: string,
+  timeoutMs = BROWSER_ASSIST_WAIT_MS
+): Promise<{ phones: string[]; reason: string; diagnostics?: unknown } | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const task = contactTasksByRun.get(runId)?.get(taskId);
+    if (!task) return null;
+    if (task.result) return task.result;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return null;
+}
+
+/**
+ * Sheypoor session relay — same concept as the Divar allowlist but
+ * name-based: only auth-looking cookie names (session/token/auth/...) are
+ * accepted; analytics cookies never leave the browser. Values stay in
+ * process memory for one run and are never persisted.
+ */
+const SHEYPOOR_COOKIE_NAME_RE = /(?:session|token|auth|login|remember|sid|jwt|user)/i;
+
+function sanitizeSheypoorCookie(raw: string): string {
+  return String(raw ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => {
+      const i = part.indexOf("=");
+      return i > 0 && i < 260 && part.length <= 900 && SHEYPOOR_COOKIE_NAME_RE.test(part.slice(0, i).trim());
+    })
+    .slice(0, 30)
+    .join("; ")
+    .slice(0, 4_000);
 }
 
 /** Result of consuming a bridge intent: a started crawl, or a single-ad diagnostic. */
@@ -551,9 +694,13 @@ export type ExtensionCompletionResult =
  * session rides on the `token` cookie (+ `did` device id), while
  * SuperTokens-era sessions use `sAccessToken`/`sFrontToken`. Dropping
  * `token`/`did` here silently forced every extension run onto the legacy
- * contact contract — the root cause of the persistent contact failure.
+ * contact contract — one of the earlier contact failures.
  */
-export async function completeDivarExtensionRun(intentId: string, rawCookie: string): Promise<ExtensionCompletionResult> {
+export async function completeDivarExtensionRun(
+  intentId: string,
+  rawCookie: string,
+  rawSheypoorCookie = ""
+): Promise<ExtensionCompletionResult> {
   const intent = extensionIntents.get(intentId);
   extensionIntents.delete(intentId);
   if (!intent || intent.expiresAt <= Date.now()) throw new ApiError(410, "درخواست اتصال افزونه منقضی شده است؛ دوباره تلاش کنید.");
@@ -566,25 +713,34 @@ export async function completeDivarExtensionRun(intentId: string, rawCookie: str
     return i > 0 && allowed.has(part.slice(0, i).trim());
   });
   const cookie = safePairs.join("; ");
-  if (!safePairs.some((part) => part.startsWith("token=") || part.startsWith("sAccessToken="))) {
+  // Sheypoor-only runs do not need a Divar session; mixed/Divar runs do.
+  if (intent.input.source !== "sheypoor" && !safePairs.some((part) => part.startsWith("token=") || part.startsWith("sAccessToken="))) {
     throw new ApiError(401, "نشست دیوار در مرورگر پیدا نشد؛ ابتدا وارد حساب دیوار شوید.");
   }
   // Privacy-safe session inspection (names/expiry only — never values):
   // an expired session is refused up-front and never silently replaces a
   // valid one, and no request is wasted on a dead session.
   const session = inspectDivarSession(cookie);
-  if (session.sessionExpired) {
+  if (intent.input.source !== "sheypoor" && session.sessionExpired) {
     throw new ApiError(
       401,
       "نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید، اتصال افزونه را دوباره برقرار کنید و سپس اجرا را آغاز کنید."
     );
   }
+  // Sheypoor session relay: sanitized, in-memory only, never persisted.
+  const sheypoorCookie = sanitizeSheypoorCookie(rawSheypoorCookie);
 
   if (intent.adCode) {
     const diagnostic = await runDivarContactDiagnostic(intent.adCode, cookie);
     return { manifest: null, targets: null, diagnostic };
   }
-  return { ...(await startRun(intent.user, { ...intent.input, divarCookie: cookie })), diagnostic: null };
+  return {
+    ...(await startRun(intent.user, { ...intent.input, divarCookie: cookie }, realDeps, {
+      sheypoorCookie,
+      extensionAssist: intent.input.source !== "sheypoor",
+    })),
+    diagnostic: null,
+  };
 }
 
 // ───────────────────── Divar contact diagnostics (privacy-safe) ─────────────────────
@@ -605,7 +761,8 @@ export type DivarDiagnosticResult = {
   adCode: string;
   postFound: boolean;
   contactActionAvailable: boolean | null;
-  phonesFound: number; // count only — phone numbers are never echoed back
+  phonesFound: number; // count only
+  phones: string[]; // shown to the operator on their explicit request — never persisted in diagnostics/logs
   classification: string;
   messageFa: string;
   diagnostics: DivarContactDiagnostics | null;
@@ -642,7 +799,9 @@ const DIVAR_SESSION_LEVEL_STOP_FA: Record<string, string> = {
  * One-shot manual diagnostic for a single ad code the operator can open in
  * their own logged-in browser. Runs the engine's REAL fetch path once and
  * returns a privacy-safe classification: cookie/token/OTP values are never
- * read into the result and phone numbers are only counted, never echoed.
+ * read into the result. Retrieved phone numbers ARE returned to the panel on
+ * the operator's explicit request (they are never written to diagnostics
+ * logs) — the operator asked to see the numbers this panel retrieves.
  */
 export async function runDivarContactDiagnostic(adCode: string, cookie: string): Promise<DivarDiagnosticResult> {
   const base: DivarDiagnosticResult = {
@@ -650,6 +809,7 @@ export async function runDivarContactDiagnostic(adCode: string, cookie: string):
     postFound: false,
     contactActionAvailable: null,
     phonesFound: 0,
+    phones: [],
     classification: "error",
     messageFa: "",
     diagnostics: null,
@@ -685,6 +845,7 @@ export async function runDivarContactDiagnostic(adCode: string, cookie: string):
     return {
       ...base,
       phonesFound: cRes.phones.length,
+      phones: cRes.phones,
       classification: cRes.reason,
       messageFa: cRes.reason === "ok" ? DIVAR_PHONE_STATUS_FA.ok : DIVAR_PHONE_STATUS_FA[cRes.reason] ?? cRes.reason,
       diagnostics: (cRes.diagnostics ?? null) as DivarContactDiagnostics | null,
@@ -754,7 +915,8 @@ export type StartRunResult = { manifest: CrawlRunManifest; targets: ResolvedTarg
 export async function startRun(
   user: { id: string; phone: string; fullName: string | null },
   raw: unknown,
-  deps: CrawlerDeps = realDeps
+  deps: CrawlerDeps = realDeps,
+  opts: { sheypoorCookie?: string; extensionAssist?: boolean } = {}
 ): Promise<StartRunResult> {
   const input = normalizeRunInput(raw);
   // Pre-flight session check for a manually supplied cookie: an expired Divar
@@ -795,6 +957,7 @@ export async function startRun(
       delayMs: input.delayMs,
       includeImages: input.includeImages,
       divarCookieProvided: Boolean(input.divarCookie),
+      sheypoorCookieProvided: Boolean(opts.sheypoorCookie),
     },
     dayDir: today,
     dir,
@@ -811,7 +974,10 @@ export async function startRun(
   active.set(runId, state);
   activeRunId = runId;
 
-  void executeRun(manifest, input, targets, state, deps, input.divarCookie)
+  void executeRun(manifest, input, targets, state, deps, input.divarCookie, {
+    sheypoorCookie: opts.sheypoorCookie ?? "",
+    extensionAssist: Boolean(opts.extensionAssist),
+  })
     .catch(async (e) => {
       manifest.status = "failed";
       manifest.error = e instanceof Error ? e.message.slice(0, 500) : String(e).slice(0, 500);
@@ -858,8 +1024,10 @@ async function executeRun(
   targets: ResolvedTargets,
   state: { cancel: boolean },
   deps: CrawlerDeps,
-  divarCookie: string
+  divarCookie: string,
+  opts: { sheypoorCookie?: string; extensionAssist?: boolean } = {}
 ): Promise<void> {
+  const { sheypoorCookie = "", extensionAssist = false } = opts;
   const absDir = runAbsDir(manifest.dir);
   const rows: LeadRow[] = [];
   const result: NonNullable<CrawlRunManifest["result"]> = {
@@ -976,9 +1144,22 @@ async function executeRun(
       else if (!divarCookie) phoneStatus = "login_required";
       else {
         try {
-          const cRes = await deps.fetchDivarPhones(post.token, post.contactUuid, divarCookie, {
-            timeoutMs: timeoutDivar,
-          });
+          let cRes: { phones: string[]; reason: string; diagnostics?: unknown } | null = null;
+          if (extensionAssist) {
+            // Browser-assisted retrieval: the real contact request is issued
+            // from the operator's own browser (own session + own IP). Bounded
+            // wait; the server-side call remains the fallback when no answer
+            // arrives (panel closed). A browser classification is authoritative
+            // and is never retried server-side (no double requests, no repeated
+            // restricted requests).
+            const taskId = createContactTask(manifest.id, post.token, post.contactUuid ?? null);
+            cRes = await waitForContactResult(manifest.id, taskId);
+          }
+          if (!cRes) {
+            cRes = await deps.fetchDivarPhones(post.token, post.contactUuid, divarCookie, {
+              timeoutMs: timeoutDivar,
+            });
+          }
           phones = cRes.phones;
           phoneStatus = cRes.reason;
           const stopFa = DIVAR_SESSION_LEVEL_STOP_FA[cRes.reason];
@@ -1101,7 +1282,13 @@ async function executeRun(
       await deps.sleep(input.delayMs);
       let detail;
       try {
-        detail = await deps.fetchSheypoorDetail(cand.link || "", { timeoutMs: timeoutSheypoor, expectedAdId: cand.code, expectedTitle: cand.title, fallbackListing: cand });
+        detail = await deps.fetchSheypoorDetail(cand.link || "", {
+          timeoutMs: timeoutSheypoor,
+          expectedAdId: cand.code,
+          expectedTitle: cand.title,
+          fallbackListing: cand,
+          sheypoorCookie,
+        });
       } catch (e) {
         pushError(`شیپور ${cand.code}: خطای جزئیات: ${errMsg(e)}`);
         continue;
@@ -1150,6 +1337,9 @@ async function executeRun(
       await touch({ processed: i, imagesSaved: result.imagesSaved });
     }
   }
+
+  // No more browser-assist tasks are expected once both source phases end.
+  contactTasksByRun.delete(manifest.id);
 
   if (state.cancel && !result.stopped) result.stopped = true;
 

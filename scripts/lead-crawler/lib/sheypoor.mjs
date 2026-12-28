@@ -15,6 +15,14 @@
  * either directly in the flight payload (plain quotes) or inside an embedded
  * JSON-string (escaped quotes) — we scan for BOTH forms.
  *
+ * Contact visibility (verified live, 2026-12): anonymous visitors get a MASKED
+ * phone (e.g. "0905XXX6525" under the modern `phone` field) and the reveal
+ * button redirects to /session — Sheypoor shows the full number only to
+ * LOGGED-IN visitors, server-side rendered. Passing the operator's own
+ * Sheypoor session cookie (relayed by the extension, in-memory only) makes
+ * the SSR payload carry the real number; masked values are never
+ * reconstructed here.
+ *
  * All fields the user asked for (title, post time, default category specs,
  * description, link, price, phone) come out of these objects.
  */
@@ -80,7 +88,10 @@ function tryParseObjectAt(text, start) {
     if (ch === '"') inStr = true;
     else if (ch === '{' || ch === '[') stack.push(ch);
     else if (ch === '}' || ch === ']') {
-      stack.pop();
+      const open = stack.pop();
+      if ((ch === '}' && open !== '{') || (ch === ']' && open !== '[')) {
+        throw new Error('JSON نامتوازن');
+      }
       if (stack.length === 0) {
         try {
           return JSON.parse(text.slice(i, j + 1));
@@ -221,6 +232,16 @@ export function extractListingObjects(payload) {
   return out;
 }
 
+/** First non-React-artifact phone-ish field of a detail object ($undefined guards). */
+function firstPhoneField(obj) {
+  const a = obj?.attributes || {};
+  for (const candidate of [a.telephone, obj.phone, obj.telephone]) {
+    const s = String(candidate ?? '');
+    if (s && !s.startsWith('$')) return s;
+  }
+  return '';
+}
+
 function normalizeListing(obj) {
   const a = obj.attributes || {};
   const priceArr = Array.isArray(a.price) ? a.price : [];
@@ -235,7 +256,7 @@ function normalizeListing(obj) {
     postedAt: a.timePassedLabel || '',
     priceText: priceArr[0]?.amount ?? '',
     location: a.location || '',
-    phoneMasked: a.telephone || '',
+    phoneMasked: firstPhoneField(obj),
     imageCount: a.imageCount ?? 0,
     imageThumb: thumb.landscape || thumb.round || '',
     categoryName: categories[categories.length - 1]?.name || '',
@@ -325,7 +346,7 @@ function publicPhonesForListing(main) {
   // Never scan the complete page for phone-like strings: recommendations,
   // consultant cards and adjacent ads may belong to different sellers.
   const values = [
-    main?.attributes?.telephone,
+    firstPhoneField(main),
     ...collectPublicPhoneFields(main),
   ];
 
@@ -340,7 +361,8 @@ function publicPhonesForListing(main) {
   const found = new Set();
   for (const value of values) {
     const raw = String(value || "").trim();
-    if (!raw || /[*xX•]/.test(raw)) continue; // never reconstruct a masked value
+    if (!raw || raw.startsWith("$")) continue; // "$undefined" React artifacts
+    if (/[*xX•]/.test(raw)) continue; // never reconstruct a masked value
     for (const phone of extractPhones(raw)) found.add(phone);
   }
   return [...found];
@@ -537,14 +559,18 @@ export function parseSheypoorDetailHtml(html, { adUrl = "", expectedAdId, expect
 }
 
 /**
- * Fetch a public detail page. If the default HTTP stack receives a shell or an
+ * Fetch a detail page — optionally with the operator's own Sheypoor session
+ * cookie (relayed by the extension, in-memory only): Sheypoor renders the
+ * FULL phone into the payload for logged-in visitors and a masked value for
+ * anonymous ones. If the default HTTP stack receives a shell or an
  * incomplete RSC document, retry once with the same public URL through curl
  * (HTTP/1.1); never bypass 403/429 or authentication controls.
  */
-export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, expectedTitle = "", fallbackListing = null, curlFetcher = httpGetViaCurl } = {}) {
+export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAdId, expectedTitle = "", fallbackListing = null, sheypoorCookie = "", curlFetcher = httpGetViaCurl } = {}) {
+  const cookieOpt = sheypoorCookie ? { cookie: sheypoorCookie } : {};
   let res;
   try {
-    res = await httpGet(adUrl, { timeoutMs });
+    res = await httpGet(adUrl, { timeoutMs, ...cookieOpt });
   } catch (e) {
     if (e instanceof BlockedError) throw e;
     return { status: "error", error: String(e.message || e) };
@@ -557,7 +583,7 @@ export async function fetchSheypoorDetail(adUrl, { timeoutMs = 45000, expectedAd
 
   let curlResponse = null;
   try {
-    curlResponse = await curlFetcher(adUrl, { timeoutMs });
+    curlResponse = await curlFetcher(adUrl, { timeoutMs, ...cookieOpt });
   } catch (error) {
     // Keep the primary parser diagnostic; curl is a compatibility fallback.
   }

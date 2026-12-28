@@ -1,0 +1,149 @@
+name: Build and type validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "fix/**"
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  next-app:
+    name: Next.js frontend and API
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DATABASE_URL: file:${{ github.workspace }}/prisma/db/ci.db
+      AUTH_SECRET: ci-only-not-for-production
+      NEXT_PUBLIC_SITE_URL: https://www.vilasento.ir
+      NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: G-DB4G6MV55Z
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Run stay rental discoverability regression tests
+        run: node scripts/test-stays-discoverability.mjs
+      - name: Run Divar extension bridge regression tests
+        run: node scripts/test-divar-extension-bridge.mjs
+      - name: Run Divar contact endpoint regression tests
+        run: node scripts/lead-crawler/test-contact-endpoint.mjs
+      - name: Run Sheypoor detail contact regression tests
+        run: node scripts/lead-crawler/test-sheypoor-detail.mjs
+      - name: Run crawler manifest atomic-write regression tests
+        run: node scripts/lead-crawler/test-atomic-file.mjs
+      - name: Install dependencies
+        # npm install (not npm ci): the committed package-lock.json can lag
+        # package.json (dependencies added without a lockfile refresh);
+        # npm ci fails hard with EUSAGE on any drift, while npm install
+        # resolves the missing entries on the runner and still respects
+        # versions pinned in package-lock.json.
+        run: npm install --no-audit --no-fund
+      - name: Run lead crawler admin integration regressions
+        run: npm run test:lead-crawler-admin
+      - name: Run financial integration source guards
+        run: npm run test:financial
+      - name: Verify Persian calendar inputs across the frontend
+        run: npm run test:jalali-dates
+      - name: Verify premium dashboard UI and authorization regression guards
+        run: npm run test:dashboard-ui
+      - name: Prepare CI SQLite database
+        run: |
+          mkdir -p prisma/db
+          npx prisma db push --skip-generate
+      - name: Run consent-based marketing CRM regressions
+        run: npm run test:marketing
+      - name: Run marketing SQLite bootstrap regressions
+        run: npm run test:marketing-bootstrap
+      - name: Run article CRUD and accommodation editing regression guards
+        run: npm run test:article-stays-regressions
+      - name: Run property video compatibility tests
+        run: npm run test:property-videos
+      - name: Run notification routing regression tests
+        run: npm run test:notification-links
+      - name: Verify premium public header navigation and behavior
+        run: npm run test:premium-header
+      - name: Run favorites and map location regression tests
+        run: npm run test:favorites-map
+      - name: Verify React Query provider covers App Router routes
+        run: npm run test:query-provider-root
+      - name: Verify Google Analytics 4 integration
+        run: npm run test:google-analytics
+      - name: Run canonical internal route regression tests
+        run: npm run test:internal-routes
+      - name: Validate national administrative region data
+        run: npm run test:iran-regions
+      - name: Test form location, drafts, inputs, map and stay detail
+        run: npm run test:forms-location-map
+      - name: Guard route-level performance loading boundaries
+        run: npm run test:performance-loading
+      - name: Run support-agent presence tests
+        run: npm run test:support-presence
+      - name: Run support unread receipt regression tests
+        run: npm run test:support-unread-read
+      - name: Run support role-separation and access-policy tests
+        run: npm run test:support-role-separation
+      - name: Run support Prisma Client guard tests
+        run: npm run test:support-prisma-guard
+      - name: Run production SQLite bootstrap regression tests
+        run: npm run test:production-bootstrap
+      - name: Run listing step scroll regression tests
+        run: npm run test:listing-step-scroll
+      - name: Validate Neshan/MapLibre SDK runtime exports
+        run: npm run test:neshan-sdk-runtime
+      - name: Run AI Growth Engine core and UTM mapping tests
+        run: npm run test:growth-core
+      - name: Run SEO Autopilot core rules tests
+        run: npm run test:seo-autopilot-core
+      - name: Run SEO Autopilot crawler tests
+        run: npm run test:seo-autopilot-crawler
+      - name: Run SEO Autopilot SQLite bootstrap tests
+        run: npm run test:seo-autopilot-bootstrap
+      - name: Run SEO Autopilot persisted runner tests
+        run: npm run test:seo-autopilot-service
+      - name: Run ESLint
+        run: npm run lint
+      - name: Run TypeScript validation
+        run: npm run typecheck
+      - name: Build frontend and API
+        run: npm run build
+      - name: Package Linux standalone deployment ZIP
+        run: |
+          cd .next/standalone
+          zip -q -r "$GITHUB_WORKSPACE/villasento-standalone-linux.zip" .
+      - name: Upload Linux standalone artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: villasento-standalone-linux
+          path: villasento-standalone-linux.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  nest-backend:
+    name: Legacy NestJS backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        working-directory: mini-services/vilasa-backend
+      - name: Generate NestJS Prisma Client
+        run: bun run db:generate
+        working-directory: mini-services/vilasa-backend
+      - name: Build NestJS backend
+        run: bun run build
+        working-directory: mini-services/vilasa-backend

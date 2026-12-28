@@ -65,6 +65,7 @@ assert.equal(unsupportedBridge.handlers.message, undefined, "unsupported local p
 let storedEnabled = true;
 const fetchCalls = [];
 let messageListener;
+const runPayload = { data: { id: "run-test" } };
 const context = {
   URL,
   Set,
@@ -91,7 +92,7 @@ const context = {
   },
   fetch: async (url, options) => {
     fetchCalls.push({ url, options });
-    return { ok: true, json: async () => ({ data: { id: "run-test" }) } };
+    return { ok: true, json: async () => runPayload };
   }
 };
 

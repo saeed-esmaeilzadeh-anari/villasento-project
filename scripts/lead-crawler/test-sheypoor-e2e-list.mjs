@@ -122,6 +122,14 @@ const tabPages = {
   "470634888": docF,
 };
 
+// Trailing numeric ad id of a Sheypoor URL (slug or bare form, with or
+// without the .html suffix) — plain string ops, no regex escaping traps.
+function adIdFrom(url) {
+  const tail = String(url).split("/").pop() || "";
+  const digits = tail.replace(".html", "").split("-").pop() || "";
+  return digits.length >= 6 && digits.length <= 15 && Number.isFinite(Number(digits)) ? digits : "";
+}
+
 const openedTabs = new Map();
 const listeners = [];
 const chrome = {
@@ -140,7 +148,7 @@ const chrome = {
   scripting: {
     executeScript: async ({ target }) => {
       const tab = openedTabs.get(target.tabId);
-      const page = tabPages[/(/d{6,15})(?:\.html?)?$/.exec(tab.url)?.[1] ?? ""];
+      const page = tabPages[adIdFrom(tab.url)];
       if (!page) return [{ result: { reason: "not_available", phones: [], via: "none" } }];
       const doc = page();
       const previousDocument = globalThis.document;

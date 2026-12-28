@@ -189,6 +189,50 @@ async function fetchDivarContactInBrowser(token, contactUuid) {
   };
 }
 
+/**
+ * Browser-side Sheypoor contact retrieval (v1.1.1): Sheypoor renders the FULL
+ * phone number into the ad page only for logged-in visitors, and its edge is
+ * unreachable from datacenter egress (the anonymous server-side detail fetch
+ * returns masked numbers only). Fetching the SAME page from THIS browser
+ * (own session, own IP, real TLS) behaves exactly like normal browsing.
+ * Nothing is logged or persisted here; only what Sheypoor itself serves to
+ * this visitor is reported.
+ */
+function isSheypoorAdUrl(url) {
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === "https:" &&
+      (u.hostname === "sheypoor.com" || u.hostname.endsWith(".sheypoor.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function fetchSheypoorContactInBrowser(adUrl) {
+  if (!isSheypoorAdUrl(adUrl)) {
+    return { reason: "invalid_url", phones: [], httpStatus: null };
+  }
+  const response = await fetch(adUrl, {
+    method: "GET",
+    credentials: "include",
+    headers: { "Accept": "text/html,application/xhtml+xml" },
+  });
+  const html = await response.text();
+  // Masked placeholders (0915XXX2104) can never match the digit-only pattern,
+  // so only full numbers served by Sheypoor itself can come back here.
+  const phones = response.status === 200 ? extractPhones(html) : [];
+  return {
+    reason:
+      response.status === 200
+        ? phones.length ? "ok" : "not_available"
+        : "error_" + response.status,
+    phones,
+    httpStatus: response.status,
+  };
+}
+
 async function sendRun(intentId, apiOrigin, needDivar) {
   const { enabled } = await chrome.storage.session.get("enabled");
   if (!enabled) return { ok: false, error: "ابتدا اتصال افزونه را از پنل فعال کنید." };
@@ -255,6 +299,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { ok: true, result: await fetchDivarContactInBrowser(token, contactUuid) };
       } catch {
         return { ok: false, error: "درخواست تماس از مرورگر ناموفق بود." };
+      }
+    }
+    if (message.type === "SHEYPOOR_CONTACT_FETCH") {
+      const { enabled } = await chrome.storage.session.get("enabled");
+      if (!enabled) return { ok: false, error: "ابتدا اتصال افزونه را از پنل فعال کنید." };
+      try {
+        return { ok: true, result: await fetchSheypoorContactInBrowser(String(message.url ?? "")) };
+      } catch {
+        return { ok: false, error: "درخواست تماس شیپور از مرورگر ناموفق بود." };
       }
     }
     return { ok: false, error: "درخواست افزونه نامعتبر است." };

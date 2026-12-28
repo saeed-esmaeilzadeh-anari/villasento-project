@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, ChevronDown, ChevronUp, Download, ExternalLink, FileSpreadsheet,
-  Images, Loader2, MapPin, Play, RefreshCw, Radar, Square, XCircle, ShieldCheck, Plug,
+  Images, Loader2, MapPin, Play, RefreshCw, Radar, Square, XCircle, ShieldCheck, Plug, Stethoscope,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { faDateTime, faNum } from "@/lib/fa";
@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-// ───────────────────────────── types (mirror server payloads) ─────────────────────────────
+// ─────────────────────── types (mirror server payloads) ───────────────────────
 
 type CrawlerConfig = {
   categories: { value: string; label: string }[];
@@ -83,7 +83,7 @@ type ItemSummary = {
 
 type CrawlRunDetail = CrawlRun & { items: ItemSummary[] };
 
-// ───────────────────────────── labels ─────────────────────────────
+// ─────────────────────── labels ───────────────────────
 
 const STATUS_FA: Record<string, string> = {
   running: "در حال اجرا",
@@ -108,20 +108,49 @@ const PHONE_STATUS_FA: Record<string, string> = {
   ok: "دریافت شد",
   masked: "شماره در صفحه جزئیات شیپور هم ماسک است",
   detail_error: "خطا در خواندن جزئیات آگهی شیپور",
-  login_required: "نیاز به ورود به حساب دیوار",
-  session_expired: "نشست دیوار منقضی شده",
-  rate_limited: "محدودیت تعداد درخواست",
-  captcha_required: "نیاز به تأیید کپچا (دستی)",
-  no_contact: "بدون دکمه تماس",
-  not_available: "در دسترس نبود",
-  contact_not_found: "اطلاعات تماس این آگهی در دیوار پیدا نشد (HTTP 404)",
-  contact_endpoint_not_found: "سرویس تماس دیوار پاسخ 404 داد؛ قرارداد درخواست یا نشست احراز هویت را بررسی کنید",
-  ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410)",
+  login_required: "ورود مجدد به حساب دیوار لازم است.",
+  session_expired: "نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید.",
+  rate_limited: "محدودیت موقت درخواست اعمال شده است؛ بعداً تلاش کنید.",
+  captcha_required: "دیوار درخواست تأیید انسانی (کپچا) کرده است.",
+  no_contact: "اطلاعات تماس این آگهی در دسترس نیست (بدون دکمه تماس).",
+  not_available: "اطلاعات تماس این آگهی در دسترس نیست.",
+  contact_not_found: "اطلاعات تماس این آگهی در دیوار پیدا نشد.",
+  contact_not_available: "اطلاعات تماس این آگهی در دسترس نیست.",
+  contact_endpoint_not_found: "سرویس تماس دیوار پاسخ ۴۰۴ داد (ناسازگاری قرارداد/نشست).",
+  endpoint_contract_mismatch: "سرویس تماس دیوار پاسخ ۴۰۴ داد؛ قرارداد درخواست یا نشست هم‌خوان نیست.",
+  ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410).",
+  contact_restricted: "دسترسی به سرویس تماس توسط دیوار رد شده است.",
+  unknown_access_denied: "دسترسی به سرویس تماس بدون توضیح رد شد.",
+  skipped_session_restricted: "به‌دلیل محدودیت نشست/دسترسی، درخواست تماس ارسال نشد.",
   blocked: "مسدود",
   error: "خطا",
 };
 
 const SOURCE_FA: Record<string, string> = { both: "دیوار + شیپور", divar: "دیوار", sheypoor: "شیپور" };
+
+// ── single-ad manual diagnostic payloads (mirror of server types) ──
+
+type DivarContactDiagnosticsUi = {
+  httpStatus: number | null;
+  responseType: string | null;
+  errorCode: string | null;
+  authRecognized: boolean | null;
+  sessionExpired: boolean;
+  captcha: boolean;
+  contactActionAvailable: boolean | null;
+  contract: string | null;
+  restricted: boolean;
+};
+
+type DivarDiagnosticResult = {
+  adCode: string;
+  postFound: boolean;
+  contactActionAvailable: boolean | null;
+  phonesFound: number;
+  classification: string;
+  messageFa: string;
+  diagnostics: DivarContactDiagnosticsUi | null;
+};
 
 function statusBadgeClass(status: string) {
   switch (status) {
@@ -133,7 +162,7 @@ function statusBadgeClass(status: string) {
   }
 }
 
-// ───────────────────────────── section ─────────────────────────────
+// ─────────────────────── section ───────────────────────
 
 export function LeadCrawlerSection() {
   const qc = useQueryClient();
@@ -161,8 +190,12 @@ export function LeadCrawlerSection() {
   const [includeImages, setIncludeImages] = useState(true);
   const [divarConnection, setDivarConnection] = useState<"unknown" | "connected" | "missing" | "disabled">("unknown");
   const [divarSessionDetected, setDivarSessionDetected] = useState(false);
+  const [divarSessionExpiresInSeconds, setDivarSessionExpiresInSeconds] = useState<number | null>(null);
+  const [divarSessionExpired, setDivarSessionExpired] = useState(false);
   const [divarLastChecked, setDivarLastChecked] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [diagCode, setDiagCode] = useState("");
+  const [diagResult, setDiagResult] = useState<DivarDiagnosticResult | null>(null);
 
   // ── city search (debounced) ──
   const [cityQuery, setCityQuery] = useState("");
@@ -180,7 +213,7 @@ export function LeadCrawlerSection() {
   }, [cityQuery]);
 
   const extensionMessage = (type: "PING" | "CONNECT" | "DISCONNECT" | "RUN", extra: Record<string, unknown> = {}) =>
-    new Promise<{ ok: boolean; result?: { enabled?: boolean; sessionDetected?: boolean; runId?: string }; error?: string }>((resolve, reject) => {
+    new Promise<{ ok: boolean; result?: { enabled?: boolean; sessionDetected?: boolean; sessionExpiresInSeconds?: number | null; sessionExpired?: boolean; runId?: string; diagnostic?: DivarDiagnosticResult | null }; error?: string }>((resolve, reject) => {
       const requestId = `vs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const timeout = window.setTimeout(() => {
         window.removeEventListener("message", onMessage);
@@ -205,6 +238,8 @@ export function LeadCrawlerSection() {
     const detected = Boolean(response.result?.sessionDetected);
     setDivarConnection(type === "DISCONNECT" || !enabled ? "disabled" : detected ? "connected" : "missing");
     setDivarSessionDetected(detected);
+    setDivarSessionExpiresInSeconds(response.result?.sessionExpiresInSeconds ?? null);
+    setDivarSessionExpired(type === "DISCONNECT" ? false : Boolean(response.result?.sessionExpired));
     setDivarLastChecked(new Date().toISOString());
     return response.result;
   };
@@ -246,6 +281,32 @@ export function LeadCrawlerSection() {
     onSuccess: () => {
       toast.success("درخواست توقف ثبت شد؛ آگهی‌های جمع‌آوری‌شده تا همین لحظه در اکسل ذخیره می‌شوند.");
       void qc.invalidateQueries({ queryKey: ["lead-crawler-runs"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Manual single-ad diagnostic: one real contact request for an ad the
+  // operator can open in their own browser, with a privacy-safe report
+  // (HTTP status, Divar response type, session/captcha flags — no cookies,
+  // no phone numbers).
+  const diagM = useMutation({
+    mutationFn: async () => {
+      const intent = await api.post<{ intentId: string }>("/api/admin/lead-crawler/extension/intent", {
+        source: "divar",
+        city: "tehran",
+        category: "real-estate",
+        adCode: diagCode.trim(),
+      });
+      const response = await extensionMessage("RUN", { intentId: intent.intentId });
+      if (!response.ok) throw new Error(response.error || "افزونه پاسخ نداد؛ اتصال را بررسی کنید.");
+      const diag = response.result?.diagnostic;
+      if (!diag) throw new Error("پاسخ تشخیصی دریافت نشد؛ افزونه را در chrome://extensions با Reload بروزرسانی کنید (نسخه ۱.۰.۴).");
+      return diag;
+    },
+    onSuccess: (d) => {
+      setDiagResult(d);
+      if (d.phonesFound > 0) toast.success(d.messageFa);
+      else toast.error(d.messageFa);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -385,8 +446,66 @@ export function LeadCrawlerSection() {
                 <XCircle className="h-3.5 w-3.5 ml-1" /> قطع اتصال
               </Button>
               {divarLastChecked && <span className="self-center text-[10px] text-muted-foreground">آخرین بررسی: {faDateTime(divarLastChecked)}</span>}
+              {divarSessionExpired ? (
+                <span className="self-center rounded-lg border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10px] font-bold text-red-600">نشست دیوار منقضی شده است</span>
+              ) : divarSessionExpiresInSeconds != null ? (
+                <span className="self-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-600">
+                  اعتبار نشست: حدود {faNum(Math.max(1, Math.round(divarSessionExpiresInSeconds / 60)))} دقیقه دیگر
+                </span>
+              ) : null}
             </div>
             {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
+            {divarSessionDetected && divarSessionExpired && (
+              <p className="text-[11px] font-bold text-red-600">نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید، سپس «اتصال حساب دیوار» را دوباره بزنید.</p>
+            )}
+            <div className="rounded-xl border bg-background p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <Stethoscope className="h-3.5 w-3.5 text-primary" /> تشخیص دستی وضعیت تماس دیوار
+              </div>
+              <p className="text-[10px] leading-5 text-muted-foreground">
+                کد یک آگهی را که در مرورگر خودتان می‌توانید باز کنید وارد کنید؛ یک درخواست واقعی به سرویس تماس دیوار زده می‌شود و نتیجه دقیق (کد HTTP، نوع پاسخ دیوار، وضعیت نشست و کپچا) نمایش داده می‌شود. شماره‌ها نمایش داده نمی‌شوند و هیچ کوکی ذخیره نمی‌شود.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  value={diagCode}
+                  onChange={(e) => setDiagCode(e.target.value.trim())}
+                  placeholder="کد آگهی، مثل: waIwDAHx"
+                  className="h-9 w-44 font-mono text-xs"
+                  dir="ltr"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={diagCode.trim().length < 4 || diagM.isPending}
+                  onClick={() => diagM.mutate()}
+                >
+                  {diagM.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="ml-1 h-3.5 w-3.5" />}
+                  تشخیص وضعیت تماس
+                </Button>
+              </div>
+              {diagResult && (
+                <div className="space-y-1 rounded-lg border p-2.5 text-[11px]">
+                  <div className={cn("font-bold", diagResult.phonesFound > 0 ? "text-emerald-600" : "text-amber-600")}>
+                    {diagResult.messageFa}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    آگهی یافت شد: {diagResult.postFound ? "بله" : "خیر"} · دکمه تماس: {diagResult.contactActionAvailable == null ? "—" : diagResult.contactActionAvailable ? "دارد" : "ندارد"}
+                    {diagResult.phonesFound > 0 ? ` · تعداد شماره: ${faNum(diagResult.phonesFound)}` : ""}
+                  </div>
+                  {diagResult.diagnostics && (
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                      <span>HTTP: {diagResult.diagnostics.httpStatus ?? "—"}</span>
+                      <span>نوع پاسخ دیوار: {diagResult.diagnostics.responseType ?? "—"}</span>
+                      <span>نشست شناسایی شد: {diagResult.diagnostics.authRecognized == null ? "نامشخص" : diagResult.diagnostics.authRecognized ? "بله" : "خیر"}</span>
+                      {diagResult.diagnostics.captcha && <span className="text-amber-600">کپچا</span>}
+                      {diagResult.diagnostics.sessionExpired && <span className="text-red-600">نشست منقضی</span>}
+                      {diagResult.diagnostics.restricted && <span className="text-red-600">محدودیت دسترسی</span>}
+                      <span>قرارداد: {diagResult.diagnostics.contract ?? "—"}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             <details className="text-[11px] text-muted-foreground">
               <summary className="cursor-pointer font-bold">راهنمای نصب افزونه Chrome</summary>
               <ol className="list-decimal pr-5 mt-2 space-y-1">
@@ -494,7 +613,7 @@ export function LeadCrawlerSection() {
   );
 }
 
-// ───────────────────────────── run card ─────────────────────────────
+// ─────────────────────── run card ───────────────────────
 
 function RunCard({
   run, expanded, onToggle, onStop, stopPending, detail, detailLoading, detailError,

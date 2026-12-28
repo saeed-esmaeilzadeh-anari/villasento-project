@@ -38,6 +38,7 @@ import {
   fetchDivarPhones,
   ensureDivarCities,
   pickDivarCities,
+  inspectDivarSession,
 } from "../../../scripts/lead-crawler/lib/divar.mjs";
 import { searchSheypoor, fetchSheypoorDetail } from "../../../scripts/lead-crawler/lib/sheypoor.mjs";
 import { writeLeadsXlsx } from "../../../scripts/lead-crawler/lib/excel.mjs";
@@ -159,7 +160,7 @@ export type CrawlerDeps = {
     contactUuid: string,
     cookie: string,
     opts?: { timeoutMs?: number }
-  ): Promise<{ phones: string[]; reason: string }>;
+  ): Promise<{ phones: string[]; reason: string; diagnostics?: unknown }>;
   searchSheypoor(opts: {
     cityPath: string;
     category: string;
@@ -520,38 +521,181 @@ async function auditSafe(action: string, entityId: string, meta: unknown): Promi
   }
 }
 
-type ExtensionIntent = { user: { id: string; phone: string; fullName: string | null }; input: Omit<RunInputParsed, "divarCookie">; expiresAt: number };
+type ExtensionIntent = { user: { id: string; phone: string; fullName: string | null }; input: Omit<RunInputParsed, "divarCookie">; expiresAt: number; adCode: string | null };
 const extensionIntents = new Map<string, ExtensionIntent>();
 
 /** One-time, short-lived bridge challenge. Cookie is supplied only when the run starts. */
 export function createDivarExtensionIntent(user: ExtensionIntent["user"], raw: unknown): { intentId: string; expiresInSeconds: number } {
-  const input = normalizeRunInput({ ...(raw as Record<string, unknown>), divarCookie: undefined });
+  const rawObj = (raw ?? {}) as Record<string, unknown>;
+  // Optional single-ad diagnostic intent (manual «تشخیص وضعیت تماس» action).
+  const adCodeRaw = typeof rawObj.adCode === "string" ? rawObj.adCode.trim() : "";
+  const adCode = /^[A-Za-z0-9-]{4,40}$/.test(adCodeRaw) ? adCodeRaw : null;
+  const input = normalizeRunInput({ ...rawObj, divarCookie: undefined });
   if (input.source === "sheypoor") throw badRequest("برای اجرای فقط شیپور نیازی به اتصال دیوار نیست.");
   const now = Date.now();
   for (const [key, value] of extensionIntents) if (value.expiresAt <= now) extensionIntents.delete(key);
   const intentId = randomBytes(32).toString("base64url");
-  extensionIntents.set(intentId, { user, input: { ...input, divarCookie: undefined } as Omit<RunInputParsed, "divarCookie">, expiresAt: now + 90_000 });
+  extensionIntents.set(intentId, { user, input: { ...input, divarCookie: undefined } as Omit<RunInputParsed, "divarCookie">, expiresAt: now + 90_000, adCode });
   return { intentId, expiresInSeconds: 90 };
 }
 
-/** Consume the challenge once and keep the allowlisted session only in process memory. */
-export async function completeDivarExtensionRun(intentId: string, rawCookie: string): Promise<StartRunResult> {
+/** Result of consuming a bridge intent: a started crawl, or a single-ad diagnostic. */
+export type ExtensionCompletionResult =
+  | (StartRunResult & { diagnostic: null })
+  | { manifest: null; targets: null; diagnostic: DivarDiagnosticResult };
+
+/**
+ * Consume the challenge once and keep the allowlisted session only in process
+ * memory. The cookie-name allowlist MUST mirror the extension's
+ * (extension/divar-session-bridge/service-worker.js): the CURRENT Divar web
+ * session rides on the `token` cookie (+ `did` device id), while
+ * SuperTokens-era sessions use `sAccessToken`/`sFrontToken`. Dropping
+ * `token`/`did` here silently forced every extension run onto the legacy
+ * contact contract — the root cause of the persistent contact failure.
+ */
+export async function completeDivarExtensionRun(intentId: string, rawCookie: string): Promise<ExtensionCompletionResult> {
   const intent = extensionIntents.get(intentId);
   extensionIntents.delete(intentId);
   if (!intent || intent.expiresAt <= Date.now()) throw new ApiError(410, "درخواست اتصال افزونه منقضی شده است؛ دوباره تلاش کنید.");
   if (typeof rawCookie !== "string" || rawCookie.length > 4_000 || /[\r\n]/.test(rawCookie)) {
     throw badRequest("اطلاعات نشست افزونه معتبر نیست.");
   }
-  const allowed = new Set(["sAccessToken", "sFrontToken", "player_id"]);
+  const allowed = new Set(["token", "did", "sAccessToken", "sFrontToken", "player_id"]);
   const safePairs = rawCookie.split(";").map((part) => part.trim()).filter((part) => {
     const i = part.indexOf("=");
     return i > 0 && allowed.has(part.slice(0, i).trim());
   });
   const cookie = safePairs.join("; ");
-  if (!safePairs.some((part) => part.startsWith("sAccessToken=") || part.startsWith("sFrontToken="))) {
+  if (!safePairs.some((part) => part.startsWith("token=") || part.startsWith("sAccessToken="))) {
     throw new ApiError(401, "نشست دیوار در مرورگر پیدا نشد؛ ابتدا وارد حساب دیوار شوید.");
   }
-  return startRun(intent.user, { ...intent.input, divarCookie: cookie });
+  // Privacy-safe session inspection (names/expiry only — never values):
+  // an expired session is refused up-front and never silently replaces a
+  // valid one, and no request is wasted on a dead session.
+  const session = inspectDivarSession(cookie);
+  if (session.sessionExpired) {
+    throw new ApiError(
+      401,
+      "نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید، اتصال افزونه را دوباره برقرار کنید و سپس اجرا را آغاز کنید."
+    );
+  }
+
+  if (intent.adCode) {
+    const diagnostic = await runDivarContactDiagnostic(intent.adCode, cookie);
+    return { manifest: null, targets: null, diagnostic };
+  }
+  return { ...(await startRun(intent.user, { ...intent.input, divarCookie: cookie })), diagnostic: null };
+}
+
+// ───────────────────── Divar contact diagnostics (privacy-safe) ─────────────────────
+
+export type DivarContactDiagnostics = {
+  httpStatus: number | null;
+  responseType: string | null;
+  errorCode: string | null;
+  authRecognized: boolean | null;
+  sessionExpired: boolean;
+  captcha: boolean;
+  contactActionAvailable: boolean | null;
+  contract: string | null;
+  restricted: boolean;
+};
+
+export type DivarDiagnosticResult = {
+  adCode: string;
+  postFound: boolean;
+  contactActionAvailable: boolean | null;
+  phonesFound: number; // count only — phone numbers are never echoed back
+  classification: string;
+  messageFa: string;
+  diagnostics: DivarContactDiagnostics | null;
+};
+
+/** Persian text for every contact classification the engine reports. */
+export const DIVAR_PHONE_STATUS_FA: Record<string, string> = {
+  ok: "شماره تماس دریافت شد.",
+  login_required: "ورود مجدد به حساب دیوار لازم است.",
+  session_expired: "نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید و اتصال افزونه را دوباره برقرار کنید.",
+  captcha_required: "دیوار درخواست تأیید انسانی (کپچا) کرده است؛ در مرورگر وارد دیوار شوید و کپچا را تأیید کنید.",
+  rate_limited: "محدودیت موقت درخواست اعمال شده است؛ چند دقیقه دیگر تلاش کنید.",
+  contact_not_available: "اطلاعات تماس این آگهی در دسترس نیست.",
+  contact_restricted: "دسترسی به سرویس تماس توسط دیوار رد شده است (HTTP 403).",
+  unknown_access_denied: "دسترسی به سرویس تماس بدون توضیح رد شد (HTTP 403).",
+  endpoint_contract_mismatch: "سرویس تماس دیوار پاسخ ۴۰۴ داد؛ قرارداد درخواست یا نشست احراز هویت با نسخه فعلی دیوار هم‌خوان نیست.",
+  ad_unavailable: "آگهی یا اطلاعات تماس دیگر در دسترس نیست (HTTP 410).",
+  no_contact: "اطلاعات تماس این آگهی در دسترس نیست (بدون دکمه تماس).",
+  not_available: "اطلاعات تماس این آگهی در دسترس نیست.",
+  error: "خطای غیرمنتظره در دریافت اطلاعات تماس.",
+};
+
+/** Account-level outcomes that must stop ALL further contact requests in a run. */
+const DIVAR_SESSION_LEVEL_STOP_FA: Record<string, string> = {
+  login_required: "دیوار: نشست معتبر یافت نشد — درخواست‌های تماس برای بقیه آگهی‌ها ارسال نمی‌شود (ورود مجدد لازم است).",
+  session_expired: "دیوار: نشست منقضی شده است — درخواست‌های تماس برای بقیه آگهی‌ها ارسال نمی‌شود؛ در مرورگر وارد حساب دیوار شوید و دوباره متصل کنید.",
+  captcha_required: "دیوار: درخواست تأیید انسانی (کپچا) — دریافت شماره متوقف شد؛ در مرورگر وارد دیوار شوید و کپچا را تأیید کنید.",
+  rate_limited: "دیوار: محدودیت موقت درخواست (HTTP 429) — درخواست تماس بعدی ارسال نمی‌شود؛ بعداً تلاش کنید.",
+  contact_restricted: "دیوار: دسترسی به سرویس تماس این حساب رد شد (HTTP 403) — درخواست تماس بعدی ارسال نمی‌شود.",
+  unknown_access_denied: "دیوار: دسترسی به سرویس تماس بدون توضیح رد شد (HTTP 403) — درخواست تماس بعدی ارسال نمی‌شود.",
+};
+
+/**
+ * One-shot manual diagnostic for a single ad code the operator can open in
+ * their own logged-in browser. Runs the engine's REAL fetch path once and
+ * returns a privacy-safe classification: cookie/token/OTP values are never
+ * read into the result and phone numbers are only counted, never echoed.
+ */
+export async function runDivarContactDiagnostic(adCode: string, cookie: string): Promise<DivarDiagnosticResult> {
+  const base: DivarDiagnosticResult = {
+    adCode,
+    postFound: false,
+    contactActionAvailable: null,
+    phonesFound: 0,
+    classification: "error",
+    messageFa: "",
+    diagnostics: null,
+  };
+  const session = inspectDivarSession(cookie);
+  if (!session.hasCurrentSession && !session.hasLegacySession) {
+    return { ...base, classification: "login_required", messageFa: DIVAR_PHONE_STATUS_FA.login_required };
+  }
+  if (session.sessionExpired) {
+    return { ...base, classification: "session_expired", messageFa: DIVAR_PHONE_STATUS_FA.session_expired };
+  }
+  let post;
+  try {
+    post = await realDeps.fetchDivarPost(adCode, { timeoutMs: 30_000 });
+  } catch (e) {
+    if (e instanceof BlockedError) {
+      const cls = e.status === 429 ? "rate_limited" : "contact_restricted";
+      return { ...base, classification: cls, messageFa: DIVAR_PHONE_STATUS_FA[cls] };
+    }
+    return { ...base, classification: "error", messageFa: `خطا در خواندن آگهی: ${errMsg(e).slice(0, 160)}` };
+  }
+  if (post.status !== "ok") {
+    const cls = post.status === "not_found" ? "contact_not_available" : post.status === "deleted" ? "ad_unavailable" : "error";
+    return { ...base, classification: cls, messageFa: DIVAR_PHONE_STATUS_FA[cls] ?? DIVAR_PHONE_STATUS_FA.error };
+  }
+  base.postFound = true;
+  base.contactActionAvailable = !post.hideContact && Boolean(post.contactUuid);
+  if (post.hideContact || !post.contactUuid) {
+    return { ...base, classification: "no_contact", messageFa: DIVAR_PHONE_STATUS_FA.no_contact };
+  }
+  try {
+    const cRes = await realDeps.fetchDivarPhones(adCode, post.contactUuid, cookie, { timeoutMs: 30_000 });
+    return {
+      ...base,
+      phonesFound: cRes.phones.length,
+      classification: cRes.reason,
+      messageFa: cRes.reason === "ok" ? DIVAR_PHONE_STATUS_FA.ok : DIVAR_PHONE_STATUS_FA[cRes.reason] ?? cRes.reason,
+      diagnostics: (cRes.diagnostics ?? null) as DivarContactDiagnostics | null,
+    };
+  } catch (e) {
+    if (e instanceof BlockedError) {
+      const cls = e.status === 429 ? "rate_limited" : "contact_restricted";
+      return { ...base, classification: cls, messageFa: DIVAR_PHONE_STATUS_FA[cls] };
+    }
+    return { ...base, classification: "error", messageFa: `خطا در دریافت تماس: ${errMsg(e).slice(0, 160)}` };
+  }
 }
 
 /** Exclusive across the process AND (best effort) across manifests on disk. */
@@ -613,6 +757,12 @@ export async function startRun(
   deps: CrawlerDeps = realDeps
 ): Promise<StartRunResult> {
   const input = normalizeRunInput(raw);
+  // Pre-flight session check for a manually supplied cookie: an expired Divar
+  // session is refused up-front (privacy-safe inspection — names/expiry only)
+  // instead of failing on every single contact request mid-run.
+  if (input.divarCookie && inspectDivarSession(input.divarCookie).sessionExpired) {
+    throw new ApiError(401, "نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید و دوباره تلاش کنید.");
+  }
   const targets = await resolveTargets(input);
   await ensureNoActiveRun();
 
@@ -800,6 +950,15 @@ async function executeRun(
       try {
         post = await deps.fetchDivarPost(cand.token, { timeoutMs: timeoutDivar });
       } catch (e) {
+        if (e instanceof BlockedError) {
+          // 403/429 on the detail page is account-level blocking: stop reading
+          // details entirely instead of hammering the blocked endpoint.
+          result.blocked.divar = true;
+          pushError(
+            `دیوار: دسترسی به جزئیات آگهی مسدود شد (HTTP ${e.status}) — ادامه خواندن جزئیات متوقف شد. بعداً دوباره تلاش کنید.`
+          );
+          break;
+        }
         pushError(`دیوار ${cand.token}: خطای جزئیات: ${errMsg(e)}`);
         continue;
       }
@@ -813,7 +972,7 @@ async function executeRun(
       let phoneStatus = "not_available";
       if (post.hideContact) phoneStatus = "no_contact";
       else if (!post.contactUuid && !/(?:^|;\s*)token=/.test(divarCookie)) phoneStatus = "no_contact";
-      else if (stopDivarPhoneRequests) phoneStatus = "blocked";
+      else if (stopDivarPhoneRequests) phoneStatus = "skipped_session_restricted";
       else if (!divarCookie) phoneStatus = "login_required";
       else {
         try {
@@ -822,18 +981,27 @@ async function executeRun(
           });
           phones = cRes.phones;
           phoneStatus = cRes.reason;
-          if (cRes.reason === "blocked" || cRes.reason === "rate_limited") {
+          const stopFa = DIVAR_SESSION_LEVEL_STOP_FA[cRes.reason];
+          if (stopFa) {
+            // Account-level outcome (403/429/captcha/expired session): stop ALL
+            // further contact requests for this run. No batch retry, no repeated
+            // blocked requests — the crawl itself (titles, details, images)
+            // continues and every remaining row records why it was skipped.
             stopDivarPhoneRequests = true;
             result.blocked.divar = true;
-            pushError("دیوار: دریافت شماره تماس به‌دلیل محدودیت دسترسی متوقف شد؛ درخواست تماس دیگری ارسال نمی‌شود.");
+            pushError(stopFa);
           }
           await deps.sleep(input.delayMs);
         } catch (e) {
           if (e instanceof BlockedError) {
-            phoneStatus = e.status === 429 ? "rate_limited" : "blocked";
+            phoneStatus = e.status === 429 ? "rate_limited" : "contact_restricted";
             stopDivarPhoneRequests = true;
             result.blocked.divar = true;
-            pushError("دیوار: محدودیت دسترسی هنگام دریافت شماره تماس؛ درخواست تماس دیگری ارسال نمی‌شود.");
+            pushError(
+              e.status === 429
+                ? "دیوار: محدودیت موقت درخواست (HTTP 429)؛ درخواست تماس دیگری ارسال نمی‌شود."
+                : "دیوار: دسترسی به سرویس تماس مسدود شد (HTTP 403)؛ درخواست تماس دیگری ارسال نمی‌شود."
+            );
           } else {
             phoneStatus = "error";
             pushError(`دیوار ${post.code}: خطای دریافت تماس: ${errMsg(e)}`);

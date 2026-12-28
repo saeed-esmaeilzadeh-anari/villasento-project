@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 const swSource = readFileSync(path.join(repoRoot, "extension", "divar-session-bridge", "service-worker.js"), "utf8");
 
-// ── the panel-side link normalization (mirror of LeadCrawler.tsx v1.3.0) ─────────────
+// ── the panel-side link normalization (mirror of LeadCrawler.tsx v1.3.0) ───
 function normalizeSheypoorAdUrl(link, adId) {
   const raw = String(link ?? "").trim();
   try {
@@ -33,7 +33,7 @@ function normalizeSheypoorAdUrl(link, adId) {
   return null;
 }
 
-// ── fake document pieces ─────────────────────────────────────────────────────────────
+// ── fake document pieces ───
 function makeElement({ text = "", attrs = {}, onClick = null }) {
   return {
     textContent: text,
@@ -61,7 +61,7 @@ function makeDoc({ tels = [], controls = [], bodyText = () => "", scripts = [], 
 
 const CFG = { settleMs: 30, afterClickMs: 30 };
 
-// ── fixture pages (real Sheypoor structures, synthetic numbers) ─────────────────────────────
+// ── fixture pages (real Sheypoor structures, synthetic numbers) ───
 // A. agency ad — full consultant number in the RSC payload (anonymous-visible)
 const docA = () => makeDoc({
   bodyText: () => "ویلا ۱۴۱ متر · تماس: 0919XXX4466(نمایش کامل)",
@@ -111,7 +111,7 @@ const docF = () => makeDoc({
   html: "<html><body>سوئیت</body></html>",
 });
 
-// ── fake service-worker environment ───────────────────────────────────────────────────────────
+// ── fake service-worker environment ───
 // Pages are keyed by the trailing numeric ad id of the URL.
 const tabPages = {
   "461259123": docA,
@@ -172,7 +172,7 @@ const dispatchSW = (message) =>
 
 const CHANNEL = "VILASENTO_DIVAR_BRIDGE";
 
-// ── fake server: task queue + results store + run-detail merge ────────────────────────────────
+// ── fake server: task queue + results store + run-detail merge ───
 const runRows = [
   { source: "sheypoor", code: "461259123", title: "فروش ویلا ۱۴۱ متر سند‌دار", link: "/v/فروش-ویلا-141-متر-سند-دار-461259123.html", phones: [], phoneStatus: "pending" },
   { source: "sheypoor", code: "454326518", title: "فروش زمین اداری تجاری ۱۴۰۰ متر", link: "https://sheypoor.com/v/454326518.html", phones: [], phoneStatus: "pending" },
@@ -214,7 +214,7 @@ async function runPanelAssistLoop() {
 }
 await runPanelAssistLoop();
 
-// ── assertions: the merged LIST carries sample numbers ────────────────────────────────────────
+// ── assertions: the merged LIST carries sample numbers ───
 const list = runRows.map((r) => ({ code: r.code, title: r.title, phones: r.phones, phoneStatus: r.phoneStatus }));
 const withPhones = list.filter((r) => r.phones.length > 0);
 if (withPhones.length < 5) console.log(JSON.stringify(list, null, 1));
@@ -230,7 +230,7 @@ assert.equal(byCode["470634999"].phoneStatus, "login_required");
 assert.deepEqual(byCode["470634888"].phones, ["09193334455"], "whitespace-only link: the numeric-id fallback rebuilt a working URL");
 assert.ok(postedResults.length === runRows.length, "every task result was posted");
 
-// ── print the final list exactly like «مشاهده آگهیها» ────────────────────────────────────────
+// ── print the final list exactly like «مشاهده آگهیها» ───
 console.log("\n── لیست نهایی آگهی‌ها (شبیه‌سازی مشاهده آگهی‌ها) ──");
 for (const r of list) {
   const phonesText = r.phones.length > 0 ? r.phones.join(" ، ") : `(${r.phoneStatus})`;

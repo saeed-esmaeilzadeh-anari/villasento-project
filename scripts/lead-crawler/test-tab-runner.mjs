@@ -13,7 +13,7 @@ const swSource = readFileSync(
   "utf8",
 );
 
-// ── chrome / listener scaffolding ───────────────────────────────────────────────────────────────
+// ── chrome / listener scaffolding ───
 
 function makeChrome({ enabled = true, tabs, executeScript }) {
   const listeners = [];
@@ -53,7 +53,7 @@ function makeDispatcher(chrome, listeners) {
 
 const CHANNEL = "VILASENTO_DIVAR_BRIDGE";
 
-// ── fake document for the injected extractor ──────────────────────────────────────────────────────────
+// ── fake document for the injected extractor ───
 
 function makeElement({ text = "", attrs = {}, onClick = null }) {
   return {
@@ -96,7 +96,7 @@ function makeDoc({ tels = [], controls = [], bodyText = () => "", scripts = [], 
 
 const CFG = { settleMs: 40, afterClickMs: 40 };
 
-// ── URL normalization (v1.3.0 root-cause fix) ─────────────────────────────────────────────────────
+// ── URL normalization (v1.3.0 root-cause fix) ───
 
 function normalizationScenarios(normalize) {
   // Relative /v/… paths (Sheypoor's own listing markup) resolve to www.
@@ -113,7 +113,7 @@ function normalizationScenarios(normalize) {
   assert.equal(normalize(null), null);
 }
 
-// ── extraction scenarios ────────────────────────────────────────────────────────────────
+// ── extraction scenarios ───
 
 async function extractionScenarios(extract) {
   // 1. tel: link wins immediately (prefix variants normalize to 09…).
@@ -237,7 +237,7 @@ async function extractionScenarios(extract) {
   });
 }
 
-// ── SW orchestration scenarios ────────────────────────────────────────────────────────────────
+// ── SW orchestration scenarios ───
 
 async function orchestrationScenarios() {
   // 11. happy path: tab is opened hidden, extraction result is passed through, tab closed.

@@ -6,7 +6,7 @@ const root = new URL("../", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
 
 const manifest = JSON.parse(await read("extension/divar-session-bridge/manifest.json"));
-assert.equal(manifest.version, "1.0.3");
+assert.equal(manifest.version, "1.0.4");
 for (const pattern of ["http://localhost/*", "http://127.0.0.1/*"]) {
   assert.ok(manifest.host_permissions.includes(pattern), `host permission includes ${pattern}`);
   assert.ok(manifest.content_scripts[0].matches.includes(pattern), `content script matches ${pattern}`);

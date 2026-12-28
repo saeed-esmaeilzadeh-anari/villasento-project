@@ -125,6 +125,11 @@ const PHONE_STATUS_FA: Record<string, string> = {
   skipped_session_restricted: "به‌دلیل محدودیت نشست/دسترسی، درخواست تماس ارسال نشد.",
   blocked: "مسدود",
   error: "خطا",
+  busy: "افزونه مشغول تب قبلی است؛ بعداً تلاش می‌شود.",
+  invalid_url: "لینک آگهی شیپور نامعتبر است.",
+  error_injection: "خواندن صفحه در تب ناموفق بود؛ افزونه را Reload کنید.",
+  error_tab: "باز کردن تب آگهی ناموفق بود.",
+  not_logged_in: "ورود به حساب شیپور لازم است.",
 };
 
 const SOURCE_FA: Record<string, string> = { both: "دیوار + شیپور", divar: "دیوار", sheypoor: "شیپور" };
@@ -171,6 +176,47 @@ function statusBadgeClass(status: string) {
   }
 }
 
+/**
+ * Sheypoor ad-link normalization (mirror of the extension v1.3.0 logic):
+ * tasks can carry an absolute URL (apex/www/city-subdomain), a RELATIVE /v/…
+ * path (Sheypoor's own listing markup) or nothing but the numeric ad id.
+ * Apex is rewritten to the verified www host; anything off sheypoor.com is
+ * rejected so no non-Sheypoor URL is ever dispatched to the extension.
+ */
+function normalizeSheypoorAdUrl(link: string | null | undefined, adId?: string | null): string | null {
+  const raw = String(link ?? "").trim();
+  try {
+    if (raw) {
+      const u = new URL(raw, "https://www.sheypoor.com/");
+      if (u.protocol !== "https:") return null;
+      let host = u.hostname.toLowerCase();
+      if (host === "sheypoor.com") host = "www.sheypoor.com";
+      if (!(host === "www.sheypoor.com" || host.endsWith(".sheypoor.com"))) return null;
+      u.hostname = host;
+      u.protocol = "https:";
+      return u.toString();
+    }
+  } catch { /* fall through to the id fallback */ }
+  const id = String(adId ?? "").trim();
+  if (/^\d{6,15}$/.test(id)) return `https://www.sheypoor.com/v/${id}`;
+  return null;
+}
+
+/** Persian labels for tab-runner reasons that PHONE_STATUS_FA does not cover. */
+function sheypoorReasonFa(reason: string): string {
+  switch (reason) {
+    case "ok": return "شماره دریافت شد";
+    case "busy": return "افزونه مشغول تب قبلی است؛ چند لحظه بعد دوباره تلاش می‌شود.";
+    case "invalid_url": return "لینک آگهی شیپور نامعتبر است.";
+    case "error_injection": return "خواندن صفحه در تب ناموفق بود؛ افزونه را Reload کنید.";
+    case "error_tab": return "باز کردن تب آگهی ناموفق بود.";
+    case "error": return "خطای ناشناخته در افزونه.";
+    default:
+      if (reason.startsWith("error_")) return "خطای شبکه در خواندن صفحه شیپور.";
+      return PHONE_STATUS_FA[reason] ?? reason;
+  }
+}
+
 // ─────────────────────── section ───────────────────────
 
 export function LeadCrawlerSection() {
@@ -206,6 +252,35 @@ export function LeadCrawlerSection() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [diagCode, setDiagCode] = useState("");
   const [diagResult, setDiagResult] = useState<DiagOutcome | null>(null);
+
+  // ── Sheypoor manual diagnostic (mirror of the Divar one) ──
+  // The operator pastes a Sheypoor ad URL (or the bare numeric id); the
+  // extension opens the real page in a hidden tab of THIS browser (Contact
+  // Tab Runner) and the retrieved number(s) — or the exact failure reason —
+  // are shown here. This makes the Sheypoor path testable in one click,
+  // without running a whole crawl.
+  const [sheypoorDiagInput, setSheypoorDiagInput] = useState("");
+  const [sheypoorDiag, setSheypoorDiag] = useState<{ url: string; phones: string[]; reason: string; via: string } | null>(null);
+  const sheypoorDiagM = useMutation({
+    mutationFn: async () => {
+      const url = normalizeSheypoorAdUrl(sheypoorDiagInput.trim());
+      if (!url) throw new Error("لینک آگهی شیپور نامعتبر است؛ مثل https://www.sheypoor.com/v/…html یا فقط شناسه عددی آگهی.");
+      const response = await dispatchTaskMessage("TAB_SHEYPOOR_CONTACT", { url }, 45000);
+      if (!response.ok) throw new Error(response.error || "افزونه پاسخ نداد؛ اتصال را بررسی کنید.");
+      return {
+        url,
+        phones: ((response.result?.phones ?? []) as string[]).filter((p) => /^09\d{9}$/.test(p)),
+        reason: (response.result?.reason as string) || "error",
+        via: (response.result?.via as string) || "",
+      };
+    },
+    onSuccess: (o) => {
+      setSheypoorDiag(o);
+      if (o.phones.length > 0) toast.success("شماره از صفحه آگهی خوانده شد.");
+      else toast.error(sheypoorReasonFa(o.reason));
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // ── city search (debounced) ──
   const [cityQuery, setCityQuery] = useState("");
@@ -408,7 +483,7 @@ export function LeadCrawlerSection() {
       const response = await extensionMessage("RUN", { intentId: intent.intentId, needDivar: true });
       if (!response.ok) throw new Error(response.error || "افزونه پاسخ نداد؛ اتصال را بررسی کنید.");
       const diag = response.result?.diagnostic;
-      if (!diag) throw new Error("پاسخ تشخیصی دریافت نشد؛ افزونه را در chrome://extensions با Reload بروزرسانی کنید (نسخه ۱.۲.۰).");
+      if (!diag) throw new Error("پاسخ تشخیصی دریافت نشد؛ افزونه را در chrome://extensions با Reload بروزرسانی کنید (نسخه ۱.۳.۰).");
       return { source: "server", phones: (diag.phones ?? []) as string[], diag: { ...diag, phones: (diag.phones ?? []) as string[] } };
     },
     onSuccess: (o) => {
@@ -445,22 +520,27 @@ export function LeadCrawlerSection() {
     return response;
   };
   // Sheypoor tasks run in a REAL hidden tab (Contact Tab Runner, extension
-  // v1.2.0): the page renders fully with the logged-in session, the reveal
-  // control is clicked when needed and the number is read from the DOM.
-  // Extensions ≤1.1.1 don't know the new message type — fall back to the
-  // service-worker fetch path so the loop keeps working during rollouts.
-  const dispatchSheypoorTask = (task: { link: string | null }) =>
-    (async () => {
+  // v1.3.0): the page renders fully with the logged-in session, the inline
+  // revealer («…(نمایش کامل)» span) or the «اطلاعات تماس» control is clicked
+  // when needed and the number is read from the DOM. The task link is
+  // normalized first (relative /v/… paths and the apex host are rewritten to
+  // https://www.sheypoor.com — both forms previously broke the runner) and a
+  // numeric task token is the last-resort URL source.
+  const dispatchSheypoorTask = (task: { link: string | null; token?: string }) => {
+    const url = normalizeSheypoorAdUrl(task.link, task.token);
+    if (!url) return Promise.resolve({ ok: true, result: { reason: "invalid_url", phones: [] } as { reason?: string; phones?: string[] }, error: undefined as string | undefined });
+    return (async () => {
       try {
-        const tabResponse = await dispatchTaskMessage("TAB_SHEYPOOR_CONTACT", { url: task.link ?? "" }, 45000);
+        const tabResponse = await dispatchTaskMessage("TAB_SHEYPOOR_CONTACT", { url }, 45000);
         if (!tabResponse.ok && typeof tabResponse.error === "string" && tabResponse.error.includes("نامعتبر")) {
-          return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url: task.link ?? "" });
+          return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url });
         }
         return tabResponse;
       } catch {
-        return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url: task.link ?? "" });
+        return await dispatchTaskMessage("SHEYPOOR_CONTACT_FETCH", { url });
       }
     })();
+  };
   const [repairRunId, setRepairRunId] = useState<string | null>(null);
   const [repairPending, setRepairPending] = useState(0);
   // Persian operator notice shown above the runs list (extension/login hints).
@@ -742,7 +822,7 @@ export function LeadCrawlerSection() {
                 <span className="text-muted-foreground">برای نمایش شماره‌های شیپور، در همین مرورگر وارد حساب شیپور شوید و دوباره «بررسی اتصال» را بزنید.</span>
               )}
             </div>
-            {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه (نسخه ۱.۲.۰) را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
+            {!divarSessionDetected && <p className="text-[11px] text-amber-600">افزونه (نسخه ۱.۳.۰) را نصب کنید و در همین مرورگر وارد حساب دیوار شوید. وجود کوکی به‌تنهایی اعتبار نشست را تضمین نمی‌کند.</p>}
             {divarSessionDetected && divarSessionExpired && (
               <p className="text-[11px] font-bold text-red-600">نشست دیوار منقضی شده است؛ در مرورگر وارد حساب دیوار شوید، سپس «اتصال حساب دیوار» را دوباره بزنید.</p>
             )}
@@ -803,7 +883,7 @@ export function LeadCrawlerSection() {
             <details className="text-[11px] text-muted-foreground">
               <summary className="cursor-pointer font-bold">راهنمای نصب افزونه Chrome</summary>
               <ol className="list-decimal pr-5 mt-2 space-y-1">
-                <li>پوشه افزونه را از Repository دریافت کنید (نسخه ۱.۲.۰ یا جدیدتر).</li>
+                <li>پوشه افزونه را از Repository دریافت کنید (نسخه ۱.۳.۰ یا جدیدتر).</li>
                 <li>در <code>chrome://extensions</code> گزینه Developer mode را روشن کنید.</li>
                 <li>روی Load unpacked بزنید و پوشه <code>extension/divar-session-bridge</code> را انتخاب کنید.</li>
                 <li>به دیوار و شیپور وارد شوید و سپس «اتصال حساب دیوار» را بزنید.</li>
@@ -823,6 +903,50 @@ export function LeadCrawlerSection() {
             <p className="text-[10px] leading-5 text-muted-foreground">
               شیپور شماره کامل را فقط به کاربران واردشده نمایش می‌دهد؛ در همین مرورگر وارد حساب شیپور شوید و اجرا را از همین صفحه آغاز کنید تا نشست به‌صورت امن استفاده شود (بدون ذخیره کوکی). بدون نشست، آگهی‌ها با شماره ماسک ثبت می‌شوند.
             </p>
+            <div className="rounded-xl border bg-background p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <Stethoscope className="h-3.5 w-3.5 text-primary" /> تشخیص دستی تماس شیپور (تب مخفی)
+              </div>
+              <p className="text-[10px] leading-5 text-muted-foreground">
+                لینک یک آگهی شیپور را که در مرورگر خودتان می‌توانید باز کنید وارد کنید؛ افزونه همان صفحه را در یک تب مخفی واقعی باز می‌کند، دکمه نمایش را می‌زند و شماره را می‌خواند. اگر شماره نیامد، دلیل دقیق همین‌جا نمایش داده می‌شود.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  value={sheypoorDiagInput}
+                  onChange={(e) => setSheypoorDiagInput(e.target.value.trim())}
+                  placeholder="مثل: https://www.sheypoor.com/v/…html یا فقط شناسه آگهی"
+                  className="h-9 min-w-56 flex-1 font-mono text-xs"
+                  dir="ltr"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={sheypoorDiagInput.trim().length < 3 || sheypoorDiagM.isPending}
+                  onClick={() => sheypoorDiagM.mutate()}
+                >
+                  {sheypoorDiagM.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="ml-1 h-3.5 w-3.5" />}
+                  خواندن شماره از مرورگر
+                </Button>
+              </div>
+              {sheypoorDiag && (
+                <div className="space-y-1 rounded-lg border p-2.5 text-[11px]">
+                  {sheypoorDiag.phones.length > 0 ? (
+                    <>
+                      <div className="font-bold text-emerald-600">شماره تماس این آگهی (خوانده‌شده از مرورگر شما):</div>
+                      <div className="font-mono text-[13px] font-bold text-emerald-600" dir="ltr">
+                        {sheypoorDiag.phones.join(" ، ")}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="font-bold text-amber-600">شماره‌ای پیدا نشد — {sheypoorReasonFa(sheypoorDiag.reason)}</div>
+                  )}
+                  <div className="font-mono text-[10px] text-muted-foreground truncate" dir="ltr">{sheypoorDiag.url}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    اگر دلیل آن «ورود به حساب شیپور» است، در همین مرورگر وارد حساب شیپور شوید و دوباره امتحان کنید.
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

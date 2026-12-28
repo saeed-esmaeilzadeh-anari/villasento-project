@@ -9,7 +9,20 @@ const LOCAL_DEV_ORIGINS = new Set([
 ]);
 const PRODUCTION_API = "https://www.vilasento.ir";
 const ALLOWED_COOKIE_NAMES = new Set(["token", "did", "sAccessToken", "sFrontToken", "player_id"]);
-const hasAuthCookie = (value) => /(?:^|; )(?:token|sAccessToken|sFrontToken)=/.test(value);
+
+/** Decode a JWT payload expiry (unix seconds) WITHOUT exposing the token. */
+function decodeJwtExp(jwt) {
+  try {
+    const part = String(jwt || "").split(".")[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = JSON.parse(atob(padded));
+    return Number.isFinite(json?.exp) ? Number(json.exp) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Resolve the API origin from the actual content-script sender, never from
@@ -33,9 +46,29 @@ function resolveApiOrigin(sender) {
 async function getDivarCookieHeader() {
   const cookies = await chrome.cookies.getAll({ domain: "divar.ir" });
   return cookies
-    .filter((cookie) => ALLOWED_COOKIE_NAMES.has(cookie.name) && cookie.value && !/[\r\n;]/.test(cookie.value))
+    .filter((cookie) => ALLOWED_COOKIE_NAMES.has(cookie.name) && cookie.value && ![\r\n;].test(cookie.value))
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
+}
+
+/**
+ * Session snapshot for PING/CONNECT. Returns ONLY presence/expiry flags —
+ * never cookie values, JWTs or other secret material (the reply goes to page JS).
+ * `token` (current Divar web session) is preferred over `sAccessToken`.
+ */
+async function getDivarSessionInfo() {
+  const header = await getDivarCookieHeader();
+  const authValue =
+    /(?:^|; )token=([^;]*)/.exec(header)?.[1] ||
+    /(?:^|; )sAccessToken=([^;]*)/.exec(header)?.[1] ||
+    "";
+  const exp = decodeJwtExp(authValue);
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    sessionDetected: Boolean(authValue),
+    sessionExpiresInSeconds: exp != null ? exp - now : null,
+    sessionExpired: exp != null && exp <= now,
+  };
 }
 
 async function sendRun(intentId, apiOrigin) {
@@ -56,8 +89,10 @@ async function sendRun(intentId, apiOrigin) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return { ok: false, error: data?.error || data?.message || "اتصال به ویلاسنتو ناموفق بود." };
-    const manifest = data?.data || data?.result || data;
-    return { ok: true, result: { runId: manifest?.id || null } };
+    const payload = data?.data || data?.result || data;
+    const manifest = payload?.manifest || payload;
+    const diagnostic = payload?.diagnostic || null; // single-ad diagnostic passthrough
+    return { ok: true, result: { runId: manifest?.id || null, diagnostic } };
   } catch {
     return { ok: false, error: "ارتباط امن با ویلاسنتو برقرار نشد." };
   } finally {
@@ -76,13 +111,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "PING") {
       const { enabled } = await chrome.storage.session.get("enabled");
       if (!enabled) return { ok: true, result: { enabled: false, sessionDetected: false } };
-      const cookie = await getDivarCookieHeader();
-      return { ok: true, result: { enabled: true, sessionDetected: hasAuthCookie(cookie) } };
+      const info = await getDivarSessionInfo();
+      return { ok: true, result: { enabled: true, ...info } };
     }
     if (message.type === "CONNECT") {
       await chrome.storage.session.set({ enabled: true });
-      const cookie = await getDivarCookieHeader();
-      return { ok: true, result: { enabled: true, sessionDetected: hasAuthCookie(cookie) } };
+      const info = await getDivarSessionInfo();
+      return { ok: true, result: { enabled: true, ...info } };
     }
     if (message.type === "DISCONNECT") {
       await chrome.storage.session.set({ enabled: false });

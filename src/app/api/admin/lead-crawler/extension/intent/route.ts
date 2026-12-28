@@ -55,7 +55,9 @@ export const POST = handler(async (req: Request): Promise<NextResponse> => {
   const user = await requireRole();
   await limitOrThrow("lead-crawler-run:" + user.id, 4, 60 * 60_000, "سقف اجرای خزنده: ۴ بار در هر ساعت. بین اجراها صبر کنید.");
   const body = await parseBody(req, z.object({
-    source: z.enum(["divar", "both"]),
+    // "sheypoor" is allowed so the extension relays the Sheypoor session too;
+    // sheypoor-only runs do not need a Divar session.
+    source: z.enum(["divar", "both", "sheypoor"]),
     city: z.string().trim().min(2).max(80),
     category: z.string().trim().min(2).max(60),
     maxItems: z.number().int().min(1).max(120).optional(),

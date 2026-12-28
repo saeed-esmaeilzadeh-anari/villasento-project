@@ -13,7 +13,8 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     const message = event.data;
-    if (!message || message.channel !== CHANNEL || !["PING", "CONNECT", "DISCONNECT", "RUN"].includes(message.type)) return;
+    if (!message || message.channel !== CHANNEL) return;
+    if (!["PING", "CONNECT", "DISCONNECT", "RUN", "CONTACT_FETCH"].includes(message.type)) return;
 
     chrome.runtime.sendMessage({ channel: CHANNEL, ...message }, (response) => {
       const error = chrome.runtime.lastError;

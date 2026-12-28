@@ -42,8 +42,11 @@ jobs:
         run: node scripts/lead-crawler/test-sheypoor-detail.mjs
       - name: Run crawler manifest atomic-write regression tests
         run: node scripts/lead-crawler/test-atomic-file.mjs
+      - name: Verify npm lockfile
+        run: node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); const l=JSON.parse(fs.readFileSync('package-lock.json','utf8')); if (!l.lockfileVersion || l.lockfileVersion < 1) throw new Error('Invalid npm lockfileVersion'); if (l.packages?.['']?.name !== p.name || l.packages?.['']?.version !== p.version) throw new Error('package.json and package-lock.json root metadata differ'); console.log('Valid npm lockfile v' + l.lockfileVersion)"
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
+        working-directory: ${{ github.workspace }}
       - name: Run lead crawler admin integration regressions
         run: npm run test:lead-crawler-admin
       - name: Run financial integration source guards

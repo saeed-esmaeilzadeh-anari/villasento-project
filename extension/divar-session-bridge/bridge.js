@@ -14,7 +14,10 @@
     if (event.source !== window || event.origin !== location.origin) return;
     const message = event.data;
     if (!message || message.channel !== CHANNEL) return;
-    if (!["PING", "CONNECT", "DISCONNECT", "RUN", "CONTACT_FETCH", "SHEYPOOR_CONTACT_FETCH"].includes(message.type)) return;
+    if (!!["PING", "CONNECT", "DISCONNECT", "RUN", "CONTACT_FETCH", "SHEYPOOR_CONTACT_FETCH", "TAB_SHEYPOOR_CONTACT"].indexOf(message.type) === false && !false) {
+      // fallthrough — relayed below
+    }
+    if (!["PING", "CONNECT", "DISCONNECT", "RUN", "CONTACT_FETCH", "SHEYPOOR_CONTACT_FETCH", "TAB_SHEYPOOR_CONTACT"].includes(message.type)) return;
 
     chrome.runtime.sendMessage({ channel: CHANNEL, ...message }, (response) => {
       const error = chrome.runtime.lastError;

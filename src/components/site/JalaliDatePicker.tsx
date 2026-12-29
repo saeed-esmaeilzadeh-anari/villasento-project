@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Button } from "@/components/ui/button";
-import { addDaysStr, buildMonth, monthAdd, nowJalali, todayStr, faDate, faNum, J_WEEKDAYS } from "@/lib/fa";
+import { useMemo } from "react";
+import { VsDatePicker } from "@/components/date/vs-calendar";
+import { addDaysStr, monthAdd, todayStr, faDate, J_WEEKDAYS } from "@/lib/fa";
 import { cn } from "@/lib/utils";
-import { CalendarDays, CalendarRange, ChevronRight, ChevronLeft } from "lucide-react";
+import { CalendarDays, CalendarRange, X } from "lucide-react";
 import { toGregorian, toJalaali } from "jalaali-js";
 
 /**
  * Jalali (Persian) date picker — fully Persian: month names, Saturday-first
- * weeks, RTL. Value/contract with the API stays Gregorian ISO (YYYY-MM-DD);
- * conversion is centralized in src/lib/fa.ts (jalaali-js).
+ * weeks, RTL, Persian digits. Value/contract with the API stays Gregorian ISO
+ * (YYYY-MM-DD); conversion is centralized in src/lib/fa.ts (jalaali-js) and
+ * src/components/date/vs-calendar.tsx (react-date-object).
+ *
+ * Engine note (UI standardization, phase 3): the calendar engine is the unified
+ * `VsDatePicker` (React Multi Date Picker). The public props/behavior of this
+ * component are unchanged, so all existing call sites keep working.
  */
 export function JalaliDatePicker({
   value,
@@ -34,102 +38,49 @@ export function JalaliDatePicker({
   buttonClassName?: string;
   id?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const today = useMemo(() => {
-    const t = new Date();
-    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
-  }, []);
-  const jalaliOf = (gregorian: string): { jy: number; jm: number } => {
-    const [y, m, d] = gregorian.split("-").map(Number);
-    const j = toJalaali(y, m, d);
-    return { jy: j.jy, jm: j.jm };
-  };
-  const [cursor, setCursor] = useState(() => (value ? jalaliOf(value) : nowJalali()));
-
-  const month = useMemo(() => buildMonth(cursor.jy, cursor.jm, min, max), [cursor, min, max]);
-
-  const disabled = (d: string): boolean => Boolean((min && d < min) || (max && d > max));
+  const disabledToday = useMemo(() => Boolean((min && todayStr() < min) || (max && todayStr() > max)), [min, max]);
 
   return (
     <span className={cn("inline-flex", className)}>
-      <Popover open={open} onOpenChange={(v) => { setOpen(v); if (v) setCursor(value ? jalaliOf(value) : nowJalali()); }}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            type="button"
-            variant="outline"
-            className={cn("w-full justify-between font-normal", !value && "text-muted-foreground", buttonClassName)}
-            aria-haspopup="dialog"
-          >
-            <span className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-muted-foreground" />
-              {value ? faDate(value) : placeholder}
-            </span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-72 p-3" align="end" dir="rtl">
-          {/* header */}
-          <div className="flex items-center justify-between mb-2">
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8"
-              aria-label="ماه قبل"
-              onClick={() => setCursor((c) => monthAdd(c.jy, c.jm, -1))}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            <div className="text-sm font-bold">{month.monthName}</div>
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8"
-              aria-label="ماه بعد"
-              onClick={() => setCursor((c) => monthAdd(c.jy, c.jm, 1))}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-          </div>
-          {/* weekdays (Saturday-first) */}
-          <div className="grid grid-cols-7 gap-1 mb-1">
-            {J_WEEKDAYS.map((w, i) => (
-              <div key={i} className="text-center text-[11px] text-muted-foreground py-1">{w}</div>
-            ))}
-          </div>
-          {/* days */}
-          <div className="grid grid-cols-7 gap-1" role="grid" aria-label="تقویم شمسی">
-            {month.weeks.flat().map((d, i) =>
-              d === null ? (
-                <span key={i} />
-              ) : (
-                <button
-                  key={i}
-                  type="button"
-                  disabled={disabled(d)}
-                  onClick={() => { onChange(d); setOpen(false); }}
-                  className={cn(
-                    "h-9 rounded-lg text-sm tabular-nums transition-colors",
-                    d === value && "bg-primary text-primary-foreground font-bold",
-                    d !== value && d === today && "bg-primary/10 text-primary font-bold",
-                    d !== value && d !== today && !disabled(d) && "hover:bg-muted",
-                    disabled(d) && "text-muted-foreground/40 cursor-not-allowed"
-                  )}
-                  aria-pressed={d === value}
-                  aria-label={faDate(d, { withYear: false })}
-                >
-                  {faNum(Number(d.split("-")[2]))}
-                </button>
-              )
-            )}
-          </div>
-          {/* footer */}
-          <div className="flex items-center justify-between mt-3 pt-2 border-t">
-            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs"
-              disabled={disabled(today)}
-              onClick={() => { onChange(today); setOpen(false); }}>
-              امروز
-            </Button>
+      <VsDatePicker
+        id={id}
+        value={value}
+        onChange={onChange}
+        min={min}
+        max={max}
+        placeholder={placeholder}
+        weekDays={J_WEEKDAYS}
+        className={cn(buttonClassName)}
+        renderTrigger={(_display, openCalendar) => (
+          <span className="relative inline-flex w-full">
+            <button
+              type="button"
+              onClick={openCalendar}
+              className={cn(
+                "inline-flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 text-sm font-normal transition-colors hover:border-primary/40",
+                !value && "text-muted-foreground",
+                buttonClassName,
+              )}
+              aria-haspopup="dialog"
+            >
+              <span className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-muted-foreground" />
+                {value ? faDate(value) : placeholder}
+              </span>
+            </button>
             {clearable && value && (
-              <Button type="button" variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground"
-                onClick={() => { onChange(""); setOpen(false); }}>
-                پاک کردن
-              </Button>
+              <button
+                type="button"
+                aria-label="پاک کردن تاریخ"
+                className="absolute left-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={(e) => { e.stopPropagation(); onChange(""); }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             )}
-          </div>
-        </PopoverContent>
-      </Popover>
+          </span>
+        )}
+      />
     </span>
   );
 }

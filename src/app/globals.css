@@ -1950,3 +1950,163 @@ body {
   background: color-mix(in srgb, var(--card) 97%, var(--primary) 3%);
 }
 
+
+/* ────────────────────────────────────────────────────────────────────────────
+   VsCalendar — تقویم یکپارچه ویلاسنتو بر پایه React Multi Date Picker
+   هماهنگ با توکن‌های shadcn: روشن/تاریک، پالت کاربر (--user-primary) و
+   شعاع تنظیم‌پذیر (--radius) را خودکار رعایت می‌کند. جایگزین استایل پیش‌فرض
+   آبی RMDP؛ فقط داخل محدوده .vs-rmdp اعمال می‌شود.
+   ──────────────────────────────────────────────────────────────────────────── */
+.vs-rmdp.rmdp-wrapper,
+.vs-rmdp .rmdp-wrapper {
+  background-color: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: var(--vs-shadow-raised, 0 8px 24px rgb(0 0 0 / 0.14));
+  border-radius: var(--radius);
+  direction: rtl;
+  font-family: inherit;
+  color: var(--foreground);
+}
+
+.vs-rmdp .rmdp-calendar {
+  padding: 0.25rem;
+}
+
+.vs-rmdp .rmdp-day-picker {
+  padding: 0.25rem;
+}
+
+/* هدر ماه/سال */
+.vs-rmdp .rmdp-header { padding: 0.5rem 0 0.6rem; }
+.vs-rmdp .rmdp-header-values { color: var(--foreground); font-weight: 800; font-size: 0.8rem; }
+.vs-rmdp .rmdp-header-values span { color: var(--foreground); }
+.vs-rmdp.rmdp-wrapper .rmdp-month-picker,
+.vs-rmdp.rmdp-wrapper .rmdp-year-picker,
+.vs-rmdp .rmdp-month-picker,
+.vs-rmdp .rmdp-year-picker {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  box-shadow: var(--vs-shadow-raised, 0 8px 24px rgb(0 0 0 / 0.12));
+}
+
+/* فلش‌های ناوبری */
+.vs-rmdp .rmdp-arrow-container {
+  border-radius: calc(var(--radius) * 0.55);
+  width: 1.75rem;
+  height: 1.75rem;
+  transition: background-color 0.15s ease;
+}
+.vs-rmdp .rmdp-arrow-container:hover {
+  background-color: var(--muted);
+  box-shadow: none;
+}
+.vs-rmdp .rmdp-arrow-container.rmdp-disabled,
+.vs-rmdp .rmdp-arrow-container.rmdp-disabled:hover {
+  background-color: transparent;
+  opacity: 0.35;
+}
+.vs-rmdp .rmdp-arrow { border-color: var(--muted-foreground); }
+
+/* سطر روزهای هفته */
+.vs-rmdp .rmdp-week-day {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  width: 2.25rem;
+  height: 1.75rem;
+}
+
+/* روزها — قرص (span) با توکن‌های تم */
+.vs-rmdp .rmdp-day {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--foreground);
+}
+.vs-rmdp .rmdp-day span,
+.vs-rmdp .rmdp-week-day {
+  font-family: inherit;
+}
+.vs-rmdp .rmdp-day span {
+  border-radius: calc(var(--radius) * 0.7);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.vs-rmdp .rmdp-day:not(.rmdp-disabled):not(.rmdp-deactive):hover span {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: none;
+}
+
+/* انتخاب‌شده: primary پرکاربرد — با رنگ کاربر قابل تنظیم */
+.vs-rmdp .rmdp-day.rmdp-selected span {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 800;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+.vs-rmdp .rmdp-day.rmdp-deactive.rmdp-selected span {
+  background-color: color-mix(in srgb, var(--primary) 55%, var(--muted));
+  box-shadow: none;
+}
+
+/* امروز — حلقه ظریف به‌جای رنگ زمینه آبی پیش‌فرض */
+.vs-rmdp .rmdp-day.rmdp-today span {
+  background-color: transparent;
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 55%, transparent);
+  font-weight: 800;
+}
+.vs-rmdp .rmdp-day.rmdp-today.rmdp-selected span {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+/* روزهای خارج از ماه و غیرفعال */
+.vs-rmdp .rmdp-day.rmdp-deactive,
+.vs-rmdp .rmdp-day.rmdp-disabled {
+  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+.vs-rmdp .rmdp-day.rmdp-disabled span { text-decoration: none; }
+
+/* حالت بازه (range) */
+.vs-rmdp .rmdp-day.rmdp-range,
+.vs-rmdp .rmdp-day.rmdp-range span {
+  background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--foreground);
+  box-shadow: none;
+  border-radius: 0;
+}
+.vs-rmdp .rmdp-day.rmdp-range.rmdp-selected span,
+.vs-rmdp .rmdp-day.rmdp-range.start span,
+.vs-rmdp .rmdp-day.rmdp-range.end span {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.vs-rmdp .rmdp-day.rmdp-range-hover span,
+.vs-rmdp .rmdp-day.rmdp-range-hover {
+  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+/* فوکوس کیبورد (پیمایش با کلیدهای جهت RMDP) */
+.vs-rmdp .rmdp-calendar :focus {
+  outline: 2px solid color-mix(in srgb, var(--ring) 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* نسخه میلادی (mode="en") — چپ‌چین طبیعی */
+.vs-rmdp[dir="ltr"] .rmdp-wrapper { direction: ltr; }
+
+/* فلش پوپر هم‌راستا با تم */
+.ep-arrow.vs-rmdp,
+.ep-arrow.vs-rmdp::after {
+  background-color: var(--popover);
+  border-color: var(--border);
+}
+.ep-arrow.vs-rmdp.ep-shadow {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+}

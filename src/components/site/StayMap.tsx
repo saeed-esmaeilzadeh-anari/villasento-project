@@ -376,6 +376,20 @@ export function StayMap({
     }, () => undefined, { timeout: 5000 });
   };
 
+  const zoomIn = () => apiRef.current?.map.zoomIn({ duration: 250 });
+  const zoomOut = () => apiRef.current?.map.zoomOut({ duration: 250 });
+
+  /** «N اقامتگاه» — دکمه ججیگا: جاگذاری همه اقامتگاه‌ها در کادر نقشه */
+  const fitAllPins = () => {
+    const { map } = apiRef.current ?? {};
+    if (!map) return;
+    const b = boundsOfPins(pinsRef.current) ?? STAY_FALLBACK_BBOX;
+    map.fitBounds(
+      [[b.minLng, b.minLat], [b.maxLng, b.maxLat]],
+      { padding: { top: 60, bottom: 60, left: 60, right: 60 }, duration: 450, maxZoom: 14 }
+    );
+  };
+
   return (
     <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready}>
       <MapLibreMap
@@ -412,12 +426,26 @@ export function StayMap({
         <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={backToArea} aria-label="بازگشت به محدوده" title="بازگشت به محدوده جاده سنتو">
           <LocateFixed className="h-4 w-4" />
         </Button>
+        {/* بزرگ‌نمایی/کوچک‌نمایی مثل ججیگا */}
+        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={zoomIn} aria-label="بزرگ‌نمایی نقشه">
+          <Plus className="h-4 w-4" />
+        </Button>
+        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={zoomOut} aria-label="کوچک‌نمایی نقشه">
+          <Minus className="h-4 w-4" />
+        </Button>
       </div>
 
       {ready && pins.length > 0 && (
-        <div className="absolute bottom-2 right-2 z-[500] rounded-full bg-black/60 backdrop-blur text-white text-[11px] font-bold px-3 py-1 pointer-events-none" dir="rtl">
-          {faNum(pins.length)} اقامتگاه روی نقشه
-        </div>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); fitAllPins(); }}
+          className="absolute bottom-3 right-3 z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
+          dir="rtl"
+          aria-label={`نمایش همه ${pins.length} اقامتگاه در کادر نقشه`}
+          title="نمایش همه اقامتگاه‌ها روی نقشه"
+        >
+          {faNum(pins.length)} اقامتگاه
+        </button>
       )}
       {ready && pins.length === 0 && (
         <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[500] rounded-xl bg-white/95 dark:bg-card/95 shadow-lg border text-center text-xs font-bold text-muted-foreground px-4 py-3 pointer-events-none" dir="rtl">

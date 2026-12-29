@@ -6,7 +6,7 @@ const root = new URL("../", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
 
 const manifest = JSON.parse(await read("extension/divar-session-bridge/manifest.json"));
-assert.equal(manifest.version, "1.2.0");
+assert.equal(manifest.version, "1.3.0");
 for (const permission of ["tabs", "scripting"]) {
   assert.ok(manifest.permissions.includes(permission), `permission includes ${permission}`);
 }
@@ -65,6 +65,7 @@ assert.equal(unsupportedBridge.handlers.message, undefined, "unsupported local p
 let storedEnabled = true;
 const fetchCalls = [];
 let messageListener;
+const runPayload = { data: { id: "run-test" } };
 const context = {
   URL,
   Set,
@@ -91,7 +92,7 @@ const context = {
   },
   fetch: async (url, options) => {
     fetchCalls.push({ url, options });
-    return { ok: true, json: async () => ({ data: { id: "run-test" } }) };
+    return { ok: true, json: async () => runPayload };
   }
 };
 

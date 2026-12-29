@@ -128,7 +128,7 @@ export function MarketingDashboard({ initialSection }: { initialSection?: string
           {active === "overview" && <OverviewSection isSuper={isSuper} />}
           {active === "leads" && <LeadsSection />}
           {active === "sources" && <SourcesSection />}
-          {active === "campaigns" && <CampaignsSection />}
+          {active === "campaigns" && <CampaignsSection isSuper={isSuper} />}
           {active === "templates" && <TemplatesSection />}
           {active === "providers" && <ProvidersSection />}
           {active === "consent" && <ConsentSection />}

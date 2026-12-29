@@ -7,7 +7,10 @@ import { api } from "@/lib/api";
 import { faDateTime, money, faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 type GatewayStatus = { mode: "sandbox" | "production"; enabled: boolean; sandboxAllowed: boolean; sandboxConfigured: boolean; productionConfigured: boolean };
 
@@ -27,15 +30,20 @@ type FinanceData = {
   accountingNote: string;
 };
 
+type WalletStatusTarget = { walletId: string; userName: string; userPhone: string; currentStatus: string; next: "ACTIVE" | "SUSPENDED" };
+
 export function FinanceSection() {
   const [search, setSearch] = useState("");
   const [targetUserId, setTargetUserId] = useState("");
   const [amount, setAmount] = useState("");
   const [direction, setDirection] = useState<"CREDIT" | "DEBIT">("CREDIT");
   const [reason, setReason] = useState("");
+  const [confirmAdjust, setConfirmAdjust] = useState(false);
   const [refundPayment, setRefundPayment] = useState<FinanceData["payments"][number] | null>(null);
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
+  const [walletStatusTarget, setWalletStatusTarget] = useState<WalletStatusTarget | null>(null);
+  const [walletStatusReason, setWalletStatusReason] = useState("");
   const queryClient = useQueryClient();
   const gatewayQuery = useQuery({ queryKey: ["admin-payment-gateway"], queryFn: () => api.get<GatewayStatus>("/api/admin/payment-gateway"), retry: 1 });
   const query = useQuery({
@@ -49,7 +57,7 @@ export function FinanceSection() {
       action: "adjust", userId: targetUserId, amount: Number(amount), direction, reason,
       idempotencyKey: crypto.randomUUID(),
     }),
-    onSuccess: () => { toast.success("اصلاح موجودی ثبت شد"); setAmount(""); setReason(""); refresh(); },
+    onSuccess: () => { toast.success("اصلاح موجودی ثبت شد"); setAmount(""); setReason(""); setConfirmAdjust(false); refresh(); },
     onError: (error) => toast.error((error as Error).message),
   });
   const refund = useMutation({
@@ -62,7 +70,7 @@ export function FinanceSection() {
   });
   const walletStatus = useMutation({
     mutationFn: (input: { walletId: string; status: "ACTIVE" | "SUSPENDED"; reason: string }) => api.post("/api/admin/finance", { action: "wallet-status", ...input }),
-    onSuccess: () => { toast.success("وضعیت کیف پول تغییر کرد"); refresh(); },
+    onSuccess: () => { toast.success("وضعیت کیف پول تغییر کرد"); setWalletStatusTarget(null); setWalletStatusReason(""); refresh(); },
     onError: (error) => toast.error((error as Error).message),
   });
   const reconcile = useMutation({
@@ -74,6 +82,12 @@ export function FinanceSection() {
     onError: (error) => toast.error((error as Error).message),
   });
   const data = query.data;
+
+  // داده واقعی موجودی کاربر انتخاب‌شده — بدون محاسبه فرضی
+  const selectedWallet = data?.wallets.find((w) => w.userId === targetUserId);
+  const adjustValid = Boolean(
+    targetUserId && Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && reason.trim().length >= 5,
+  );
 
   return (
     <section className="space-y-5" dir="rtl">
@@ -101,8 +115,24 @@ export function FinanceSection() {
         </span>
       </div>}
 
+      {/* E: چهار وضعیت مستقل — خطا با دکمه تلاش مجدد، هرگز به «خالی» تبدیل نمی‌شود */}
       {query.isLoading ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/40" /> :
-       query.isError ? <div className="rounded-xl border border-destructive/30 p-4 text-sm">دریافت گزارش مالی ناموفق بود.</div> : data && <>
+       query.isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">دریافت گزارش مالی ناموفق بود</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">
+                {query.error instanceof Error ? query.error.message : "خطای نامشخص"} — گزارش مالی داده حساسی است؛ بدون دریافت موفق، هیچ عددی نمایش داده نمی‌شود.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              <RefreshCcw className={cn("h-3.5 w-3.5", query.isFetching && "animate-spin")} /> تلاش مجدد
+            </Button>
+          </div>
+        </div>
+      ) : data && <>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric title="کل موجودی کیف پول کاربران" value={money(data.summary.walletLiability) + " تومان"} icon={<Wallet className="h-4 w-4" />} />
           <Metric title="حجم پرداخت‌های موفق" value={money(data.summary.successfulPaymentVolume) + " تومان"} icon={<Receipt className="h-4 w-4" />} />
@@ -117,25 +147,26 @@ export function FinanceSection() {
         <div className="rounded-2xl border bg-card p-5">
           <h3 className="mb-3 text-sm font-black">اصلاح موجودی کیف پول</h3>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={targetUserId} onChange={e => setTargetUserId(e.target.value)}>
+            <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={targetUserId} onChange={e => setTargetUserId(e.target.value)} aria-label="انتخاب کاربر">
               <option value="">انتخاب کاربر</option>
               {data.wallets.map(w => <option key={w.userId} value={w.userId}>{w.user.fullName || w.user.phone} — {money(w.balance)} تومان</option>)}
             </select>
-            <Input type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="مبلغ به تومان" />
-            <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={direction} onChange={e => setDirection(e.target.value as "CREDIT" | "DEBIT")}>
+            <Input type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="مبلغ به تومان" aria-label="مبلغ اصلاح موجودی به تومان" />
+            <select className="h-10 rounded-lg border bg-background px-3 text-sm" value={direction} onChange={e => setDirection(e.target.value as "CREDIT" | "DEBIT")} aria-label="نوع عملیات">
               <option value="CREDIT">افزایش موجودی</option><option value="DEBIT">کاهش موجودی</option>
             </select>
-            <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="دلیل اجباری اصلاح موجودی" maxLength={500} />
+            <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="دلیل اجباری اصلاح موجودی" maxLength={500} aria-label="دلیل اصلاح موجودی" />
           </div>
-          <Button className="mt-3" size="sm" disabled={!targetUserId || !Number.isSafeInteger(Number(amount)) || Number(amount) <= 0 || reason.trim().length < 5 || adjust.isPending} onClick={() => adjust.mutate()}>
-            {adjust.isPending ? "در حال ثبت..." : "ثبت سند اصلاح موجودی"}
+          <Button className="mt-3" size="sm" disabled={!adjustValid || adjust.isPending} onClick={() => setConfirmAdjust(true)}>
+            {adjust.isPending ? "در حال ثبت..." : "بررسی و ثبت سند اصلاح موجودی"}
           </Button>
+          {amount && !Number.isSafeInteger(Number(amount)) && <p className="mt-2 text-xs text-destructive">مبلغ باید عدد صحیح باشد.</p>}
         </div>
 
         <div className="rounded-2xl border bg-card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-black">کیف پول کاربران</h3>
-            <Input className="max-w-xs" value={search} onChange={e => setSearch(e.target.value)} placeholder="جستجو بر اساس نام یا موبایل..." />
+            <Input className="max-w-xs" value={search} onChange={e => setSearch(e.target.value)} placeholder="جستجو بر اساس نام یا موبایل..." aria-label="جستجوی کیف پول کاربران" />
           </div>
           <div className="space-y-2">
             {data.wallets.map(w => (
@@ -145,8 +176,8 @@ export function FinanceSection() {
                   <div className="text-left"><div className="text-sm font-black">{money(w.balance)} تومان</div><div className="text-[10px] text-muted-foreground">{w.status === "ACTIVE" ? "فعال" : w.status}</div></div>
                   <Button size="sm" variant="outline" disabled={walletStatus.isPending} onClick={() => {
                     const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
-                    const why = window.prompt(next === "SUSPENDED" ? "دلیل تعلیق کیف پول را وارد کنید:" : "دلیل فعال‌سازی مجدد کیف پول را وارد کنید:");
-                    if (why && why.trim().length >= 5) walletStatus.mutate({ walletId: w.id, status: next, reason: why.trim() });
+                    setWalletStatusTarget({ walletId: w.id, userName: w.user.fullName || "کاربر بدون نام", userPhone: w.user.phone, currentStatus: w.status, next });
+                    setWalletStatusReason("");
                   }}>
                     {w.status === "ACTIVE" ? <><Ban className="h-3.5 w-3.5" /> تعلیق</> : <><Unlock className="h-3.5 w-3.5" /> فعال‌سازی</>}
                   </Button>
@@ -170,7 +201,7 @@ export function FinanceSection() {
                 <div className="flex items-center gap-3">
                   <div className="text-left"><div className="text-sm font-black">{money(p.amount)} تومان</div><div className="text-[10px] text-muted-foreground">{p.status === "SANDBOX_SUCCESS" ? "موفق آزمایشی · بدون ثبت مالی" : p.status}</div></div>
                   {p.purpose === "BOOKING" && ["SUCCESS", "PARTIALLY_REFUNDED"].includes(p.status) && p.refundedAmount < p.amount && (
-                    <Button size="sm" variant="outline" onClick={() => { setRefundPayment(p); setRefundAmount(String(p.amount - p.refundedAmount)); }}>
+                    <Button size="sm" variant="outline" onClick={() => { setRefundPayment(p); setRefundAmount(String(p.amount - p.refundedAmount)); setRefundReason(""); }}>
                       بازپرداخت به کیف پول
                     </Button>
                   )}
@@ -182,22 +213,108 @@ export function FinanceSection() {
         </div>
        </>}
 
-      {refundPayment && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="بازپرداخت به کیف پول">
-          <div className="w-full max-w-md space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-            <h3 className="font-black">بازپرداخت به کیف پول کاربر</h3>
-            <p className="text-xs text-muted-foreground">تراکنش {refundPayment.id} — حداکثر مبلغ قابل بازپرداخت: {money(refundPayment.amount - refundPayment.refundedAmount)} تومان</p>
-            <Input type="number" min="1" max={refundPayment.amount - refundPayment.refundedAmount} value={refundAmount} onChange={e => setRefundAmount(e.target.value)} placeholder="مبلغ بازپرداخت" />
-            <Input value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder="دلیل بازپرداخت (اجباری)" maxLength={500} />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setRefundPayment(null)}>انصراف</Button>
-              <Button type="button" disabled={!Number.isSafeInteger(Number(refundAmount)) || Number(refundAmount) <= 0 || Number(refundAmount) > refundPayment.amount - refundPayment.refundedAmount || refundReason.trim().length < 5 || refund.isPending} onClick={() => refund.mutate()}>
-                {refund.isPending ? "در حال ثبت..." : "ثبت بازپرداخت"}
-              </Button>
+      {/* E3: مرحله تأیید اصلاح موجودی — نمایش اطلاعات واقعی و ارسال یک‌باره درخواست */}
+      <Dialog open={confirmAdjust} onOpenChange={(v) => !v && setConfirmAdjust(false)}>
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>تأیید اصلاح موجودی کیف پول</DialogTitle>
+            <DialogDescription>پیش از ثبت سند نهایی، اطلاعات را بررسی کنید. این عملیات در دفترکل ثبت می‌شود.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-xs leading-6">
+            <div className="flex justify-between"><span className="text-muted-foreground">کاربر</span><span className="font-bold">{selectedWallet ? `${selectedWallet.user.fullName || "کاربر بدون نام"} — ${faNum(selectedWallet.user.phone)}` : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">موجودی فعلی</span><span className="font-bold tabular-nums">{selectedWallet ? `${money(selectedWallet.balance)} تومان` : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">نوع عملیات</span><span className={cn("font-bold", direction === "CREDIT" ? "text-emerald-600" : "text-destructive")}>{direction === "CREDIT" ? "افزایش موجودی" : "کاهش موجودی"}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">مبلغ</span><span className="font-black tabular-nums">{money(Number(amount) || 0)} تومان</span></div>
+            <div className="flex justify-between gap-3"><span className="text-muted-foreground shrink-0">دلیل</span><span className="font-bold text-left">{reason.trim() || "—"}</span></div>
+          </div>
+          {adjust.isError && (
+            <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive" role="alert">
+              ثبت ناموفق بود: {adjust.error instanceof Error ? adjust.error.message : "خطای نامشخص"}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmAdjust(false)}>بازگشت</Button>
+            <Button disabled={adjust.isPending || !adjustValid} onClick={() => adjust.mutate()}>
+              {adjust.isPending ? "در حال ثبت..." : "تأیید نهایی و ثبت"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* E2: بازپرداخت با Dialog استاندارد — Escape/Focus Trap/بازگردانی Focus بر عهده Radix */}
+      <Dialog open={!!refundPayment} onOpenChange={(v) => { if (!v) { setRefundPayment(null); } }}>
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>بازپرداخت به کیف پول کاربر</DialogTitle>
+            <DialogDescription>
+              تراکنش {refundPayment?.id} — حداکثر مبلغ قابل بازپرداخت: {refundPayment ? money(refundPayment.amount - refundPayment.refundedAmount) : "—"} تومان
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="refund-amount">مبلغ بازپرداخت (تومان)</Label>
+              <Input id="refund-amount" type="number" min="1" max={refundPayment ? refundPayment.amount - refundPayment.refundedAmount : undefined} value={refundAmount} onChange={e => setRefundAmount(e.target.value)} aria-label="مبلغ بازپرداخت" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="refund-reason">دلیل بازپرداخت (اجباری)</Label>
+              <Input id="refund-reason" value={refundReason} onChange={e => setRefundReason(e.target.value)} maxLength={500} aria-label="دلیل بازپرداخت" />
+              {refundReason.trim().length > 0 && refundReason.trim().length < 5 && <p className="text-[10px] text-destructive">دلیل باید حداقل ۵ نویسه باشد.</p>}
             </div>
           </div>
-        </div>
-      )}
+          {refund.isError && (
+            <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive" role="alert">
+              ثبت ناموفق بود: {refund.error instanceof Error ? refund.error.message : "خطای نامشخص"}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRefundPayment(null)}>انصراف</Button>
+            <Button
+              disabled={!Number.isSafeInteger(Number(refundAmount)) || Number(refundAmount) <= 0 || (refundPayment ? Number(refundAmount) > refundPayment.amount - refundPayment.refundedAmount : true) || refundReason.trim().length < 5 || refund.isPending}
+              onClick={() => refund.mutate()}
+            >
+              {refund.isPending ? "در حال ثبت..." : "ثبت بازپرداخت"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* E1: تغییر وضعیت کیف پول با Dialog استاندارد — جایگزین window.prompt */}
+      <Dialog open={!!walletStatusTarget} onOpenChange={(v) => { if (!v) { setWalletStatusTarget(null); setWalletStatusReason(""); } }}>
+        <DialogContent dir="rtl" className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {walletStatusTarget?.next === "SUSPENDED" ? <Ban className="h-4 w-4 text-destructive" /> : <Unlock className="h-4 w-4 text-emerald-600" />}
+              {walletStatusTarget?.next === "SUSPENDED" ? "تعلیق کیف پول کاربر" : "فعال‌سازی مجدد کیف پول"}
+            </DialogTitle>
+            <DialogDescription>
+              {walletStatusTarget ? `${walletStatusTarget.userName} — ${faNum(walletStatusTarget.userPhone)} · وضعیت فعلی: ${walletStatusTarget.currentStatus === "ACTIVE" ? "فعال" : "معلق"}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="wallet-status-reason">دلیل این عملیات (اجباری)</Label>
+              <Input id="wallet-status-reason" value={walletStatusReason} onChange={e => setWalletStatusReason(e.target.value)} maxLength={500} placeholder="حداقل ۵ نویسه — در دفترکل ثبت می‌شود" aria-label="دلیل تغییر وضعیت کیف پول" />
+              {walletStatusReason.trim().length > 0 && walletStatusReason.trim().length < 5 && <p className="text-[10px] text-destructive">دلیل باید حداقل ۵ نویسه باشد.</p>}
+              {walletStatusTarget?.next === "SUSPENDED" && <p className="text-[10px] text-muted-foreground">کیف پول معلق، شارژ و پرداخت جدید نمی‌پذیرد.</p>}
+            </div>
+            {walletStatus.isError && (
+              <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive" role="alert">
+                ثبت ناموفق بود: {walletStatus.error instanceof Error ? walletStatus.error.message : "خطای نامشخص"}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setWalletStatusTarget(null); setWalletStatusReason(""); }}>انصراف</Button>
+            <Button
+              variant={walletStatusTarget?.next === "SUSPENDED" ? "destructive" : "default"}
+              disabled={walletStatus.isPending || walletStatusReason.trim().length < 5}
+              onClick={() => walletStatusTarget && walletStatus.mutate({ walletId: walletStatusTarget.walletId, status: walletStatusTarget.next, reason: walletStatusReason.trim() })}
+            >
+              {walletStatus.isPending ? "در حال ثبت..." : walletStatusTarget?.next === "SUSPENDED" ? "تأیید تعلیق" : "تأیید فعال‌سازی"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

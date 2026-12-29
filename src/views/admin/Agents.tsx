@@ -11,8 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { UserPlus, Pencil, Power, Phone, Briefcase } from "lucide-react";
+import { UserPlus, Pencil, Power, Phone, Briefcase, AlertTriangle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { EmptyStateInline } from "./Listings";
 
 type AgentRow = {
@@ -25,10 +26,12 @@ type AgentRow = {
 export function AgentsSection() {
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<{ open: boolean; agent?: AgentRow }>({ open: false });
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ["admin-agents"],
     queryFn: () => api.get<{ items: AgentRow[] }>("/api/admin/agents"),
   });
+  const { data, isLoading } = query;
+  const queryError = query.isError && query.error instanceof Error ? query.error.message : "خطای نامشخص در دریافت مشاوران";
 
   const act = useMutation({
     mutationFn: (p: { action: string; id?: string; data?: unknown }) => api.post("/api/admin/agents", p),
@@ -43,8 +46,22 @@ export function AgentsSection() {
         <Button size="sm" onClick={() => setDialog({ open: true })}><UserPlus className="h-4 w-4" /> افزودن مشاور</Button>
       </div>
 
+      {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
         <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+      ) : query.isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">دریافت فهرست مشاوران ناموفق بود</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{queryError}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              <RefreshCcw className={cn("h-3.5 w-3.5", query.isFetching && "animate-spin")} /> تلاش مجدد
+            </Button>
+          </div>
+        </div>
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="هنوز مشاوری ثبت نشده است" />
       ) : (
@@ -94,6 +111,7 @@ export function AgentsSection() {
         onClose={() => setDialog({ open: false })}
         onSave={(payload) => act.mutate({ action: "upsert", id: dialog.agent?.id, data: payload })}
         busy={act.isPending}
+        serverError={act.isError && act.error instanceof Error ? act.error.message : null}
       />
     </div>
   );
@@ -108,8 +126,8 @@ function MiniStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function AgentDialog({ open, agent, onClose, onSave, busy }: {
-  open: boolean; agent?: AgentRow; onClose: () => void; onSave: (p: Record<string, unknown>) => void; busy: boolean;
+function AgentDialog({ open, agent, onClose, onSave, busy, serverError }: {
+  open: boolean; agent?: AgentRow; onClose: () => void; onSave: (p: Record<string, unknown>) => void; busy: boolean; serverError: string | null;
 }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -181,11 +199,16 @@ function AgentDialog({ open, agent, onClose, onSave, busy }: {
             <Label htmlFor="ag-pw">{agent ? "رمز جدید (اختیاری)" : "رمز عبور اولیه (اختیاری)"}</Label>
             <Input id="ag-pw" type="password" dir="ltr" className="text-left" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
+          {serverError && (
+            <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive" role="alert">
+              ذخیره ناموفق بود: {serverError}
+            </p>
+          )}
           <Button
             className="w-full" disabled={busy || !fullName.trim() || !phone.trim()}
             onClick={() => onSave({ fullName, phone, agencyName, bio, licenseNo, phone2, slug: slug.trim(), ...(password ? { password } : {}) })}
           >
-            ذخیره
+            {busy ? "در حال ذخیره…" : "ذخیره"}
           </Button>
         </div>
       </DialogContent>

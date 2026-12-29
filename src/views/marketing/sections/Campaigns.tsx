@@ -14,12 +14,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/site/misc";
 import { cn } from "@/lib/utils";
 import { JalaliDateTimePicker } from "@/components/site/JalaliDateTimePicker";
 import {
   Send, Plus, Eye, Users, ClipboardCheck, Play, Pause, Square, ShieldCheck, BarChart3,
+  MoreHorizontal, AlertTriangle, RefreshCcw,
 } from "lucide-react";
 import type { CampaignRow, TemplateRow, Eligibility, CampaignReport } from "../types";
 
@@ -40,17 +46,20 @@ const EXCLUDE_LABELS: Record<string, string> = {
   BLOCKED: "مسدود", UNSUBSCRIBED: "لغو اشتراک", DUPLICATE: "تکراری",
 };
 
-export function CampaignsSection() {
+export function CampaignsSection({ isSuper = false }: { isSuper?: boolean }) {
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CampaignRow | null>(null);
   const [form, setForm] = useState({ name: "", templateId: "", channels: ["SMS"] as string[], city: "", scheduledAt: null as string | null });
 
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ["marketing-campaigns"],
     queryFn: () => api.get<{ campaigns: CampaignRow[]; templates: TemplateRow[] }>("/api/admin/marketing?view=campaigns"),
   });
+  const { data, isLoading } = query;
+  const queryError = query.isError && query.error instanceof Error ? query.error.message : "خطای نامشخص در دریافت کمپین‌ها";
 
   const eligibility = useQuery({
     queryKey: ["marketing-eligibility", previewId],
@@ -110,8 +119,22 @@ export function CampaignsSection() {
         <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> کمپین جدید</Button>
       </div>
 
+      {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
         <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20" />)}</div>
+      ) : query.isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">دریافت کمپین‌ها ناموفق بود</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{queryError}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              <RefreshCcw className={cn("h-3.5 w-3.5", query.isFetching && "animate-spin")} /> تلاش مجدد
+            </Button>
+          </div>
+        </div>
       ) : !data || data.campaigns.length === 0 ? (
         <EmptyState icon={<Send className="h-6 w-6" />} title="کمپینی وجود ندارد" desc="نخستین کمپین رضایت‌محور خود را بسازید" />
       ) : (
@@ -134,26 +157,72 @@ export function CampaignsSection() {
                     <span>واجد: {faNum(c.eligibleCount)}</span>
                     <span>مستثنا: {faNum(c.excludedCount)}</span>
                     <span>صف: {faNum(c.queuedCount)}</span>
-                    <span>ارسال: {faNum(c.sentCount)}</span>
+                    {/* فقط شاخص‌هایی که Backend مستقل ارائه می‌کند نمایش داده می‌شوند؛
+                        ارسال واقعی و DEMO شاخص مجزایی ندارد و عددی جعل نمی‌شود */}
+                    <span>ارسال ثبت‌شده در صف (شامل DEMO): {faNum(c.sentCount)}</span>
                     <span>ناموفق: {faNum(c.failedCount)}</span>
-                    <span>ارسال داخلی (شامل DEMO): {faNum(c.sentCount)}</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => setPreviewId(c.id)}><Eye className="h-3.5 w-3.5" /> پیش‌نمایش گیرندگان</Button>
                   <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.resolve", id: c.id })} disabled={act.isPending}><Users className="h-3.5 w-3.5" /> تعیین گیرندگان</Button>
                   <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.buildQueue", id: c.id })} disabled={act.isPending}><ClipboardCheck className="h-3.5 w-3.5" /> ساخت صف</Button>
-                  {!c.approved && <Button size="sm" onClick={() => act.mutate({ action: "campaign.approve", id: c.id })} disabled={act.isPending}><Play className="h-3.5 w-3.5" /> تأیید ارسال</Button>}
-                  {c.status === "RUNNING" && <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.pause", id: c.id })}><Pause className="h-3.5 w-3.5" /> توقف</Button>}
-                  {c.status === "PAUSED" && <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "campaign.resume", id: c.id })}><Play className="h-3.5 w-3.5" /> ادامه</Button>}
-                  {!['COMPLETED', 'CANCELLED'].includes(c.status) && <Button size="sm" variant="destructive" onClick={() => { if (confirm("لغو کمپین و لغو همه پیام‌های در انتظار؟")) act.mutate({ action: "campaign.cancel", id: c.id }); }}><Square className="h-3.5 w-3.5" /> لغو</Button>}
-                  <Button size="sm" variant="ghost" onClick={() => setReportId(c.id)}><BarChart3 className="h-3.5 w-3.5" /> گزارش</Button>
+                  {!c.approved && (
+                    isSuper ? (
+                      <Button size="sm" onClick={() => act.mutate({ action: "campaign.approve", id: c.id })} disabled={act.isPending}><Play className="h-3.5 w-3.5" /> تأیید ارسال</Button>
+                    ) : (
+                      <Button size="sm" variant="outline" disabled title="تأیید ارسال فقط توسط مدیر ارشد (SUPER_ADMIN) مجاز است"><Play className="h-3.5 w-3.5" /> تأیید ارسال</Button>
+                    )
+                  )}
+                  {c.status === "RUNNING" && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ action: "campaign.pause", id: c.id })}><Pause className="h-3.5 w-3.5" /> توقف</Button>}
+                  {c.status === "PAUSED" && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ action: "campaign.resume", id: c.id })}><Play className="h-3.5 w-3.5" /> ادامه</Button>}
+                  {!['COMPLETED', 'CANCELLED'].includes(c.status) && (
+                    <Button size="sm" variant="destructive" disabled={act.isPending} onClick={() => setCancelTarget(c)}><Square className="h-3.5 w-3.5" /> لغو</Button>
+                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="ghost" aria-label="عملیات بیشتر کمپین"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem onClick={() => setPreviewId(c.id)}>
+                        <Eye className="h-3.5 w-3.5" /> پیش‌نمایش گیرندگان
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setReportId(c.id)}>
+                        <BarChart3 className="h-3.5 w-3.5" /> گزارش ارسال
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      {/* تأیید لغو کمپین — جایگزین confirm مرورگر */}
+      <AlertDialog open={!!cancelTarget} onOpenChange={(v) => !v && setCancelTarget(null)}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-destructive" /> لغو کمپین</AlertDialogTitle>
+            <AlertDialogDescription>
+              کمپین «{cancelTarget?.name}» و همه پیام‌های در انتظار ارسال آن لغو می‌شوند. این عملیات قابل بازگشت نیست.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={act.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (cancelTarget) act.mutate({ action: "campaign.cancel", id: cancelTarget.id });
+                setCancelTarget(null);
+              }}
+            >
+              {act.isPending ? "در حال لغو…" : "لغو کمپین"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* create dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

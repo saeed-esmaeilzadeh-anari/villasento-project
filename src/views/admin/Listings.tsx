@@ -9,11 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
-import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck, Pencil } from "lucide-react";
+import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck, Pencil, AlertTriangle, RefreshCcw, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +35,16 @@ type AdminListing = {
   visitsCount: number; favoritesCount: number;
   publishedAt: string | null; expiresAt: string | null; createdAt: string;
 };
+
+/** جستجوی عنوان/کد با Debounce ۴۰۰ms — با هر حرف درخواست زده نمی‌شود. */
+function useDebouncedValue(value: string, delay = 400): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
 
 export function ListingsSection() {
   const qc = useQueryClient();
@@ -50,16 +67,20 @@ export function ListingsSection() {
   };
   const [tt, setTt] = useState("ALL");
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q, 400);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [rejectTarget, setRejectTarget] = useState<AdminListing | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [detail, setDetail] = useState<AdminListing | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminListing | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-listings", status, tt, q, from, to],
-    queryFn: () => api.get<{ items: AdminListing[] }>(`/api/admin/properties?status=${status}&tt=${tt}&q=${encodeURIComponent(q)}&from=${from}&to=${to}`),
+  const query = useQuery({
+    queryKey: ["admin-listings", status, tt, debouncedQ, from, to],
+    queryFn: () => api.get<{ items: AdminListing[] }>(`/api/admin/properties?status=${status}&tt=${tt}&q=${encodeURIComponent(debouncedQ)}&from=${from}&to=${to}`),
   });
+  const { data, isLoading } = query;
+  const queryError = query.isError && query.error instanceof Error ? query.error.message : "خطای نامشخص در دریافت آگهی‌ها";
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["admin-listings"] });
@@ -70,9 +91,23 @@ export function ListingsSection() {
   const act = useMutation({
     mutationFn: (p: { action: string; id: string; reason?: string; featured?: boolean; to?: string }) =>
       api.post("/api/admin/properties", p),
-    onSuccess: () => { toast.success("عملیات انجام شد"); invalidate(); setRejectTarget(null); setRejectReason(""); setDetail(null); },
+    onSuccess: (_r, p) => {
+      toast.success(
+        p.action === "delete" ? "آگهی حذف شد"
+          : p.action === "toggle-featured" ? (p.featured ? "آگهی ویژه شد" : "ویژه بودن آگهی لغو شد")
+            : "عملیات انجام شد",
+      );
+      invalidate();
+      setRejectTarget(null);
+      setRejectReason("");
+      setDetail(null);
+      setDeleteTarget(null);
+    },
     onError: (e) => toast.error((e as Error).message),
   });
+
+  /** Loading فقط برای ردیف در حال اجرا — بقیه ردیف‌ها فعال می‌مانند. */
+  const isRowPending = (id: string) => act.isPending && act.variables?.id === id;
 
   const nextStatusOptions: Record<string, { to: string; label: string }[]> = {
     PENDING: [{ to: "PUBLISHED", label: "تأیید و انتشار" }, { to: "APPROVED", label: "تأیید بدون انتشار" }, { to: "REJECTED", label: "رد آگهی" }],
@@ -106,17 +141,33 @@ export function ListingsSection() {
           </SelectContent>
         </Select>
         <JalaliDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} className="flex-1 min-w-52" presets />
-        <span className="text-xs text-muted-foreground">{data ? `${faNum(data.items.length)} نتیجه` : ""}</span>
+        <span className="text-xs text-muted-foreground">{query.isSuccess && data ? `${faNum(data.items.length)} نتیجه` : ""}</span>
       </div>
 
+      {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
         <div className="space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+      ) : query.isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">دریافت فهرست آگهی‌ها ناموفق بود</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{queryError}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              <RefreshCcw className={cn("h-3.5 w-3.5", query.isFetching && "animate-spin")} /> تلاش مجدد
+            </Button>
+          </div>
+        </div>
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="آگهی‌ای با این فیلترها یافت نشد" />
       ) : (
         <div className="space-y-3">
-          {data!.items.map((l) => (
-            <div key={l.id} className="rounded-2xl border bg-card p-4 flex flex-col md:flex-row md:items-center gap-4">
+          {data!.items.map((l) => {
+            const rowPending = isRowPending(l.id);
+            return (
+            <div key={l.id} className={cn("rounded-2xl border bg-card p-4 flex flex-col md:flex-row md:items-center gap-4", rowPending && "opacity-60")}>
               <span className="w-full md:w-24 h-20 rounded-xl bg-muted overflow-hidden shrink-0">
                 {l.image ? <img src={l.image} alt={l.title} className="h-full w-full object-cover" /> : <span className="grid place-items-center h-full text-xs text-muted-foreground">—</span>}
               </span>
@@ -146,6 +197,7 @@ export function ListingsSection() {
                     key={o.to}
                     size="sm"
                     variant={o.to === "PUBLISHED" ? "default" : o.to === "REJECTED" ? "destructive" : "outline"}
+                    disabled={rowPending}
                     onClick={() => {
                       if (o.to === "REJECTED") setRejectTarget(l);
                       else act.mutate({ action: "set-status", id: l.id, to: o.to });
@@ -155,25 +207,41 @@ export function ListingsSection() {
                     {o.label}
                   </Button>
                 ))}
-                <Button size="sm" variant={l.isFeatured ? "secondary" : "outline"} onClick={() => act.mutate({ action: "toggle-featured", id: l.id })} aria-label="ویژه کردن">
+                <Button
+                  size="sm" variant={l.isFeatured ? "secondary" : "outline"}
+                  disabled={rowPending}
+                  onClick={() => act.mutate({ action: "toggle-featured", id: l.id, featured: !l.isFeatured })}
+                  aria-label={l.isFeatured ? "لغو ویژه بودن آگهی" : "ویژه‌کردن آگهی"}
+                  title={l.isFeatured ? "لغو ویژه بودن آگهی" : "ویژه‌کردن آگهی"}
+                >
                   <Star className={cn("h-3.5 w-3.5", l.isFeatured && "fill-amber-500 text-amber-500")} />
                 </Button>
                 {l.transactionType === "STAY" ? (
-                  <Button size="sm" variant="outline" onClick={() => navigate(`/host/stays?adminEdit=${encodeURIComponent(l.id)}`)}>
+                  <Button size="sm" variant="outline" disabled={rowPending} onClick={() => navigate(`/host/stays?adminEdit=${encodeURIComponent(l.id)}`)}>
                     <Pencil className="h-3.5 w-3.5" /> ویرایش اقامتگاه
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => navigate(`/new-listing/${l.id}`)}>
+                  <Button size="sm" variant="outline" disabled={rowPending} onClick={() => navigate(`/new-listing/${l.id}`)}>
                     <Pencil className="h-3.5 w-3.5" /> ویرایش
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setDetail(l)} aria-label="جزئیات"><Eye className="h-3.5 w-3.5" /></Button>
-                <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => { if (window.confirm("حذف قطعی آگهی؟")) act.mutate({ action: "delete", id: l.id }); }} aria-label="حذف">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="ghost" disabled={rowPending} aria-label="عملیات بیشتر"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={() => setDetail(l)}>
+                      <Eye className="h-3.5 w-3.5" /> جزئیات آگهی
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setDeleteTarget(l)} className="text-red-600 focus:text-red-700">
+                      <Trash2 className="h-3.5 w-3.5" /> حذف قطعی آگهی
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -190,11 +258,43 @@ export function ListingsSection() {
               disabled={!rejectReason.trim() || act.isPending}
               onClick={() => rejectTarget && act.mutate({ action: "reject", id: rejectTarget.id, reason: rejectReason })}
             >
-              ثبت رد آگهی
+              {act.isPending && rejectTarget && isRowPending(rejectTarget.id) ? "در حال ثبت…" : "ثبت رد آگهی"}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* حذف قطعی با تأیید استاندارد و نمایش اطلاعات آگهی */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2"><Trash2 className="h-4 w-4 text-destructive" /> حذف قطعی آگهی</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <span className="block">این عملیات قابل بازگشت نیست. آگهی زیر برای همیشه حذف می‌شود:</span>
+                <span className="block rounded-lg bg-muted/60 px-3 py-2 text-xs">
+                  <b className="block line-clamp-1 text-foreground">{deleteTarget?.title}</b>
+                  <span className="text-muted-foreground" dir="ltr">کد: {deleteTarget?.code}</span>
+                  {deleteTarget?.city ? <span className="block text-muted-foreground">{deleteTarget.province}، {deleteTarget.city}</span> : null}
+                </span>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={act.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deleteTarget) act.mutate({ action: "delete", id: deleteTarget.id });
+              }}
+            >
+              {act.isPending ? "در حال حذف…" : "حذف قطعی"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
         <DialogContent className="max-w-lg" dir="rtl">

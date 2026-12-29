@@ -271,7 +271,8 @@ export function LeadCrawlerSection() {
         url,
         phones: ((response.result?.phones ?? []) as string[]).filter((p) => /^09\d{9}$/.test(p)),
         reason: (response.result?.reason as string) || "error",
-        via: (response.result?.via as string) || "",
+        // via: (response.result?.via as string) || "",
+        via: ((response.result as Record<string, unknown> | undefined)?.via as string) || "",
       };
     },
     onSuccess: (o) => {
@@ -621,8 +622,10 @@ export function LeadCrawlerSection() {
                 token: t.token,
                 phones,
                 reason,
-                responseType: (response.result?.responseType as string) ?? null,
-                httpStatus: (response.result?.httpStatus as number) ?? null,
+                // responseType: (response.result?.responseType as string) ?? null,
+                // httpStatus: (response.result?.httpStatus as number) ?? null,
+                responseType: ((response.result as Record<string, unknown> | undefined)?.responseType as string) ?? null,
+                httpStatus: ((response.result as Record<string, unknown> | undefined)?.httpStatus as number) ?? null,
               }],
             });
             if (t.kind === "sheypoor" && phones.length > 0) {

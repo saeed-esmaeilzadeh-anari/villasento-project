@@ -3,6 +3,7 @@
 /**
  * فیلترهای اقامتگاه — چیپ‌های ترکیب‌پذیر + Drawer موبایل؛ همه در URL ذخیره
  * می‌شوند و مقدارها فقط از داده واقعی (امکانات/انواع دیتابیس) می‌آیند.
+ * + دکمه «N فیلتر» سبک ججیگا: شیت کناری با پنل کامل فیلترها.
  */
 
 import { useState } from "react";
@@ -42,20 +43,15 @@ export function activeFilterCount(f: StayFilterState): number {
     + (f.amenities.length ? 1 : 0) + (f.rating ? 1 : 0) + (f.instant ? 1 : 0);
 }
 
-export function StayFilters({
-  value,
-  onChange,
-  amenities,
-  className,
-}: {
-  value: StayFilterState;
-  onChange: (patch: Partial<StayFilterState>) => void;
-  amenities: AmenityT[];
-  className?: string;
-}) {
-  const active = activeFilterCount(value);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
+// ───────────────────────── محتوای گروه‌های فیلتر (مشترک) ─────────────────────────
 
+type GroupT = { key: string; label: string; active: boolean; content: React.ReactNode };
+
+function buildFilterGroups(
+  value: StayFilterState,
+  onChange: (patch: Partial<StayFilterState>) => void,
+  amenities: AmenityT[],
+): GroupT[] {
   const toggleIn = (list: string[], v: string) => list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 
   const priceBox = (
@@ -160,7 +156,7 @@ export function StayFilters({
     </div>
   );
 
-  const groups: { key: string; label: string; active: boolean; content: React.ReactNode }[] = [
+  return [
     { key: "types", label: "نوع اقامتگاه", active: value.types.length > 0, content: typeBox },
     { key: "price", label: "قیمت", active: value.minPrice != null || value.maxPrice != null, content: priceBox },
     { key: "bedrooms", label: "اتاق خواب", active: value.bedrooms != null, content: bedroomBox },
@@ -177,6 +173,119 @@ export function StayFilters({
       </label>
     ) },
   ];
+}
+
+/** پنل کامل فیلترها (شیت کناری ججیگا / دراور موبایل) — گروه‌ها پشت سر هم */
+export function StayFilterPanelContent({
+  value,
+  onChange,
+  amenities,
+  onDone,
+}: {
+  value: StayFilterState;
+  onChange: (patch: Partial<StayFilterState>) => void;
+  amenities: AmenityT[];
+  onDone?: () => void;
+}) {
+  const groups = buildFilterGroups(value, onChange, amenities);
+  const active = activeFilterCount(value);
+  return (
+    <div className="flex flex-col gap-4">
+      {groups.map((g) => (
+        <div key={g.key}>
+          <div className="text-xs font-black mb-2 flex items-center gap-1.5">
+            {g.label}
+            {g.active && <span className="rounded-full bg-primary text-primary-foreground text-[9px] w-4 h-4 grid place-items-center">✓</span>}
+          </div>
+          {g.content}
+        </div>
+      ))}
+      <div className="flex gap-2 pt-2 border-t">
+        <button
+          type="button"
+          onClick={() => onChange({ ...STAY_FILTERS_EMPTY })}
+          className="flex-1 rounded-xl border text-xs font-black py-2.5"
+        >
+          پاک کردن همه
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="flex-1 rounded-xl bg-primary text-primary-foreground text-xs font-black py-2.5"
+        >
+          مشاهده نتایج با {faNum(active)} فیلتر
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ───────────────────────── دکمه «N فیلتر» سبک ججیگا ─────────────────────────
+
+/**
+ * دکمه «۷ فیلتر» در ردیف چیپ‌ها (مثل jajiga.com/s/cottage) — شیت کناری با
+ * پنل کامل فیلترها. شمارنده = تعداد گروه فیلتر فعال.
+ */
+export function StayFiltersPanelButton({
+  value,
+  onChange,
+  amenities,
+  className,
+}: {
+  value: StayFilterState;
+  onChange: (patch: Partial<StayFilterState>) => void;
+  amenities: AmenityT[];
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = activeFilterCount(value);
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs font-black transition-colors",
+            active > 0 ? "border-primary text-primary bg-primary/5" : "hover:border-primary/40",
+            className
+          )}
+          aria-haspopup="dialog"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {active > 0 ? `${faNum(active)} فیلتر` : "فیلترها"}
+        </button>
+      </SheetTrigger>
+      <SheetContent side="right" className="w-[min(92vw,380px)] overflow-y-auto p-4" dir="rtl">
+        <SheetHeader className="pb-2">
+          <SheetTitle className="text-sm">فیلترهای جستجو</SheetTitle>
+        </SheetHeader>
+        <StayFilterPanelContent
+          value={value}
+          onChange={onChange}
+          amenities={amenities}
+          onDone={() => setOpen(false)}
+        />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ───────────────────────── چیپ‌های سرور (رفتار قبلی، دست‌نخورده) ─────────────────────────
+
+export function StayFilters({
+  value,
+  onChange,
+  amenities,
+  className,
+}: {
+  value: StayFilterState;
+  onChange: (patch: Partial<StayFilterState>) => void;
+  amenities: AmenityT[];
+  className?: string;
+}) {
+  const active = activeFilterCount(value);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const groups = buildFilterGroups(value, onChange, amenities);
 
   const body = (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -239,30 +348,12 @@ export function StayFilters({
             <SheetHeader className="pb-2">
               <SheetTitle className="text-sm">فیلترهای جستجو</SheetTitle>
             </SheetHeader>
-            <div className="flex flex-col gap-4">
-              {groups.map((g) => (
-                <div key={g.key}>
-                  <div className="text-xs font-black mb-2">{g.label}</div>
-                  {g.content}
-                </div>
-              ))}
-              <div className="flex gap-2 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => onChange({ ...STAY_FILTERS_EMPTY })}
-                  className="flex-1 rounded-xl border text-xs font-black py-2.5"
-                >
-                  پاک کردن همه
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenGroup(null)}
-                  className="flex-1 rounded-xl bg-primary text-primary-foreground text-xs font-black py-2.5"
-                >
-                  مشاهده {faNum(active)} فیلتر فعال
-                </button>
-              </div>
-            </div>
+            <StayFilterPanelContent
+              value={value}
+              onChange={onChange}
+              amenities={amenities}
+              onDone={() => setOpenGroup(null)}
+            />
           </SheetContent>
         </Sheet>
       </div>

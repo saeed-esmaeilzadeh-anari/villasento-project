@@ -181,7 +181,7 @@ export function UsersSection() {
                       <Button size="sm" variant="outline" disabled={resetPwMutation.isPending} onClick={() => setResetTarget({ id: u.id, phone: u.phone })} aria-label="بازنشانی رمز عبور" title="بازنشانی رمز عبور">
                         <KeyRound className="h-3.5 w-3.5" /> رمز
                       </Button>
-                      {!"ADMIN", "SUPER_ADMIN"].includes(u.role) && (
+                      {!("ADMIN" === u.role || "SUPER_ADMIN" === u.role) && (
                         <Button
                           size="sm" variant={u.isBlocked ? "secondary" : "outline"}
                           disabled={act.isPending}

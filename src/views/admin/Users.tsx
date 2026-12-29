@@ -181,7 +181,7 @@ export function UsersSection() {
                       <Button size="sm" variant="outline" disabled={resetPwMutation.isPending} onClick={() => setResetTarget({ id: u.id, phone: u.phone })} aria-label="بازنشانی رمز عبور" title="بازنشانی رمز عبور">
                         <KeyRound className="h-3.5 w-3.5" /> رمز
                       </Button>
-                      !["ADMIN", "SUPER_ADMIN"].includes(u.role) && (
+                      {!"ADMIN", "SUPER_ADMIN"].includes(u.role) && (
                         <Button
                           size="sm" variant={u.isBlocked ? "secondary" : "outline"}
                           disabled={act.isPending}
@@ -281,7 +281,7 @@ export function UsersSection() {
             <DialogTitle className="flex items-center gap-2"><UserRound className="h-4 w-4" /> {detail?.user.fullName ?? "کاربر"}</DialogTitle>
             <DialogDescription dir="ltr">{detail?.user.phone ? faNum(detail.user.phone) : ""}</DialogDescription>
           </DialogHeader>
-          {/* C1: خطای بارگذاری جزئیات کاربر از «نبود اطلاعات» تفکیک شده است */}
+          {/* C1: خطای بارگذاری جزئیات از «نبود اطلاعات» تفکیک شده است */}
           {detailIsError ? (
             <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
               <div className="flex items-start gap-2.5">

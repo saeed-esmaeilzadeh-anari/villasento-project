@@ -9,8 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { KeyRound, Search, Ban, Eye, UserRound } from "lucide-react";
+import { AlertTriangle, KeyRound, Search, Ban, Eye, UserRound, Copy, Check, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { EmptyStateInline } from "./Listings";
@@ -30,16 +34,43 @@ const ROLE_COLORS: Record<string, string> = {
   CUSTOMER: "bg-stone-100 text-stone-700 border-stone-200",
 };
 
+/** حالت خطای مستقل جدول — جایگزین «یافت نشد» در خطا نمی‌شود. */
+function UsersErrorCard({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying: boolean }) {
+  return (
+    <tr><td colSpan={6}>
+      <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 m-3" role="alert">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold">دریافت فهرست کاربران ناموفق بود</p>
+            <p className="mt-1 text-xs leading-6 text-muted-foreground">{message}</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={onRetry} disabled={retrying}>
+            <RefreshCcw className={cn("h-3.5 w-3.5", retrying && "animate-spin")} /> تلاش مجدد
+          </Button>
+        </div>
+      </div>
+    </td></tr>
+  );
+}
+
 export function UsersSection() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [role, setRole] = useState("ALL");
   const [detailId, setDetailId] = useState<string | null>(null);
+  // C2: رمز موقت فقط در Dialog نمایش داده می‌شود و پس از بستن از state پاک می‌شود.
+  const [resetTarget, setResetTarget] = useState<{ id: string; phone: string } | null>(null);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [roleChangeTarget, setRoleChangeTarget] = useState<{ id: string; phone: string; next: string } | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ["admin-users", q, role],
     queryFn: () => api.get<{ items: AdminUser[]; total: number }>(`/api/admin/users?q=${encodeURIComponent(q)}&role=${role}`),
   });
+  const { data, isLoading } = query;
+  const queryError = query.isError && query.error instanceof Error ? query.error.message : "خطای نامشخص در دریافت کاربران";
 
   const act = useMutation({
     mutationFn: (p: { action: string; id: string; role?: string }) => api.post("/api/admin/users", p),
@@ -47,24 +78,31 @@ export function UsersSection() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const resetPw = (id: string, phone: string) => {
-    if (!window.confirm(`رمز عبور کاربر ${faNum(phone)} بازنشانی شود؟ یک رمز موقت تولید و باید یک‌بار نمایش داده شود.`)) return;
-    act.mutate(
-      { action: "set-password", id },
-      {
-        onSuccess: (res) => {
-          const temp = (res as { tempPassword?: string }).tempPassword ?? "";
-          window.prompt(
-            "رمز موقت ساخته شد — همین حالا کپی کنید (فقط همین یک‌بار نمایش داده می‌شود). کاربر در ورود بعدی ملزم به تغییر رمز است:",
-            temp
-          );
-          toast.success("رمز عبور بازنشانی شد");
-        },
-      }
-    );
+  // C2: بازنشانی رمز — تأیید با AlertDialog، نمایش رمز موقت فقط یک‌بار با Dialog استاندارد
+  const resetPwMutation = useMutation({
+    mutationFn: (id: string) => api.post<{ tempPassword?: string }>("/api/admin/users", { action: "set-password", id }),
+    onSuccess: (res) => {
+      setTempPassword((res as { tempPassword?: string }).tempPassword ?? "");
+      setCopied(false);
+      setResetTarget(null);
+      toast.success("رمز عبور بازنشانی شد");
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const copyTempPassword = async () => {
+    if (!tempPassword) return;
+    try {
+      await navigator.clipboard.writeText(tempPassword);
+      setCopied(true);
+      toast.success("رمز موقت کپی شد");
+    } catch {
+      toast.error("کپی ناموفق بود؛ به‌صورت دستی انتخاب و کپی کنید");
+    }
   };
 
-  const { data: detail } = useQuery({
+  const { data: detail, isLoading: detailLoading, isError: detailIsError, error: detailErrorObj, refetch: detailRefetch, isFetching: detailFetching } = useQuery({
     queryKey: ["admin-user", detailId],
     queryFn: () => api.get<{
       user: AdminUser & { lastLoginAt: string | null; properties: { id: string; title: string; status: string; code: string }[] };
@@ -105,6 +143,8 @@ export function UsersSection() {
           <tbody className="divide-y">
             {isLoading ? (
               <tr><td colSpan={6} className="p-4"><Skeleton className="h-24 rounded-xl" /></td></tr>
+            ) : query.isError ? (
+              <UsersErrorCard message={queryError} onRetry={() => void query.refetch()} retrying={query.isFetching} />
             ) : (data?.items.length ?? 0) === 0 ? (
               <tr><td colSpan={6}><EmptyStateInline title="کاربری یافت نشد" /></td></tr>
             ) : (
@@ -116,7 +156,11 @@ export function UsersSection() {
                     {u.email && <div className="text-[10px] text-muted-foreground mt-0.5" dir="ltr">{u.email}</div>}
                   </td>
                   <td className="p-3">
-                    <Select value={u.role} onValueChange={(v) => { if (v !== u.role && window.confirm(`نقش کاربر به «${ROLE_LABELS[v]}» تغییر کند؟`)) act.mutate({ action: "set-role", id: u.id, role: v }); }}>
+                    <Select
+                      value={u.role}
+                      disabled={act.isPending}
+                      onValueChange={(v) => { if (v !== u.role) setRoleChangeTarget({ id: u.id, phone: u.phone, next: v }); }}
+                    >
                       <SelectTrigger size="sm" className={cn("w-32 text-[11px] h-8", ROLE_COLORS[u.role])} aria-label="تغییر نقش">
                         <SelectValue />
                       </SelectTrigger>
@@ -134,12 +178,13 @@ export function UsersSection() {
                   <td className="p-3">
                     <div className="flex gap-1.5">
                       <Button size="sm" variant="ghost" onClick={() => setDetailId(u.id)} aria-label="جزئیات"><Eye className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="outline" onClick={() => resetPw(u.id, u.phone)} aria-label="بازنشانی رمز عبور" title="بازنشانی رمز عبور">
+                      <Button size="sm" variant="outline" disabled={resetPwMutation.isPending} onClick={() => setResetTarget({ id: u.id, phone: u.phone })} aria-label="بازنشانی رمز عبور" title="بازنشانی رمز عبور">
                         <KeyRound className="h-3.5 w-3.5" /> رمز
                       </Button>
-                      {!["ADMIN", "SUPER_ADMIN"].includes(u.role) && (
+                      !["ADMIN", "SUPER_ADMIN"].includes(u.role) && (
                         <Button
                           size="sm" variant={u.isBlocked ? "secondary" : "outline"}
+                          disabled={act.isPending}
                           onClick={() => act.mutate({ action: "toggle-block", id: u.id })}
                           aria-label={u.isBlocked ? "فعال‌سازی" : "مسدودسازی"}
                         >
@@ -155,13 +200,108 @@ export function UsersSection() {
         </table>
       </div>
 
+      {/* تأیید تغییر نقش */}
+      <AlertDialog open={!!roleChangeTarget} onOpenChange={(v) => !v && setRoleChangeTarget(null)}>
+        <AlertDialogContent dir="rtl" className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تغییر نقش کاربر</AlertDialogTitle>
+            <AlertDialogDescription>
+              نقش کاربر {roleChangeTarget ? faNum(roleChangeTarget.phone) : ""} به «{roleChangeTarget ? ROLE_LABELS[roleChangeTarget.next] : ""}» تغییر کند؟
+              این تغییر سطح دسترسی کاربر را فوراً تغییر می‌دهد.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={act.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (roleChangeTarget) act.mutate({ action: "set-role", id: roleChangeTarget.id, role: roleChangeTarget.next });
+                setRoleChangeTarget(null);
+              }}
+            >
+              تأیید تغییر نقش
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* تأیید بازنشانی رمز */}
+      <AlertDialog open={!!resetTarget} onOpenChange={(v) => !v && setResetTarget(null)}>
+        <AlertDialogContent dir="rtl" className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> بازنشانی رمز عبور</AlertDialogTitle>
+            <AlertDialogDescription>
+              رمز عبور کاربر {resetTarget ? faNum(resetTarget.phone) : ""} بازنشانی شود؟
+              یک رمز موقت تولید می‌شود که فقط یک‌بار نمایش داده می‌شود و کاربر در ورود بعدی ملزم به تغییر آن است.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={resetPwMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (resetTarget) resetPwMutation.mutate(resetTarget.id);
+              }}
+            >
+              {resetPwMutation.isPending ? "در حال تولید…" : "بازنشانی و نمایش رمز موقت"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* C2: نمایش رمز موقت — فقط یک‌بار، با امکان کپی و هشدار امنیتی؛ پس از بستن از state پاک می‌شود */}
+      <Dialog
+        open={tempPassword !== null}
+        onOpenChange={(open) => { if (!open) { setTempPassword(null); setCopied(false); } }}
+      >
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> رمز موقت ساخته شد</DialogTitle>
+            <DialogDescription>این رمز فقط همین یک‌بار نمایش داده می‌شود — همین حالا کپی کنید.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Input readOnly value={tempPassword ?? ""} dir="ltr" className="text-left font-black tracking-widest" aria-label="رمز موقت" onFocus={(e) => e.target.select()} />
+              <Button size="sm" variant="outline" onClick={copyTempPassword} aria-label="کپی رمز موقت">
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />} {copied ? "کپی شد" : "کپی"}
+              </Button>
+            </div>
+            <div className="rounded-xl border border-amber-300/60 bg-amber-500/10 p-3 text-xs leading-6 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+              <b>هشدار:</b> این رمز موقت است و پس از ورود بعدی کاربر، تغییر آن الزامی است. رمز در هیچ جای سامانه دوباره نمایش داده نمی‌شود و در LocalStorage یا SessionStorage ذخیره نمی‌شود.
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!detailId} onOpenChange={(v) => !v && setDetailId(null)}>
         <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><UserRound className="h-4 w-4" /> {detail?.user.fullName ?? "کاربر"}</DialogTitle>
             <DialogDescription dir="ltr">{detail?.user.phone ? faNum(detail.user.phone) : ""}</DialogDescription>
           </DialogHeader>
-          {detail && (
+          {/* C1: خطای بارگذاری جزئیات کاربر از «نبود اطلاعات» تفکیک شده است */}
+          {detailIsError ? (
+            <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold">دریافت جزئیات کاربر ناموفق بود</p>
+                  <p className="mt-1 text-xs leading-6 text-muted-foreground">{detailErrorObj instanceof Error ? detailErrorObj.message : "خطای نامشخص"}</p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => void detailRefetch()} disabled={detailFetching}>
+                  <RefreshCcw className={cn("h-3.5 w-3.5", detailFetching && "animate-spin")} /> تلاش مجدد
+                </Button>
+              </div>
+            </div>
+          ) : detailLoading || !detail ? (
+            <div className="space-y-3">
+              <Skeleton className="h-20 rounded-xl" />
+              <Skeleton className="h-24 rounded-xl" />
+              <Skeleton className="h-16 rounded-xl" />
+            </div>
+          ) : (
             <div className="space-y-4 text-sm">
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <Info label="نقش" value={detail.user.roleLabel} />

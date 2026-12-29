@@ -131,9 +131,23 @@ src/app/globals.css                       ← بلوک تم .vs-rmdp (توکن�
 | جریان رزرو واقعی | ✅ انتخاب ورود/خروج، قیمت شبانه، شب‌های مسدود — رفتار قبلی حفظ (تقویم رزرو دست‌نخورده) |
 | `test:seo` / `seo:verify` | ✅ (بعد از این گذار مجدد اجرا شد) |
 
+## تأیید وضعیت `main` پس از اعمال — ۱۴۰۵/۱۰/۰۹ (2026-12-30)
+
+نتیجه راستی‌آزمایی کامل روی `main` (کامیت `2365bc7`، پس از اعمال «feat/jalalimultidatepicker» + «fix/LeadCrowler»):
+
+| بررسی | نتیجه |
+|---|---|
+| `npm install` (از پکیج‌جیسون به‌روزشده) | ✅ |
+| `npx tsc --noEmit` | ✅ **صفر خطا** (فیکس LeadCrawler اعمال شده است) |
+| `npm run test:jalali-dates` | ✅ «guards passed across 167 frontend TSX files» |
+| تست قرارداد مقاله/اقامتگاه (`test-article-stays-regressions.mjs`) | ✅ |
+| `npm run build` (پایپ‌لاین کامل production شامل بوت‌استرپ‌ها) | ✅ BUILD_EXIT=0 |
+
+کامپوننت‌های تاریخ روی `main` تأیید بصری شدند: پنل تقویم شمسی (RTL، اعداد فارسی، امروز با رنگ primary)، انتخاب تکی «۱۰ دی» → ISO درست `2026-12-31`، بازه `2026-12-31 → 2027-01-05`، چندتایی «۳ روز»، حالت میلادی «December 2026»، تم تاریک/روشن، و رگرسیون تقویم رزرو (دست‌نخورده و سالم).
+
 ## باقی‌مانده فنی (ثبت‌شده، خارج از محدوده این گذار)
 
-1. **خطاهای TypeScript در `src/views/admin/LeadCrawler.tsx`** (خطوط ۲۷۴/۶۲۴/۶۲۵) — از کامیت #95 ریپو، قبل از این گذار؛ به build لطمه نمی‌زند ولی باید اصلاح شود.
+1. ~~خطاهای TypeScript در `src/views/admin/LeadCrawler.tsx`~~ — ✅ **در کامیت `2365bc7` (fix/LeadCrowler) اصلاح شد.**
 2. wrapperهای مرده `ui/*` + ۱۳ پکیج Radix + `react-hook-form`/`@hookform/resolvers`/`next-intl` بی‌مصرف — پاک‌سازی وابستگی در یک PR مجزا.
 3. ادغام `JalaliRangeCalendar` و `StayRangePicker` در یک کامپوننت مشترک رزرو.
 4. مهاجرت ۲۰ select خام ادمین به Radix Select + aria-labelها.

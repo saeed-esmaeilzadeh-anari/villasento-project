@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Save, Loader2, CreditCard, ShieldCheck, FlaskConical, Globe2, RefreshCw } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Save, Loader2, CreditCard, ShieldCheck, FlaskConical, Globe2, RefreshCw, AlertTriangle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 type SettingsMap = Record<string, string>;
 
@@ -59,9 +65,10 @@ const GROUPS: { title: string; keys: SettingField[] }[] = [
       { key: "listing.validityDays", label: "مدت اعتبار آگهی (روز)", type: "number", ltr: true },
       { key: "listing.maxImages", label: "حداکثر تصویر هر آگهی", type: "number", ltr: true },
       { key: "listing.pageSize", label: "تعداد آگهی در هر صفحه جستجو", type: "number", ltr: true },
-      { key: "listing.requireApproval", label: "تأیید آگهی پیش از انتشار (true/false)", ltr: true, hint: "false = آگهی‌ها پس از ثبت بلافاصله منتشر می‌شوند" },
-      { key: "listing.showPhone", label: "نمایش شماره تماس ثبت‌کننده (true/false)", ltr: true, hint: "false = شماره رسمی پشتیبانی به‌جای شماره مالک/مشاور نمایش داده می‌شود" },
-      { key: "listing.featuredEnabled", label: "آگهی ویژه فعال (true/false)", ltr: true },
+      // تنظیمات Boolean واقعی (در SETTING_DEFAULTS سرور موجود و قابل ویرایش) — مقدار نهایی با همان قالب string "true"/"false" ارسال می‌شود
+      { key: "listing.requireApproval", label: "تأیید آگهی پیش از انتشار", type: "bool", hint: "خاموش = آگهی‌ها پس از ثبت بلافاصله منتشر می‌شوند" },
+      { key: "listing.showPhone", label: "نمایش شماره تماس ثبت‌کننده", type: "bool", hint: "خاموش = شماره رسمی پشتیبانی به‌جای شماره مالک/مشاور نمایش داده می‌شود" },
+      { key: "listing.featuredEnabled", label: "آگهی ویژه فعال", type: "bool" },
     ],
   },
   {
@@ -91,17 +98,18 @@ const GROUPS: { title: string; keys: SettingField[] }[] = [
   {
     title: "پیامک و ایمیل",
     keys: [
-      { key: "sms.demoMode", label: "حالت نمایشی پیامک (true/false)", ltr: true, hint: "در حالت نمایشی، کد OTP فقط در لاگ سرور ثبت می‌شود و هرگز به مرورگر ارسال نمی‌شود" },
+      { key: "sms.demoMode", label: "حالت نمایشی پیامک", type: "bool", hint: "در حالت نمایشی، کد OTP فقط در لاگ سرور ثبت می‌شود و هرگز به مرورگر ارسال نمی‌شود" },
       { key: "sms.provider", label: "سرویس‌دهنده پیامک (kavenegar/smsir — خالی = غیرفعال)", ltr: true },
       { key: "sms.apiKey", label: "کلید API پیامک", ltr: true },
-      { key: "email.smtpConfigured", label: "ایمیل SMTP فعال (true/false)", ltr: true },
+      // «email.smtpConfigured» از فهرست حذف شد: این کلید در SETTING_DEFAULTS سرور وجود ندارد،
+      // از API برگردانده نمی‌شود و ذخیره آن به‌صورت بی‌صدا رد می‌شود — کنترل نمایشی فریب‌دهنده بود.
     ],
   },
   {
     title: "اعلان‌ها",
     keys: [
-      { key: "notify.adminNewListing", label: "اعلان آگهی جدید به مدیران (true/false)", ltr: true },
-      { key: "notify.listingStatus", label: "اعلان تغییر وضعیت آگهی به مالک (true/false)", ltr: true },
+      { key: "notify.adminNewListing", label: "اعلان آگهی جدید به مدیران", type: "bool" },
+      { key: "notify.listingStatus", label: "اعلان تغییر وضعیت آگهی به مالک", type: "bool" },
     ],
   },
   {
@@ -121,7 +129,7 @@ const GROUPS: { title: string; keys: SettingField[] }[] = [
   {
     title: "حالت نمایشی (Demo)",
     keys: [
-      { key: "site.demoMode", label: "حالت نمایشی سایت (true/false)", ltr: true, hint: "با متغیر محیطی DEMO_MODE=true/false نیز کنترل می‌شود؛ در Production به‌صورت پیش‌فرض خاموش است" },
+      { key: "site.demoMode", label: "حالت نمایشی سایت", type: "bool", hint: "با متغیر محیطی DEMO_MODE=true/false نیز کنترل می‌شود؛ در Production به‌صورت پیش‌فرض خاموش است" },
     ],
   },
 ];
@@ -137,10 +145,11 @@ type GatewaySettings = {
 
 function PaymentGatewaySettingsCard() {
   const qc = useQueryClient();
-  const { data, isLoading, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ["admin-payment-gateway"],
     queryFn: () => api.get<GatewaySettings>("/api/admin/payment-gateway"),
   });
+  const { data, isLoading, refetch } = query;
   const [mode, setMode] = useState<"sandbox" | "production">("sandbox");
   const [enabled, setEnabled] = useState(true);
   const [sandboxMerchantId, setSandboxMerchantId] = useState("");
@@ -152,6 +161,7 @@ function PaymentGatewaySettingsCard() {
   const [minimumAmount, setMinimumAmount] = useState("10000");
   const [maximumAmount, setMaximumAmount] = useState("100000000");
   const [tested, setTested] = useState<string | null>(null);
+  const [confirmProduction, setConfirmProduction] = useState(false);
   useEffect(() => {
     if (!data) return;
     setMode(data.mode); setEnabled(data.enabled);
@@ -168,7 +178,7 @@ function PaymentGatewaySettingsCard() {
       apiBaseUrl, paymentBaseUrl, callbackBaseUrl,
       timeoutSeconds: Number(timeoutSeconds), minimumAmount: Number(minimumAmount), maximumAmount: Number(maximumAmount),
     }),
-    onSuccess: () => { toast.success("تنظیمات امن درگاه ذخیره شد"); setSandboxMerchantId(""); setProductionMerchantId(""); setTested(null); qc.invalidateQueries({ queryKey: ["admin-payment-gateway"] }); },
+    onSuccess: () => { toast.success("تنظیمات امن درگاه ذخیره شد"); setSandboxMerchantId(""); setProductionMerchantId(""); setTested(null); setConfirmProduction(false); qc.invalidateQueries({ queryKey: ["admin-payment-gateway"] }); },
     onError: (e) => toast.error((e as Error).message),
   });
   const test = useMutation({
@@ -203,7 +213,7 @@ function PaymentGatewaySettingsCard() {
           {blockedSandbox && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-6 text-destructive">Sandbox در این محیط مجاز نیست. برای میزبانی آزمایشی، Staging مستقل با PAYMENT_RUNTIME_ENV=staging، PAYMENT_ALLOW_SANDBOX_IN_STAGING=true و PAYMENT_STAGING_HOST دقیقاً برابر دامنه Callback تنظیم کنید.</div>}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
             <div><p className="text-sm font-bold">وضعیت درگاه</p><p className="text-[11px] text-muted-foreground">درگاه غیرفعال، درخواست پرداخت جدید نمی‌پذیرد.</p></div>
-            <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled(v => !v)} className={`relative h-7 w-12 rounded-full transition ${enabled ? "bg-primary" : "bg-muted-foreground/30"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${enabled ? "right-1" : "left-1"}`} /></button>
+            <Switch checked={enabled} onCheckedChange={(v) => setEnabled(v)} aria-label="وضعیت درگاه پرداخت" />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5"><Label>شناسه پذیرنده Sandbox</Label><Input dir="ltr" type="password" autoComplete="new-password" placeholder={data?.sandboxConfigured ? "برای حفظ امنیت، مقدار ذخیره‌شده مخفی است" : "Merchant ID آزمایشی"} value={sandboxMerchantId} onChange={e => setSandboxMerchantId(e.target.value)} /><p className="text-[10px] text-muted-foreground">برای تغییر شناسه، مقدار جدید را وارد کنید؛ مقدار فعلی به مرورگر ارسال نمی‌شود.</p></div>
@@ -217,8 +227,8 @@ function PaymentGatewaySettingsCard() {
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button disabled={save.isPending || blockedSandbox || !data?.encryptionReady} onClick={() => {
-              if (mode === "production" && !window.confirm("توجه: با فعال‌سازی Production، پرداخت واقعی کاربران انجام می‌شود. از صحت Merchant ID و نشانی بازگشت HTTPS مطمئن هستید؟")) return;
-              save.mutate();
+              if (mode === "production") setConfirmProduction(true);
+              else save.mutate();
             }}><Save className="ml-2 h-4 w-4" />{save.isPending ? "در حال ذخیره..." : "ذخیره تنظیمات درگاه"}</Button>
             <Button type="button" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}><ShieldCheck className="ml-2 h-4 w-4" />{test.isPending ? "بررسی..." : "بررسی پیکربندی"}</Button>
             <Button type="button" variant="ghost" onClick={() => { setSandboxMerchantId(""); setProductionMerchantId(""); refetch(); }}><RefreshCw className="ml-2 h-4 w-4" />بازیابی</Button>
@@ -228,26 +238,69 @@ function PaymentGatewaySettingsCard() {
           <div className="flex items-start gap-2 rounded-xl border p-3 text-[11px] leading-6 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>شناسه‌ها به‌صورت رمزگذاری‌شده در دیتابیس نگهداری می‌شوند و مقدار خام آن‌ها در API تنظیمات یا رابط کاربری بازگردانده نمی‌شود. «بررسی پیکربندی» هیچ پرداخت واقعی یا آزمایشی ایجاد نمی‌کند.</span></div>
         </div>
       )}
+
+      {/* تأیید فعال‌سازی Production با AlertDialog استاندارد */}
+      <AlertDialog open={confirmProduction} onOpenChange={(v) => !v && setConfirmProduction(false)}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> فعال‌سازی محیط واقعی</AlertDialogTitle>
+            <AlertDialogDescription>
+              با فعال‌سازی Production، پرداخت واقعی کاربران انجام می‌شود. از صحت Merchant ID و نشانی بازگشت HTTPS مطمئن هستید؟
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={save.isPending}
+              onClick={(e) => { e.preventDefault(); save.mutate(); }}
+            >
+              {save.isPending ? "در حال ذخیره…" : "تأیید و ذخیره"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
 
 export function SettingsSection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ["admin-settings"],
     queryFn: () => api.get<SettingsMap>("/api/admin/settings"),
   });
-  const [values, setValues] = useState<SettingsMap | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { data, isLoading, isError } = query;
+  const queryError = query.isError && query.error instanceof Error ? query.error.message : "خطای نامشخص در دریافت تنظیمات";
 
-  // when fresh settings arrive and no local edits exist, adopt them
-  if (data && values === null) setValues(data);
+  // D3: مقادیر ویرایش‌شده (draft) از مقادیر معتبر سرور (base) تفکیک شده‌اند.
+  // وقتی داده تازه از سرور می‌رسد: کلیدهای دست‌نخورده از سرور دنبال می‌شوند و
+  // کلیدهای dirty کاربر بی‌صدا از بین نمی‌روند.
+  const [values, setValues] = useState<SettingsMap | null>(null);
+  const baseRef = useRef<SettingsMap | null>(null);
+
+  useEffect(() => {
+    if (!data) return;
+    const base = baseRef.current;
+    setValues((current) => {
+      if (current === null) return { ...data };
+      const merged: SettingsMap = { ...current };
+      for (const [k, serverValue] of Object.entries(data)) {
+        const untouched = merged[k] === undefined || merged[k] === base?.[k];
+        if (untouched) merged[k] = serverValue;
+      }
+      for (const k of Object.keys(merged)) {
+        if (!(k in data) && merged[k] === base?.[k]) delete merged[k];
+      }
+      return merged;
+    });
+    baseRef.current = data;
+  }, [data]);
+
   const current: SettingsMap = values ?? data ?? {};
 
   const save = useMutation({
     mutationFn: (changed: SettingsMap) => api.post("/api/admin/settings", { action: "update", data: changed }),
-    onSuccess: () => { toast.success("تنظیمات ذخیره شد"); setValues(null); qc.invalidateQueries({ queryKey: ["admin-settings"] }); qc.invalidateQueries({ queryKey: ["home"] }); },
+    onSuccess: () => { toast.success("تنظیمات ذخیره شد"); qc.invalidateQueries({ queryKey: ["admin-settings"] }); qc.invalidateQueries({ queryKey: ["home"] }); },
     onError: (e) => toast.error((e as Error).message),
   });
 
@@ -256,56 +309,98 @@ export function SettingsSection() {
     if (data && data[k] !== v) dirty[k] = v;
   }
 
-  if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
+  const updateValue = (key: string, value: string) => {
+    setValues((v) => ({ ...(v ?? {}), [key]: value }));
+  };
 
   return (
     <div className="space-y-4">
-      {GROUPS.map((g) => (
-        <div key={g.title} className="rounded-2xl border bg-card p-5">
-          <h3 className="font-black text-sm mb-4">{g.title}</h3>
-          <div className="grid md:grid-cols-2 gap-4">
-            {g.keys.map((k) => (
-              <div key={k.key} className="space-y-1.5">
-                <Label htmlFor={`st-${k.key}`} className="text-xs">{k.label}</Label>
-                {k.type === "textarea" ? (
-                  <Textarea
-                    id={`st-${k.key}`} rows={2} className="text-xs"
-                    value={current[k.key] ?? ""}
-                    onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
-                  />
-                ) : k.type === "select" ? (
-                  <select
-                    id={`st-${k.key}`}
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    value={current[k.key] ?? ""}
-                    onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
-                  >
-                    {k.options?.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <Input
-                    id={`st-${k.key}`} className="text-xs"
-                    type={k.type === "number" ? "number" : "text"}
-                    dir={k.ltr ? "ltr" : "auto"}
-                    value={current[k.key] ?? ""}
-                    onChange={(e) => setValues((v) => ({ ...v, [k.key]: e.target.value }))}
-                  />
-                )}
-                {k.hint && <p className="text-[10px] text-muted-foreground leading-4">{k.hint}</p>}
-              </div>
-            ))}
+      {isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">دریافت تنظیمات سامانه ناموفق بود</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{queryError}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              <RefreshCcw className={cn("h-3.5 w-3.5", query.isFetching && "animate-spin")} /> تلاش مجدد
+            </Button>
           </div>
         </div>
-      ))}
+      ) : isLoading ? (
+        <div className="space-y-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}</div>
+      ) : (
+        GROUPS.map((g) => (
+          <div key={g.title} className="rounded-2xl border bg-card p-5">
+            <h3 className="font-black text-sm mb-4">{g.title}</h3>
+            <div className="grid md:grid-cols-2 gap-4">
+              {g.keys.map((k) => (
+                <div key={k.key} className="space-y-1.5">
+                  {k.type === "bool" ? (
+                    <div className="flex items-center justify-between gap-3 rounded-xl border bg-background/50 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <Label htmlFor={`st-${k.key}`} className="text-xs">{k.label}</Label>
+                        {k.hint && <p className="mt-0.5 text-[10px] text-muted-foreground leading-4">{k.hint}</p>}
+                      </div>
+                      <Switch
+                        id={`st-${k.key}`}
+                        checked={current[k.key] === "true"}
+                        onCheckedChange={(checked) => updateValue(k.key, checked ? "true" : "false")}
+                        aria-label={k.label}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <Label htmlFor={`st-${k.key}`} className="text-xs">{k.label}</Label>
+                      {k.type === "textarea" ? (
+                        <Textarea
+                          id={`st-${k.key}`} rows={2} className="text-xs"
+                          value={current[k.key] ?? ""}
+                          onChange={(e) => updateValue(k.key, e.target.value)}
+                        />
+                      ) : k.type === "select" ? (
+                        <select
+                          id={`st-${k.key}`}
+                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          value={current[k.key] ?? ""}
+                          onChange={(e) => updateValue(k.key, e.target.value)}
+                        >
+                          {k.options?.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <Input
+                          id={`st-${k.key}`} className="text-xs"
+                          type={k.type === "number" ? "number" : "text"}
+                          dir={k.ltr ? "ltr" : "auto"}
+                          value={current[k.key] ?? ""}
+                          onChange={(e) => updateValue(k.key, e.target.value)}
+                        />
+                      )}
+                      {k.hint && <p className="text-[10px] text-muted-foreground leading-4">{k.hint}</p>}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
 
+      {/* D2: وضعیت دکمه مستقیماً از save.isPending — بدون setTimeout */}
       <div className="flex items-center gap-3 sticky bottom-4 rounded-2xl border bg-card/95 backdrop-blur p-3 shadow-lg">
-        <Button disabled={busy || Object.keys(dirty).length === 0} onClick={() => { setBusy(true); save.mutate(dirty); setTimeout(() => setBusy(false), 800); }}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          ذخیره {Object.keys(dirty).length > 0 ? `(${Object.keys(dirty).length} تغییر)` : ""}
+        <Button disabled={save.isPending || Object.keys(dirty).length === 0} onClick={() => save.mutate(dirty)}>
+          {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          {save.isPending ? "در حال ذخیره…" : `ذخیره ${Object.keys(dirty).length > 0 ? `(${Object.keys(dirty).length} تغییر)` : ""}`}
         </Button>
-        <p className="text-[11px] text-muted-foreground">بدون کلید واقعی پیامک، سامانه در حالت نمایشی می‌ماند (بدون نمایش موفقیت ساختگی).</p>
+        {save.isError && (
+          <p className="text-xs font-bold text-destructive" role="alert">
+            ذخیره ناموفق بود: {save.error instanceof Error ? save.error.message : "خطای نامشخص"}
+          </p>
+        )}
+        <p className="text-[11px] text-muted-foreground mr-auto">بدون کلید واقعی پیامک، سامانه در حالت نمایشی می‌ماند (بدون نمایش موفقیت ساختگی).</p>
       </div>
     </div>
   );

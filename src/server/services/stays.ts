@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { badRequest, notFound } from "../http";
 import { requireUser, type SafeUser } from "../session";
 import { todayStr, addDays, nightsOf, isWeekend, isValidDateStr } from "../dates";
-import { ACTIVE_STATUSES, expireStaleHolds } from "./bookings";
+import { ACTIVE_STATUSES, BOOKING_STATUS, expireStaleHolds } from "./bookings";
 import { regionWithDescendantsIds } from "./regions";
 import { propertyTypeEn } from "@/lib/placeSlug";
 import { parseStoredPropertyVideos } from "@/lib/propertyVideos";
@@ -394,29 +394,57 @@ export async function stayDetail(idOrSlug: string, viewer?: SafeUser | null, opt
 
   // similar stays: same region first, then same city — real rows only
   const similarRegionIds = prop.regionId ? await regionWithDescendantsIds(prop.regionId) : [];
-  const similar = await db.property.findMany({
-    where: {
-      id: { not: prop.id },
-      ...STAY_WHERE,
-      OR: [
-        ...(similarRegionIds.length ? [{ regionId: { in: similarRegionIds } }] : []),
-        ...(prop.cityId ? [{ cityId: prop.cityId }] : []),
-      ],
-    },
-    include: {
-      city: { select: { name: true } },
-      region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true } },
-      images: { orderBy: { sort: "asc" }, take: 1 },
-      _count: { select: { images: true } },
-    },
-    orderBy: [{ isFeatured: "desc" }, { ratingAvg: "desc" }],
-    take: 6,
-  });
+  const [similar, hostStays, successfulBookings] = await Promise.all([
+    db.property.findMany({
+      where: {
+        id: { not: prop.id },
+        ...STAY_WHERE,
+        OR: [
+          ...(similarRegionIds.length ? [{ regionId: { in: similarRegionIds } }] : []),
+          ...(prop.cityId ? [{ cityId: prop.cityId }] : []),
+        ],
+      },
+      include: {
+        city: { select: { name: true } },
+        region: { select: { id: true, name: true, nameEn: true, type: true, geoStatus: true } },
+        images: { orderBy: { sort: "asc" }, take: 1 },
+        _count: { select: { images: true } },
+      },
+      orderBy: [{ isFeatured: "desc" }, { ratingAvg: "desc" }],
+      take: 6,
+    }),
+    // سایر اقامتگاه‌های همین میزبان (سبک ججیگا: «سایر اقامتگاه‌های X») — ردیف‌های واقعی
+    db.property.findMany({
+      where: { hostId: prop.hostId, id: { not: prop.id }, ...STAY_WHERE },
+      include: { images: { orderBy: { sort: "asc" }, take: 1 } },
+      orderBy: [{ isFeatured: "desc" }, { ratingAvg: "desc" }],
+      take: 6,
+    }).catch(() => []),
+    // «N رزرو موفق» — تعداد واقعی رزروهای تأییدشده/تکمیل‌شده این اقامتگاه
+    db.booking.count({
+      where: { propertyId: prop.id, status: { in: [BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.COMPLETED] } },
+    }).catch(() => 0),
+  ]);
 
   const detail = mapStayDetail(prop);
   return {
     ...detail,
     favorited,
+    bookingsCount: successfulBookings,
+    hostStays: hostStays.map((h) => ({
+      id: h.id,
+      slug: h.slug ?? null,
+      title: h.title,
+      basePrice: h.basePrice,
+      image: h.images?.[0]?.url ?? null,
+      bedrooms: h.bedrooms,
+      buildArea: h.buildArea,
+      capacity: h.capacity,
+      beds: h.beds,
+      ratingAvg: h.ratingAvg,
+      reviewCount: h.reviewCount,
+      instantBooking: h.instantBooking,
+    })),
     similar: similar.map((s) => ({
       id: s.id,
       slug: s.slug ?? null,
@@ -428,6 +456,9 @@ export async function stayDetail(idOrSlug: string, viewer?: SafeUser | null, opt
       reviewCount: s.reviewCount,
       image: s.images?.[0]?.url ?? null,
       instantBooking: s.instantBooking,
+      bedrooms: s.bedrooms,
+      buildArea: s.buildArea,
+      capacity: s.capacity,
     })),
   };
 }

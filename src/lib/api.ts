@@ -314,7 +314,19 @@ export type StayDetailT = {
   reviews: { id: string; rating: number; cleanliness: number; accuracy: number; location: number; comment: string; hostReply: string | null; createdAt: string; userName: string }[];
   ratingBreakdown: { cleanliness: number; accuracy: number; location: number };
   favorited: boolean;
-  similar: { id: string; slug: string | null; title: string; typeLabel: string; locationLabel: string; basePrice: number; ratingAvg: number; reviewCount: number; image: string | null; instantBooking: boolean }[];
+  /** تعداد واقعی رزروهای تأییدشده/تکمیل‌شده — خط «N رزرو موفق» سبک ججیگا */
+  bookingsCount?: number;
+  /** سایر اقامتگاه‌های همین میزبان (سبک ججیگا) — ردیف‌های واقعی */
+  hostStays?: {
+    id: string; slug: string | null; title: string; basePrice: number; image: string | null;
+    bedrooms: number; buildArea: number | null; capacity: number; beds: number;
+    ratingAvg: number; reviewCount: number; instantBooking: boolean;
+  }[];
+  similar: {
+    id: string; slug: string | null; title: string; typeLabel: string; locationLabel: string;
+    basePrice: number; ratingAvg: number; reviewCount: number; image: string | null; instantBooking: boolean;
+    bedrooms?: number; buildArea?: number | null; capacity?: number;
+  }[];
 };
 
 export type StayAvailabilityT = {

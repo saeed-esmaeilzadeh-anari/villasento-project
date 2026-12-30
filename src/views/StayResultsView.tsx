@@ -226,6 +226,7 @@ export function StayResultsView({
       onHoverPin={(id) => setHoverId(id)}
       onSearchBounds={searchHere}
       onCircleSelect={searchCircle}
+      circleSelection={circleSelection}
       focus={focusTarget}
       className="h-full w-full"
     />

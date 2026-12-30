@@ -15,10 +15,7 @@ import type { GeoJSONSource, LngLatBounds, MapMouseEvent, MapTouchEvent, Popup a
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
 import { distanceMeters } from "@/lib/maps/map-geometry";
-import {
-  Loader2, Crosshair, LocateFixed, Search, Plus, Minus,
-  Maximize2, Circle, Hand, X,
-} from "lucide-react";
+import { Loader2, Search, Circle, Hand, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export type StayMapPin = {

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { circleToBounds, distanceMeters } from "@/lib/maps/map-geometry";
 import { badRequest, notFound } from "../http";
 import { requireUser, type SafeUser } from "../session";
 import { todayStr, addDays, nightsOf, isWeekend, isValidDateStr } from "../dates";
@@ -95,6 +96,7 @@ export type StaySearchParams = {
   checkIn?: string;
   checkOut?: string;
   bbox?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  circle?: { lat: number; lng: number; radiusMeters: number };
   sort?: StaySort;
   page?: number;
   pageSize?: number;
@@ -192,6 +194,25 @@ export async function searchStays(p: StaySearchParams) {
     where.lat = { gte: p.bbox.minLat, lte: p.bbox.maxLat };
     where.lng = { gte: p.bbox.minLng, lte: p.bbox.maxLng };
   }
+  if (p.circle) {
+    const bounds = circleToBounds(p.circle.lat, p.circle.lng, p.circle.radiusMeters);
+    if (!bounds) {
+      where.id = "__no_match__";
+    } else {
+      const latRange = p.bbox
+        ? { min: Math.max(p.bbox.minLat, bounds.minLat), max: Math.min(p.bbox.maxLat, bounds.maxLat) }
+        : { min: bounds.minLat, max: bounds.maxLat };
+      const lngRange = p.bbox
+        ? { min: Math.max(p.bbox.minLng, bounds.minLng), max: Math.min(p.bbox.maxLng, bounds.maxLng) }
+        : { min: bounds.minLng, max: bounds.maxLng };
+      if (latRange.min > latRange.max || lngRange.min > lngRange.max) {
+        where.id = "__no_match__";
+      } else {
+        where.lat = { gte: latRange.min, lte: latRange.max };
+        where.lng = { gte: lngRange.min, lte: lngRange.max };
+      }
+    }
+  }
 
   // ── Availability: exclude stays whose nights conflict with an active
   //    booking or a host-blocked calendar day. Same overlap semantics as
@@ -215,6 +236,20 @@ export async function searchStays(p: StaySearchParams) {
         date: { gte: rangeIn, lt: rangeOut },
       },
     };
+  }
+
+  // Indexed bounding query first; exact Haversine filtering removes corner
+  // false positives before count and pagination are calculated.
+  if (p.circle && where.id !== "__no_match__") {
+    const candidates = await db.property.findMany({
+      where: where as never,
+      select: { id: true, lat: true, lng: true },
+    });
+    const circleIds = candidates
+      .filter((row) => row.lat != null && row.lng != null &&
+        distanceMeters(p.circle!.lat, p.circle!.lng, row.lat, row.lng) <= p.circle!.radiusMeters)
+      .map((row) => row.id);
+    where.id = circleIds.length ? { in: circleIds } : "__no_match__";
   }
 
   const orderBy: Record<string, string | object>[] =
@@ -251,7 +286,7 @@ export async function searchStays(p: StaySearchParams) {
       : Promise.resolve([]),
     db.property.findMany({
       where: { ...(where as object), lat: { not: null }, lng: { not: null } },
-      select: { id: true, lat: true, lng: true, title: true, basePrice: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
+      select: { id: true, lat: true, lng: true, title: true, basePrice: true, ratingAvg: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
       take: 300,
     }),
   ]);
@@ -320,6 +355,7 @@ export async function searchStays(p: StaySearchParams) {
         lng: x.lng!,
         title: x.title,
         price: x.basePrice,
+        ratingAvg: x.ratingAvg,
         image: x.images?.[0]?.url ?? null,
       })),
   };

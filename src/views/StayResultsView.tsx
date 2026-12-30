@@ -21,7 +21,7 @@ import { StaySearchHeader, type StayPlaceMeta } from "@/components/site/StaySear
 import { parseStayUrl, stayUrlFromState, buildStayApiQuery, type StayQueryState, type StayScope } from "@/lib/stayUrl";
 import { StayFilters, StayFiltersPanelButton, activeFilterCount, STAY_FILTERS_EMPTY, type StayFilterState } from "@/components/site/StayFilters";
 import { StayCardGrid, StayCardGridSkeleton } from "@/components/site/StayCard";
-import { StayMap, type MapBBox, type StayMapPin } from "@/components/site/StayMap";
+import { StayMap, type MapBBox, type StayMapPin, type CircleSelection } from "@/components/site/StayMap";
 import { EmptyState } from "@/components/site/misc";
 import { STAY_TYPES_FA } from "@/lib/stayConstants";
 import { faNum, nightsBetween, faDate, money, shortMoney } from "@/lib/fa";
@@ -58,6 +58,7 @@ export function StayResultsView({
   const [state, setState] = useState<StayQueryState>(initialQuery);
   const [pendingBbox, setPendingBbox] = useState<MapBBox | null>(null);
   const [bboxActive, setBboxActive] = useState(false);
+  const [circleSelection, setCircleSelection] = useState<CircleSelection | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
 
@@ -79,7 +80,7 @@ export function StayResultsView({
       const target = window.location.pathname + url;
       if (opts?.replace) window.history.replaceState(null, "", target);
       else if (window.location.pathname + window.location.search !== target) window.history.pushState(null, "", target);
-      if (!opts?.keepBbox) { setBboxActive(false); setPendingBbox(null); }
+      if (!opts?.keepBbox) { setBboxActive(false); setPendingBbox(null); setCircleSelection(null); }
       return s;
     });
   }, []);
@@ -87,8 +88,8 @@ export function StayResultsView({
   // page از URL فقط برای لینک‌های قدیمی معنا دارد؛ در کوئی صفحه با pageParam
   // کوئری بی‌نهایت کنترل می‌شود، پس در کوئی API همیشه ۱ است.
   const apiQuery = useMemo(
-    () => buildStayApiQuery({ ...state, page: 1 }, bboxActive ? pendingBbox : null, scope),
-    [state, bboxActive, pendingBbox, scope]
+    () => buildStayApiQuery({ ...state, page: 1 }, bboxActive ? pendingBbox : null, scope, circleSelection),
+    [state, bboxActive, pendingBbox, scope, circleSelection]
   );
 
   const fetchPage = useCallback((page: number) => {
@@ -136,7 +137,7 @@ export function StayResultsView({
   const priceRange = useMemo(() => stayPriceRange(items), [items]);
 
   const pins: StayMapPin[] = useMemo(
-    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image })),
+    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image, rating: p.ratingAvg })),
     [firstPage]
   );
 
@@ -160,7 +161,11 @@ export function StayResultsView({
   const resetAll = () =>
     applyState((s) => ({ ...s, filters: { ...STAY_FILTERS_EMPTY }, checkIn: "", checkOut: "", adults: 0, children: 0, page: 1, sort: "NEWEST" }));
 
-  const searchHere = (b: MapBBox) => { setPendingBbox(b); setBboxActive(true); };
+  const searchHere = (b: MapBBox) => { setCircleSelection(null); setPendingBbox(b); setBboxActive(true); };
+  const searchCircle = (selection: CircleSelection | null) => {
+    setCircleSelection(selection);
+    if (selection) { setPendingBbox(null); setBboxActive(false); }
+  };
 
   // ── چیپ‌های فعال (سبک ججیگا: هر چیپ با × حذف می‌شود) ──
   const datesLabel = state.checkIn
@@ -220,6 +225,7 @@ export function StayResultsView({
       onSelectPin={(id) => { if (id) { setSelectedId(id); setHoverId(null); } else setSelectedId(null); }}
       onHoverPin={(id) => setHoverId(id)}
       onSearchBounds={searchHere}
+      onCircleSelect={searchCircle}
       focus={focusTarget}
       className="h-full w-full"
     />
@@ -424,6 +430,7 @@ export function StayResultsView({
           </p>
         </div>
         {bboxActive && <p className="text-[11px] mt-1 text-primary font-bold">فیلتر ناحیه نقشه فعال است — نتایج به محدوده فعلی نقشه محدود شده‌اند.</p>}
+        {circleSelection && <p className="text-[11px] mt-1 text-blue-700 font-bold">فیلتر دایره‌ای نقشه فعال است — فقط اقامتگاه‌های داخل شعاع انتخابی نمایش داده می‌شوند.</p>}
       </div>
 
       <div className="mx-auto w-full max-w-[1400px] px-3 md:px-6 pb-2">

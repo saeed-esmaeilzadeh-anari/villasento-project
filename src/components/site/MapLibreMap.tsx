@@ -172,6 +172,7 @@ export function MapLibreMap({
   showFullscreen = true,
   showLayers = true,
   showGeolocation = true,
+  controlsClassName,
 }: {
   center?: [number, number]; // [lat, lng] — same order as the rest of the app
   zoom?: number;
@@ -189,6 +190,8 @@ export function MapLibreMap({
   showFullscreen?: boolean;
   showLayers?: boolean;
   showGeolocation?: boolean;
+  /** Optional placement override when a map has its own search overlay. */
+  controlsClassName?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
@@ -302,6 +305,7 @@ export function MapLibreMap({
           showLayers={showLayers}
           showGeolocation={showGeolocation}
           layerOptions={layerOptions}
+          className={controlsClassName}
         />
       )}
     </div>

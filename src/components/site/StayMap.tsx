@@ -128,7 +128,13 @@ export function StayMap({
   const lastDataSig = useRef("");
   const [ready, setReady] = useState(false);
   const [card, setCard] = useState<StayMapPin | null>(null);
-  useEffect(() => { setCard(pins.find((p) => p.id === selectedId) ?? null); }, [selectedId, pins]);
+  const openIdRef = useRef<string | null>(null);
+  // کارت فقط با کلیک باز می‌شود (selectedId هنگام هاور هم تغییر می‌کند)
+  useEffect(() => { setCard(null); }, [pins]);
+  useEffect(() => {
+    openIdRef.current = card?.id ?? null;
+    for (const entry of markersRef.current.values()) entry.el.classList.toggle("vs-open", entry.id === openIdRef.current);
+  }, [card]);
   useHomePin(apiRef, card, ready);
   const [visibleCount, setVisibleCount] = useState(0);
   const [hasCircleSelection, setHasCircleSelection] = useState(false);
@@ -169,7 +175,7 @@ export function StayMap({
       el.innerHTML = priceSpan;
     }
     el.title = pin.title;
-    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); setCard(pinsRef.current.find((p) => p.id === pin.id) ?? pin); onSelectRef.current?.(pin.id); });
     el.addEventListener("mouseenter", () => onHoverRef.current?.(pin.id));
     el.addEventListener("mouseleave", () => onHoverRef.current?.(null));
     return el;
@@ -284,6 +290,7 @@ export function StayMap({
         }
         if (!markersRef.current.has(key)) {
           const el = makePinEl(pin);
+          el.classList.toggle("vs-open", id === openIdRef.current);
           const marker = new mklib.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
           markersRef.current.set(key, { marker, el, kind: "pin", id, signature });
         }
@@ -349,6 +356,7 @@ export function StayMap({
     map.on("moveend", update);
     map.on("zoomend", update);
     map.on("click", () => {
+      setCard(null);
       onHoverRef.current?.(null);
       onSelectRef.current?.("");
     });

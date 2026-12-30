@@ -2120,4 +2120,5 @@ body {
 .vs-cluster > span { width: 44px; height: 44px; background: #2f2f31; color: #fff; border: 2px solid #fff; font-weight: 800; }
 .vs-cluster > span[data-count-band="10"], .vs-cluster > span[data-count-band="50"] { width: 52px; height: 52px; }
 .vs-cluster > span[data-count-band="100"] { width: 64px; height: 64px; }
-.vs-pill.sel > span { visibility: hidden; }
+/* opacity (نه visibility) تا رویداد هاور قطع و وصل نشود */
+.vs-pill.vs-open > span { opacity: 0; }

@@ -3,17 +3,21 @@
 /**
  * نقشه نتایج اقامتگاه‌ها — MapLibre GL با کاشی‌های برداری بدون کلید.
  * - خوشه‌بندی داخلی MapLibre (GeoJSON source با cluster) + حباب‌های تعداد فارسی
- * - مارکرهای قیمت DOM برای اقامتگاه‌های تکی (سبک جاباما)
- * - همگام‌سازی دوطرفه با لیست: hover/کلیک کارت ⇄ مارکر
+ * - مارکرهای قیمت DOM برای اقامتگاه‌های تکی (سبک جاباما) + ستاره امتیاز واقعی
+ * - کنترل‌های شناور سمت راست: zoom/fullscreen/geolocation/backToArea
+ * - انتخاب دایره‌ای با drag-radius (ابزار لاسیو دایره‌ای — سبک مرجع)
  * - «جستجوی این ناحیه» با bbox واقعی viewport
  * - بدون مختصات/بدون کلید API هرگز نمی‌شکند (fallback رستری امن)
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, LngLatBounds, Popup as MLPopup } from "maplibre-gl";
+import type { GeoJSONSource, LngLatBounds, MapMouseEvent, Popup as MLPopup } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
-import { Loader2, Crosshair, LocateFixed, Search, Plus, Minus } from "lucide-react";
+import {
+  Loader2, Crosshair, LocateFixed, Search, Plus, Minus,
+  Maximize2, Circle, Hand, X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export type StayMapPin = {
@@ -24,9 +28,11 @@ export type StayMapPin = {
   price: number; // nightly base price (toman)
   image: string | null;
   slug?: string | null; // used for the popup detail link (/stay/{slug})
+  rating?: number | null; // real avg rating (0-5) — only shown when present
 };
 
 export type MapBBox = { minLat: number; maxLat: number; minLng: number; maxLng: number };
+export type CircleSelection = { center: [number, number]; radiusMeters: number };
 
 /** پیش‌فرض: محور جاده سنتو / میان ولایت (محدوده فعالیت واقعی ویلاسنتو) */
 export const STAY_FALLBACK_BBOX: MapBBox = {
@@ -35,6 +41,7 @@ export const STAY_FALLBACK_BBOX: MapBBox = {
 };
 
 const SRC = "vs-stays";
+const CIRCLE_SRC = "vs-circle-select";
 const CLUSTER_MAX_ZOOM = 13;
 const CLUSTER_RADIUS = 55;
 
@@ -52,8 +59,8 @@ type MarkerEntry = {
   marker: any;
   el: HTMLDivElement;
   kind: "pin" | "cluster";
-  id: string;        // property id (pin) or cluster key
-  count?: number;    // cluster count
+  id: string;
+  count?: number;
 };
 
 /** متناسب با تعداد: data-count-gte برای اندازه پروپوزشنال کلاستر */
@@ -64,12 +71,41 @@ function clusterSizeAttrs(count: number): string {
   return "";
 }
 
+/** فاصله هاروساین بین دو نقطه [lng,lat] بر حسب متر */
+function haversineMeters(a: [number, number], b: [number, number]): number {
+  const R = 6371000;
+  const dLat = ((b[1] - a[1]) * Math.PI) / 180;
+  const dLng = ((b[0] - a[0]) * Math.PI) / 180;
+  const lat1 = (a[1] * Math.PI) / 180;
+  const lat2 = (b[1] * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** تولید Polygon دایره‌ای از مرکز + شعاع (متر) */
+function circlePolygonFeature(center: [number, number], radiusM: number, steps = 64) {
+  const coords: [number, number][] = [];
+  const latRad = (center[1] * Math.PI) / 180;
+  const dLat = radiusM / 110540;
+  const dLng = radiusM / (111320 * Math.cos(latRad) || 1);
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    coords.push([center[0] + dLng * Math.cos(theta), center[1] + dLat * Math.sin(theta)]);
+  }
+  return {
+    type: "Feature" as const,
+    geometry: { type: "Polygon" as const, coordinates: [coords] },
+    properties: {},
+  };
+}
+
 export function StayMap({
   pins,
   selectedId,
   onSelectPin,
   onHoverPin,
   onSearchBounds,
+  onCircleSelect,
   focus,
   initialBounds,
   height = "100%",
@@ -80,6 +116,8 @@ export function StayMap({
   onSelectPin?: (id: string) => void;
   onHoverPin?: (id: string | null) => void;
   onSearchBounds?: (b: MapBBox) => void;
+  /** فراخوانی پس از کشیدن دایره انتخاب — مرکز [lng,lat] + شعاع متر */
+  onCircleSelect?: (sel: CircleSelection) => void;
   focus?: { lat: number; lng: number; zoom?: number } | null;
   initialBounds?: MapBBox | null;
   height?: number | string;
@@ -93,19 +131,30 @@ export function StayMap({
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
 
+  // ابزار: pan (پیش‌فرض) | circle (انتخاب دایره‌ای با drag)
+  const [toolMode, setToolMode] = useState<"pan" | "circle">("pan");
+  const toolModeRef = useRef(toolMode);
+  useEffect(() => { toolModeRef.current = toolMode; }, [toolMode]);
+
+  // circle drawing state
+  const circleCenterRef = useRef<[number, number] | null>(null);
+  const drawingRef = useRef(false);
+
   // keep latest callbacks/props without re-binding map events (synced in effects)
   const pinsRef = useRef(pins);
   const selectedRef = useRef(selectedId);
   const onSelectRef = useRef(onSelectPin);
   const onHoverRef = useRef(onHoverPin);
   const onSearchBoundsRef = useRef(onSearchBounds);
+  const onCircleSelectRef = useRef(onCircleSelect);
   useEffect(() => {
     pinsRef.current = pins;
     selectedRef.current = selectedId;
     onSelectRef.current = onSelectPin;
     onHoverRef.current = onHoverPin;
     onSearchBoundsRef.current = onSearchBounds;
-  }, [pins, selectedId, onSelectPin, onHoverPin, onSearchBounds]);
+    onCircleSelectRef.current = onCircleSelect;
+  }, [pins, selectedId, onSelectPin, onHoverPin, onSearchBounds, onCircleSelect]);
 
   const makeStayPopupContent = useCallback((pin: StayMapPin, href: string): HTMLDivElement => {
     const root = document.createElement("div");
@@ -184,7 +233,13 @@ export function StayMap({
   const makePinEl = useCallback((pin: StayMapPin): HTMLDivElement => {
     const el = document.createElement("div");
     el.className = "vs-pill";
-    el.innerHTML = `<span>${compactFaPrice(pin.price)}</span>`;
+    // برچسب قیمت + ستاره امتیاز واقعی (اگر موجود)
+    const priceSpan = `<span>${compactFaPrice(pin.price)}</span>`;
+    if (pin.rating != null && pin.rating > 0) {
+      el.innerHTML = `${priceSpan}<span class="vs-pill-rating">★ ${faNum(Math.round(pin.rating * 10) / 10)}</span>`;
+    } else {
+      el.innerHTML = priceSpan;
+    }
     el.title = pin.title;
     el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); openStayPopup(pin); });
     el.addEventListener("mouseenter", () => onHoverRef.current?.(pin.id));
@@ -199,6 +254,51 @@ export function StayMap({
     return el;
   }, []);
 
+  /** راه‌اندازی لایه دایره انتخاب (بار اول) */
+  const initCircleLayer = useCallback((map: import("maplibre-gl").Map) => {
+    if (map.getSource(CIRCLE_SRC)) return;
+    map.addSource(CIRCLE_SRC, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    // فضای داخلی آبی شفاف
+    map.addLayer({
+      id: "vs-circle-fill",
+      type: "fill",
+      source: CIRCLE_SRC,
+      paint: {
+        "fill-color": "#2563eb",
+        "fill-opacity": 0.18,
+      },
+    });
+    // حاشیه آبی واضح
+    map.addLayer({
+      id: "vs-circle-stroke",
+      type: "line",
+      source: CIRCLE_SRC,
+      paint: {
+        "line-color": "#2563eb",
+        "line-width": 2.5,
+      },
+    });
+  }, []);
+
+  /** به‌روزرسانی دایره روی نقشه */
+  const updateCircle = useCallback((center: [number, number] | null, radiusM: number) => {
+    const { map } = apiRef.current ?? {};
+    if (!map) return;
+    const src = map.getSource(CIRCLE_SRC) as GeoJSONSource | undefined;
+    if (!src) return;
+    if (!center || radiusM <= 0) {
+      src.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
+    src.setData({
+      type: "FeatureCollection",
+      features: [circlePolygonFeature(center, radiusM)],
+    });
+  }, []);
+
   const redraw = useCallback(() => {
     const { map } = apiRef.current ?? {};
     if (!map || !map.isStyleLoaded()) return;
@@ -208,7 +308,7 @@ export function StayMap({
 
     type Feat = {
       geometry: { coordinates: [number, number] };
-      properties: { cluster?: boolean; cluster_id?: number; point_count?: number; id?: string; price?: number; title?: string; image?: string | null };
+      properties: { cluster?: boolean; cluster_id?: number; point_count?: number; id?: string; price?: number; title?: string; image?: string | null; rating?: number | null };
     };
     const feats = map.querySourceFeatures(SRC) as unknown as Feat[];
     const seen = new Map<string, boolean>();
@@ -249,12 +349,11 @@ export function StayMap({
         visible += 1;
         if (!markersRef.current.has(key)) {
           const el = makePinEl({
-            id,
-            lat,
-            lng,
+            id, lat, lng,
             title: f.properties.title ?? "",
             price: f.properties.price ?? 0,
             image: f.properties.image ?? null,
+            rating: f.properties.rating ?? null,
           });
           const marker = new mklib.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
           markersRef.current.set(key, { marker, el, kind: "pin", id });
@@ -263,7 +362,6 @@ export function StayMap({
       }
     }
 
-    // remove markers no longer rendered (moved out of viewport / clustered)
     for (const [key, entry] of markersRef.current) {
       if (!seen.has(key)) {
         entry.marker.remove();
@@ -273,7 +371,6 @@ export function StayMap({
     setVisibleCount(visible);
   }, [makePinEl, makeClusterEl]);
 
-  // push pins into the clustered source + first fit
   const syncData = useCallback(() => {
     const { map } = apiRef.current ?? {};
     if (!map) return;
@@ -285,7 +382,7 @@ export function StayMap({
       features: list.map((p) => ({
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] },
-        properties: { id: p.id, price: p.price, title: p.title, image: p.image },
+        properties: { id: p.id, price: p.price, title: p.title, image: p.image, rating: p.rating ?? null },
       })),
     };
     const sig = JSON.stringify(geojson.features.map((f) => [f.properties.id, f.properties.price]));
@@ -293,7 +390,6 @@ export function StayMap({
     lastDataSig.current = sig;
     src.setData(geojson as never);
     redraw();
-    // fit once per mount so user-controlled viewport is never hijacked afterwards
     if (!fittedRef.current && list.length > 0) {
       fittedRef.current = true;
       const b = initialBounds ?? boundsOfPins(list) ?? STAY_FALLBACK_BBOX;
@@ -306,14 +402,13 @@ export function StayMap({
 
   const onMapReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
-    const { map } = api;
+    const { map, lib } = api;
     map.addSource(SRC, {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
       cluster: true,
       clusterRadius: CLUSTER_RADIUS,
       clusterMaxZoom: CLUSTER_MAX_ZOOM,
-      // pins keep their own stable ids across clustering updates
       generateId: false,
     });
     const update = () => syncData();
@@ -322,7 +417,6 @@ export function StayMap({
     });
     map.on("moveend", update);
     map.on("zoomend", update);
-    // کلیک روی فضای خالی نقشه → پاک‌کردن انتخاب فعلی (رفتار جاباما)
     map.on("click", () => {
       onHoverRef.current?.(null);
       onSelectRef.current?.("");
@@ -339,7 +433,7 @@ export function StayMap({
     for (const [key, entry] of markersRef.current) {
       if (entry.kind !== "pin") continue;
       const sel = key === `p${selectedId}`;
-      entry.el.classList.toggle("sel", sel); // styling via .vs-pill.sel (globals.css)
+      entry.el.classList.toggle("sel", sel);
     }
     const { map } = apiRef.current ?? {};
     if (selectedId && map) {
@@ -352,7 +446,6 @@ export function StayMap({
     }
   }, [selectedId, pins]);
 
-  // programmatic focus (e.g. region header fly)
   useEffect(() => {
     const { map } = apiRef.current ?? {};
     if (!map || !focus) return;
@@ -376,18 +469,7 @@ export function StayMap({
     map.fitBounds([[b.minLng, b.minLat], [b.maxLng, b.maxLat]], { padding: { top: 60, bottom: 60, left: 60, right: 60 }, duration: 500, maxZoom: 14 });
   };
 
-  const locateMe = () => {
-    const { map } = apiRef.current ?? {};
-    if (!map || !navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      map.easeTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14, duration: 600 });
-    }, () => undefined, { timeout: 5000 });
-  };
-
-  const zoomIn = () => apiRef.current?.map.zoomIn({ duration: 250 });
-  const zoomOut = () => apiRef.current?.map.zoomOut({ duration: 250 });
-
-  /** «N اقامتگاه» — دکمه ججیگا: جاگذاری همه اقامتگاه‌ها در کادر نقشه */
+  /** «N اقامتگاه» — جاگذاری همه اقامتگاه‌ها در کادر نقشه */
   const fitAllPins = () => {
     const { map } = apiRef.current ?? {};
     if (!map) return;
@@ -398,6 +480,73 @@ export function StayMap({
     );
   };
 
+  // ── ابزار: toggle بین pan و circle-select ──
+  const toggleTool = useCallback(() => {
+    const { map } = apiRef.current ?? {};
+    if (!map) return;
+    const next = toolModeRef.current === "pan" ? "circle" : "pan";
+    setToolMode(next);
+    if (next === "circle") {
+      map.dragPan.disable();
+      map.getCanvas().style.cursor = "crosshair";
+      initCircleLayer(map);
+    } else {
+      map.dragPan.enable();
+      map.getCanvas().style.cursor = "";
+      updateCircle(null, 0);
+      drawingRef.current = false;
+      circleCenterRef.current = null;
+    }
+  }, [initCircleLayer, updateCircle]);
+
+  // ── رویدادهای drag برای رسم دایره ──
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api || toolMode !== "circle") return;
+    const { map } = api;
+    if (!map) return;
+
+    const onMouseDown = (e: MapMouseEvent) => {
+      if (!toolModeRef.current || toolModeRef.current !== "circle") return;
+      drawingRef.current = true;
+      circleCenterRef.current = [e.lngLat.lng, e.lngLat.lat];
+      map.getCanvas().style.cursor = "grabbing";
+    };
+
+    const onMouseMove = (e: MapMouseEvent) => {
+      if (!drawingRef.current || !circleCenterRef.current) return;
+      const cur: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+      const radius = haversineMeters(circleCenterRef.current, cur);
+      updateCircle(circleCenterRef.current, radius);
+    };
+
+    const onMouseUp = (e: MapMouseEvent) => {
+      if (!drawingRef.current || !circleCenterRef.current) return;
+      drawingRef.current = false;
+      const cur: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+      const radius = haversineMeters(circleCenterRef.current, cur);
+      map.getCanvas().style.cursor = "crosshair";
+      if (radius > 50 && onCircleSelectRef.current) {
+        onCircleSelectRef.current({ center: circleCenterRef.current, radiusMeters: Math.round(radius) });
+      } else if (radius <= 50) {
+        updateCircle(null, 0);
+      }
+    };
+
+    map.on("mousedown", onMouseDown);
+    map.on("mousemove", onMouseMove);
+    map.on("mouseup", onMouseUp);
+
+    return () => {
+      map.off("mousedown", onMouseDown);
+      map.off("mousemove", onMouseMove);
+      map.off("mouseup", onMouseUp);
+    };
+  }, [toolMode, updateCircle]);
+
+  const toolBtnBase =
+    "grid place-items-center w-9 h-9 rounded-lg transition-colors";
+
   return (
     <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready}>
       <MapLibreMap
@@ -407,6 +556,9 @@ export function StayMap({
         maxZoom={18}
         className="absolute inset-0"
         ariaLabel="نقشه اقامتگاه‌ها"
+        showFullscreen={true}
+        showGeolocation={true}
+        showLayers={false}
       />
 
       {!ready && (
@@ -417,37 +569,59 @@ export function StayMap({
         </div>
       )}
 
-      {ready && (
-        <div className="absolute top-2 right-2 z-[500] flex items-center gap-1.5">
-          {onSearchBounds && (
-            <Button size="sm" variant="secondary" className="shadow-md text-xs font-bold h-8" onClick={searchHere}>
-              <Search className="h-3.5 w-3.5" /> جستجوی این ناحیه
-            </Button>
-          )}
+      {/* جستجوی این ناحیه — فقط سمت راست، کنار کنترل‌های MapControls */}
+      {ready && onSearchBounds && (
+        <div className="absolute top-2 right-14 z-[500]">
+          <Button size="sm" variant="secondary" className="shadow-md text-xs font-bold h-8" onClick={searchHere}>
+            <Search className="h-3.5 w-3.5" /> جستجوی این ناحیه
+          </Button>
         </div>
       )}
 
-      <div className="absolute top-2 left-2 z-[500] flex flex-col gap-1.5">
-        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={locateMe} aria-label="موقعیت من">
-          <Crosshair className="h-4 w-4" />
-        </Button>
-        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={backToArea} aria-label="بازگشت به محدوده" title="بازگشت به محدوده جاده سنتو">
-          <LocateFixed className="h-4 w-4" />
-        </Button>
-        {/* بزرگ‌نمایی/کوچک‌نمایی مثل ججیگا */}
-        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={zoomIn} aria-label="بزرگ‌نمایی نقشه">
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button size="icon" variant="secondary" className="shadow-md h-8 w-8" onClick={zoomOut} aria-label="کوچک‌نمایی نقشه">
-          <Minus className="h-4 w-4" />
-        </Button>
-      </div>
+      {/* دکمه انتخاب ابزار — سبک مرجع (image3): تیره، toggle circle/pan */}
+      {ready && (
+        <button
+          type="button"
+          onClick={toggleTool}
+          className={cn(
+            "absolute bottom-3 right-3 z-[600] flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 transition-all shadow-lg",
+            toolMode === "circle"
+              ? "bg-blue-600 text-white ring-2 ring-blue-400"
+              : "bg-[#1c2b27] text-white/90 hover:bg-[#253831]",
+          )}
+          aria-label={toolMode === "circle" ? "خروج از حالت انتخاب دایره‌ای" : "انتخاب محدوده دایره‌ای"}
+          title={toolMode === "circle" ? "خروج از انتخاب دایره‌ای" : "کشیدن دایره برای محدود کردن نتایج"}
+        >
+          {toolMode === "circle" ? (
+            <>
+              <Circle className="h-4 w-4" />
+              <X className="h-3 w-3 opacity-60" />
+            </>
+          ) : (
+            <>
+              <Circle className="h-4 w-4" />
+              <Hand className="h-3 w-3 opacity-60" />
+            </>
+          )}
+          <span className="text-[8px] font-black leading-tight">
+            {toolMode === "circle" ? "لغو" : "دایره"}
+          </span>
+        </button>
+      )}
 
-      {ready && pins.length > 0 && (
+      {/* راهنمای حالت انتخاب دایره */}
+      {ready && toolMode === "circle" && (
+        <div className="absolute top-2 left-2 z-[500] rounded-lg bg-blue-600/90 text-white text-[10px] font-bold px-3 py-1.5 shadow-md" dir="rtl" role="status">
+          کلیک و درگ کنید تا دایره انتخاب رسم شود
+        </div>
+      )}
+
+      {/* «N اقامتگاه» — جاگذاری همه اقامتگاه‌ها در کادر نقشه */}
+      {ready && pins.length > 0 && toolMode === "pan" && (
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); fitAllPins(); }}
-          className="absolute bottom-3 right-3 z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
+          className="absolute bottom-3 right-14 z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
           dir="rtl"
           aria-label={`نمایش همه ${pins.length} اقامتگاه در کادر نقشه`}
           title="نمایش همه اقامتگاه‌ها روی نقشه"
@@ -455,7 +629,7 @@ export function StayMap({
           {faNum(pins.length)} اقامتگاه
         </button>
       )}
-      {ready && pins.length === 0 && (
+      {ready && pins.length === 0 && toolMode === "pan" && (
         <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[500] rounded-xl bg-white/95 dark:bg-card/95 shadow-lg border text-center text-xs font-bold text-muted-foreground px-4 py-3 pointer-events-none" dir="rtl">
           اقامتگاهی با مختصات ثبت‌شده در این ناحیه نیست
         </div>

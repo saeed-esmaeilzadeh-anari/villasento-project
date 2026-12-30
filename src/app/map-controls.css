@@ -48,3 +48,77 @@
   border: 2.5px solid #ffffff;
   box-shadow: 0 0 0 4px rgb(37 99 235 / 0.2);
 }
+
+/* ── Price pill + star rating (مطابق مرجع: قیمت + ستاره زرد) ── */
+.vs-pill > span {
+  display: inline-block;
+}
+.vs-pill > span.vs-pill-rating {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(0,0,0,0.08);
+  color: #f59e0b;
+  font-weight: 900;
+  font-size: 11px;
+}
+.vs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ── Tool selector button (circle/pan toggle) ── */
+.vs-tool-btn {
+  background: #1c2b27;
+  border: none;
+  color: rgba(255,255,255,0.9);
+  cursor: pointer;
+  outline: none;
+}
+.vs-tool-btn:hover {
+  background: #253831;
+}
+.vs-tool-btn.active {
+  background: #2563eb;
+  border: 2px solid rgba(96,165,250,0.5);
+  color: #ffffff;
+}
+
+/* ── Circle selection guide ── */
+.vs-circle-guide {
+  background: rgb(37 99 235 / 0.9);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 4px 12px;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.3);
+  pointer-events: none;
+}
+
+/* ── Price pill restructuring: price + rating in one capsule ──
+   Override: مرکز marker روی کل pill اعمال می‌شود (نه هر span جداگانه).
+   map-controls.css بعد از globals.css import می‌شود → cascade wins ✓ */
+.vs-pill {
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: auto;
+}
+.vs-pill > span {
+  transform: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.vs-pill > span.vs-pill-rating {
+  color: #f59e0b;
+  font-weight: 900;
+  font-size: 11px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(0, 0, 0, 0.08);
+}
+.vs-pill.sel > span.vs-pill-rating {
+  color: rgba(255, 255, 255, 0.9);
+  border-left-color: rgba(255, 255, 255, 0.2);
+}

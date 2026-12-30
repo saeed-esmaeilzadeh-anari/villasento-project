@@ -100,7 +100,7 @@ export function MapControls({
         await container.requestFullscreen();
         setIsFullscreen(true);
         // Resize after the fullscreen layout has settled.
-        if (map) map.once("idle", () => map.resize());
+        if (map) requestAnimationFrame(() => map.resize());
       }
     } catch {
       toast.error("حالت تمام‌صفحه در این مرورگر پشتیبانی نمی‌شود");

@@ -17,6 +17,7 @@ import { faNum } from "@/lib/fa";
 import { distanceMeters } from "@/lib/maps/map-geometry";
 import { Loader2, Crosshair, Search, Circle, Hand, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export type StayMapPin = {
   id: string;

@@ -34,6 +34,7 @@ import {
   type MapTheme,
 } from "@/lib/maps/map-provider";
 import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
+import { setMapBaseStylePreservingOverlays } from "@/lib/maps/map-style";
 import { MapControls } from "./MapControls";
 import { cn } from "@/lib/utils";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -169,7 +170,7 @@ export function MapLibreMap({
   ariaLabel = "نقشه",
   showControls = true,
   showFullscreen = true,
-  showLayers = false,
+  showLayers = true,
   showGeolocation = true,
 }: {
   center?: [number, number]; // [lat, lng] — same order as the rest of the app
@@ -194,6 +195,7 @@ export function MapLibreMap({
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
   const [provider, setProvider] = useState<MapLibreProvider | null>(null);
+  const [mapInstance, setMapInstance] = useState<MLMap | null>(null);
   // latest callback without re-binding the map (synced in effect, not render)
   const onReadyRef = useRef(onReady);
   useEffect(() => { onReadyRef.current = onReady; }, [onReady]);
@@ -248,6 +250,7 @@ export function MapLibreMap({
       if (!api) return; // every provider failed — page stays usable, no crash
 
       mapRef.current = api.map;
+      setMapInstance(api.map);
       setProvider(api.provider);
       setReady(true);
       onReadyRef.current?.(api);
@@ -266,12 +269,12 @@ export function MapLibreMap({
     {
       id: "light",
       label: "روشن",
-      apply: () => { try { mapRef.current?.setStyle(OPENFREEMAP_STYLE_URLS.positron); } catch { /* noop */ } },
+      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.positron); } catch { /* noop */ } },
     },
     {
       id: "dark",
       label: "تاریک",
-      apply: () => { try { mapRef.current?.setStyle(OPENFREEMAP_STYLE_URLS.dark); } catch { /* noop */ } },
+      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.dark); } catch { /* noop */ } },
     },
   ] : [];
 
@@ -293,7 +296,7 @@ export function MapLibreMap({
       />
       {showControls && interactive && ready && (
         <MapControls
-          map={mapRef.current}
+          map={mapInstance}
           containerRef={outerRef}
           showFullscreen={showFullscreen}
           showLayers={showLayers}

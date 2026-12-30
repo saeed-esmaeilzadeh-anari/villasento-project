@@ -100,6 +100,7 @@ export function StayMap({
   onHoverPin,
   onSearchBounds,
   onCircleSelect,
+  circleSelection,
   focus,
   initialBounds,
   height = "100%",
@@ -112,6 +113,7 @@ export function StayMap({
   onSearchBounds?: (b: MapBBox) => void;
   /** فراخوانی پس از کشیدن دایره انتخاب — مرکز [lng,lat] + شعاع متر */
   onCircleSelect?: (sel: CircleSelection | null) => void;
+  circleSelection?: CircleSelection | null;
   focus?: { lat: number; lng: number; zoom?: number } | null;
   initialBounds?: MapBBox | null;
   height?: number | string;
@@ -420,6 +422,21 @@ export function StayMap({
     setReady(true);
     update();
   }, [syncData]);
+
+  // Keep the visual circle controlled by the parent filter state. Clearing
+  // filters from the search UI also clears the overlay on the map.
+  useEffect(() => {
+    const map = apiRef.current?.map;
+    if (!ready || !map) return;
+    if (!circleSelection) {
+      setHasCircleSelection(false);
+      updateCircle(null, 0);
+      return;
+    }
+    initCircleLayer(map);
+    setHasCircleSelection(true);
+    updateCircle(circleSelection.center, circleSelection.radiusMeters);
+  }, [circleSelection?.center[0], circleSelection?.center[1], circleSelection?.radiusMeters, ready, initCircleLayer, updateCircle]);
 
   // react to pins arriving/changing after mount
   useEffect(() => { syncData(); }, [pins, syncData]);

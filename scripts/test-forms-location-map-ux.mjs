@@ -138,7 +138,7 @@ assert.match(uploadRoute, /referencingVideo \\|\\| referencingImage \\|\\| refer
 const mapView = read("../src/components/site/MapView.tsx");
 const stayCard = read("../src/components/site/StayCard.tsx");
 assert.match(mapView, /selectedOverlayRef/);
-assert.match(mapView, /makePopupContent\(pin, style\.color\)/);
+assert.match(mapView, /<MapPropertyCard/);
 assert.match(stayCard, /onFocusCapture/);
 assert.match(stayCard, /onTouchStart/);
 

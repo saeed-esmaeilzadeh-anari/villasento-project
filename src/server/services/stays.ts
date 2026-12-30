@@ -286,7 +286,7 @@ export async function searchStays(p: StaySearchParams) {
       : Promise.resolve([]),
     db.property.findMany({
       where: { ...(where as object), lat: { not: null }, lng: { not: null } },
-      select: { id: true, lat: true, lng: true, title: true, basePrice: true, ratingAvg: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
+      select: { id: true, lat: true, lng: true, title: true, basePrice: true, ratingAvg: true, slug: true, bedrooms: true, buildArea: true, capacity: true, reviewCount: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
       take: 300,
     }),
   ]);
@@ -356,6 +356,11 @@ export async function searchStays(p: StaySearchParams) {
         title: x.title,
         price: x.basePrice,
         ratingAvg: x.ratingAvg,
+        slug: x.slug,
+        bedrooms: x.bedrooms,
+        buildArea: x.buildArea,
+        capacity: x.capacity,
+        reviewCount: x.reviewCount,
         image: x.images?.[0]?.url ?? null,
       })),
   };

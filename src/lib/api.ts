@@ -291,7 +291,7 @@ export type StaySearchResponseT = {
   items: StayCardT[];
   total: number; page: number; pageSize: number; totalPages: number;
   checkIn: string | null; checkOut: string | null;
-  pins: { id: string; lat: number; lng: number; title: string; price: number; image: string | null; ratingAvg: number }[];
+  pins: { id: string; lat: number; lng: number; title: string; price: number; image: string | null; ratingAvg: number; slug?: string | null; bedrooms?: number; buildArea?: number | null; capacity?: number; reviewCount?: number }[];
 };
 
 export type StayDetailT = {

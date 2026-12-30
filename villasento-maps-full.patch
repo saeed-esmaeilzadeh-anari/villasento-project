@@ -1,0 +1,933 @@
+diff --git a/scripts/test-forms-location-map-ux.mjs b/scripts/test-forms-location-map-ux.mjs
+index 69b4c56..2a6686a 100644
+--- a/scripts/test-forms-location-map-ux.mjs
++++ b/scripts/test-forms-location-map-ux.mjs
+@@ -138,7 +138,7 @@ assert.match(uploadRoute, /referencingVideo \\|\\| referencingImage \\|\\| refer
+ const mapView = read("../src/components/site/MapView.tsx");
+ const stayCard = read("../src/components/site/StayCard.tsx");
+ assert.match(mapView, /selectedOverlayRef/);
+-assert.match(mapView, /makePopupContent\(pin, style\.color\)/);
++assert.match(mapView, /<MapPropertyCard/);
+ assert.match(stayCard, /onFocusCapture/);
+ assert.match(stayCard, /onTouchStart/);
+ 
+diff --git a/scripts/test-map-provider-config.mjs b/scripts/test-map-provider-config.mjs
+index 50c6139..2ef6eff 100644
+--- a/scripts/test-map-provider-config.mjs
++++ b/scripts/test-map-provider-config.mjs
+@@ -139,6 +139,6 @@ assert.match(schemaSource, /model Refund \{[\s\S]*?bookingId\s+String[\s\S]*?@@i
+ assert.match(mapViewSource, /import type \{ LngLatRing \} from "@\/lib\/geo\/geojson"/);
+ assert.match(mapViewSource, /const boundaryRef = useRef<MapBoundary>\(null\)/);
+ assert.match(mapViewSource, /import type \{ GeoJSONSource \} from "maplibre-gl"/);
+-assert.match(stayMapSource, /Popup as MLPopup/);
++assert.match(stayMapSource, /<MapPropertyCard/);
+ 
+ console.log("test-map-provider-config: all assertions passed");
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 5e270a1..199e7f1 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -2110,3 +2110,14 @@ body {
+ .ep-arrow.vs-rmdp.ep-shadow {
+   box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+ }
++
++/* نشانگرهای نقشه اقامتگاه */
++.vs-pill > span, .vs-pill:hover > span, .vs-pill.sel > span { direction: rtl; white-space: nowrap; padding: 8px 16px; font-size: 14px; font-weight: 800; border: 0; border-radius: 9999px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
++.vs-pill > span { background: #fff; color: #333; }
++.vs-pill:hover > span, .vs-pill.sel > span { background: #2f2f31; color: #fff; }
++.vs-pill-rating { margin-inline-start: 8px; font-weight: 500; }
++.vs-pill-rating i { color: #f5b301; font-style: normal; margin-inline-end: 3px; }
++.vs-cluster > span { width: 44px; height: 44px; background: #2f2f31; color: #fff; border: 2px solid #fff; font-weight: 800; }
++.vs-cluster > span[data-count-band="10"], .vs-cluster > span[data-count-band="50"] { width: 52px; height: 52px; }
++.vs-cluster > span[data-count-band="100"] { width: 64px; height: 64px; }
++.vs-pill.sel > span { visibility: hidden; }
+diff --git a/src/components/site/MapControls.tsx b/src/components/site/MapControls.tsx
+index 8018d87..3a8a77b 100644
+--- a/src/components/site/MapControls.tsx
++++ b/src/components/site/MapControls.tsx
+@@ -15,11 +15,12 @@
+  * - Tooltip فارسی در دسکتاپ، aria-label در همه حالات
+  */
+ 
+-import { useState, useCallback, useEffect, useRef } from "react";
++import { useState, useCallback, useEffect } from "react";
+ import type { Map as MLMap } from "maplibre-gl";
+ import {
+-  Plus, Minus, Maximize2, Minimize2, Layers, LocateFixed, Loader2,
++  Plus, Minus, Maximize2, Minimize2, LocateFixed, Loader2, Satellite, Map as MapIcon,
+ } from "lucide-react";
++import { setSatellite as applySatellite } from "@/lib/maps/satellite";
+ import { toast } from "sonner";
+ import { cn } from "@/lib/utils";
+ 
+@@ -35,7 +36,6 @@ export type MapControlsProps = {
+   /** فعال/غیرفعال کردن موقعیت من */
+   showGeolocation?: boolean;
+   /** استایل‌های موجود برای تغییر لایه */
+-  layerOptions?: { id: string; label: string; apply: () => void }[];
+   /** جهت کنترل‌ها: راست (پیش‌فرض دسکتاپ) */
+   className?: string;
+ };
+@@ -46,40 +46,27 @@ export function MapControls({
+   showFullscreen = true,
+   showLayers = true,
+   showGeolocation = true,
+-  layerOptions = [],
+   className,
+ }: MapControlsProps) {
+   const [isFullscreen, setIsFullscreen] = useState(false);
+-  const [layerOpen, setLayerOpen] = useState(false);
+-  const [activeLayer, setActiveLayer] = useState<string | null>(null);
++  const [satellite, setSatellite] = useState(false);
+   const [locating, setLocating] = useState(false);
+-  const layerMenuRef = useRef<HTMLDivElement | null>(null);
+ 
+   // sync fullscreen state on ESC / browser fullscreen change
+   useEffect(() => {
+     const handler = () => {
+-      const container = containerRef?.current;
++      const container = containerRef?.current?.closest<HTMLElement>("[data-map-root]") ?? containerRef?.current;
+       if (container) setIsFullscreen(document.fullscreenElement === container);
+     };
+     document.addEventListener("fullscreenchange", handler);
+     return () => document.removeEventListener("fullscreenchange", handler);
+   }, [containerRef]);
+ 
+-  useEffect(() => {
+-    if (!layerOpen) return;
+-    const onPointerDown = (event: PointerEvent) => {
+-      if (!layerMenuRef.current?.contains(event.target as Node)) setLayerOpen(false);
+-    };
+-    const onKeyDown = (event: KeyboardEvent) => {
+-      if (event.key === "Escape") setLayerOpen(false);
+-    };
+-    document.addEventListener("pointerdown", onPointerDown);
+-    document.addEventListener("keydown", onKeyDown);
+-    return () => {
+-      document.removeEventListener("pointerdown", onPointerDown);
+-      document.removeEventListener("keydown", onKeyDown);
+-    };
+-  }, [layerOpen]);
++  const toggleSatellite = useCallback(() => {
++    if (!map) return;
++    void applySatellite(map, !satellite).catch(() => toast.error("نمای ماهواره‌ای بارگذاری نشد"));
++    setSatellite(!satellite);
++  }, [map, satellite]);
+ 
+   const zoomIn = useCallback(() => {
+     map?.zoomIn({ duration: 300 });
+@@ -90,7 +77,7 @@ export function MapControls({
+   }, [map]);
+ 
+   const toggleFullscreen = useCallback(async () => {
+-    const container = containerRef?.current;
++    const container = containerRef?.current?.closest<HTMLElement>("[data-map-root]") ?? containerRef?.current;
+     if (!container) return;
+     try {
+       if (document.fullscreenElement) {
+@@ -156,76 +143,40 @@ export function MapControls({
+   }, [map]);
+ 
+   const btnBase =
+-    "grid place-items-center w-9 h-9 rounded-lg bg-white shadow-[0_1px_4px_rgba(0,0,0,0.18)] border border-black/[0.06] text-stone-700 transition-colors hover:bg-stone-50 active:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed";
++    "grid place-items-center w-10 h-10 bg-white text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40";
++  const detail = !showGeolocation; // صفحه جزئیات: تمام‌صفحه، لایه، زوم
++  const knob = "grid h-8 w-8 place-items-center rounded-full transition-colors";
+ 
+   return (
+     <div
+-      className={cn(
+-        "absolute z-30 flex flex-col gap-1.5 pointer-events-auto",
+-        className ?? "right-2.5 top-2.5",
+-      )}
++      className={cn("absolute z-30 flex flex-col items-center gap-2.5", className ?? "right-3 top-1/2 -translate-y-1/2")}
+       role="toolbar"
+       aria-label="کنترل‌های نقشه"
+-      // جلوگیری از انتشار رویداد به نقشه زیرین
+       onMouseDown={(e) => e.stopPropagation()}
+       onTouchStart={(e) => e.stopPropagation()}
+       onWheel={(e) => e.stopPropagation()}
+     >
+-      {/* Zoom In */}
+-      <button type="button" className={btnBase} onClick={zoomIn} disabled={!map} aria-label="بزرگ‌نمایی" title="بزرگ‌نمایی">
+-        <Plus className="h-4 w-4" />
+-      </button>
+-
+-      {/* Zoom Out */}
+-      <button type="button" className={btnBase} onClick={zoomOut} disabled={!map} aria-label="کوچک‌نمایی" title="کوچک‌نمایی">
+-        <Minus className="h-4 w-4" />
+-      </button>
+-
+-      {/* Layer switching */}
+-      {showLayers && layerOptions.length > 1 && (
+-        <div className="relative" ref={layerMenuRef}>
+-          <button
+-            type="button"
+-            className={btnBase}
+-            onClick={() => setLayerOpen((v) => !v)}
+-            aria-label="تغییر لایه نقشه"
+-            aria-expanded={layerOpen}
+-            title="تغییر لایه نقشه"
+-          >
+-            <Layers className="h-4 w-4" />
+-          </button>
+-          {layerOpen && (
+-            <div className="absolute top-full mt-1 right-0 rounded-lg border bg-white shadow-md py-1 min-w-[8rem]" dir="rtl">
+-              {layerOptions.map((opt) => (
+-                <button
+-                  key={opt.id}
+-                  type="button"
+-                  className={cn(
+-                    "w-full text-right px-3 py-1.5 text-xs font-bold transition-colors hover:bg-stone-50",
+-                    activeLayer === opt.id && "bg-primary/10 text-primary",
+-                  )}
+-                  onClick={() => { opt.apply(); setActiveLayer(opt.id); setLayerOpen(false); }}
+-                  aria-pressed={activeLayer === opt.id}
+-                >
+-                  {opt.label}
+-                </button>
+-              ))}
+-            </div>
+-          )}
+-        </div>
++      <div className={cn("flex flex-col divide-y overflow-hidden rounded-full shadow-md", detail && "order-3")}>
++        <button type="button" className={btnBase} onClick={zoomIn} disabled={!map} aria-label="بزرگ‌نمایی" title="بزرگ‌نمایی"><Plus className="h-5 w-5" /></button>
++        <button type="button" className={btnBase} onClick={zoomOut} disabled={!map} aria-label="کوچک‌نمایی" title="کوچک‌نمایی"><Minus className="h-5 w-5" /></button>
++      </div>
++
++      {showLayers && (
++        <button type="button" onClick={toggleSatellite} disabled={!map} aria-pressed={satellite} aria-label="نمای ماهواره‌ای" title={satellite ? "نمای نقشه" : "نمای ماهواره‌ای"} className={cn("flex flex-col rounded-full bg-[#3a3a3c] p-0.5 shadow-md", detail && "order-2")}>
++          <span className={cn(knob, satellite ? "bg-white text-stone-900" : "text-white")}><Satellite className="h-5 w-5" /></span>
++          <span className={cn(knob, satellite ? "text-white" : "bg-white text-stone-900")}><MapIcon className="h-5 w-5" /></span>
++        </button>
+       )}
+ 
+-      {/* Fullscreen */}
+       {showFullscreen && (
+-        <button type="button" className={btnBase} onClick={toggleFullscreen} aria-label={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"} title={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}>
+-          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
++        <button type="button" className={cn(btnBase, "rounded-xl shadow-md", detail && "order-1")} onClick={toggleFullscreen} aria-label={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"} title={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}>
++          {isFullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+         </button>
+       )}
+ 
+-      {/* My Location */}
+       {showGeolocation && (
+-        <button type="button" className={btnBase} onClick={locateMe} disabled={!map || locating} aria-label="موقعیت من" title="موقعیت من">
+-          {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
++        <button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-[#3a3a3c] text-white shadow-md disabled:opacity-40" onClick={locateMe} disabled={!map || locating} aria-label="موقعیت من" title="موقعیت من">
++          {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <LocateFixed className="h-5 w-5" />}
+         </button>
+       )}
+     </div>
+diff --git a/src/components/site/MapLibreMap.tsx b/src/components/site/MapLibreMap.tsx
+index 2c07928..94fa690 100644
+--- a/src/components/site/MapLibreMap.tsx
++++ b/src/components/site/MapLibreMap.tsx
+@@ -29,12 +29,10 @@ import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
+ import { resolveMapLibreRuntime } from "@/lib/maps/maplibre-runtime";
+ import {
+   buildProviderChain,
+-  OPENFREEMAP_STYLE_URLS,
+   type MapStyleCandidate,
+   type MapTheme,
+ } from "@/lib/maps/map-provider";
+ import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
+-import { setMapBaseStylePreservingOverlays } from "@/lib/maps/map-style";
+ import { MapControls } from "./MapControls";
+ import { cn } from "@/lib/utils";
+ import "maplibre-gl/dist/maplibre-gl.css";
+@@ -136,6 +134,7 @@ function attemptCandidate(
+             ...(options.maxZoom != null ? { maxZoom: options.maxZoom } : {}),
+             interactive: options.interactive,
+             scrollZoom: options.scrollZoom,
++            attributionControl: { compact: false },
+           });
+         }
+ 
+@@ -229,6 +228,10 @@ export function MapLibreMap({
+         preferredProvider: config.activeProvider,
+       });
+ 
++      // نقشه رنگی OpenStreetMap (سبک مرجع) در حالت روشن؛ OpenFreeMap پشتیبان است.
++      // انتخاب «نشان» در پنل مدیریت محترم می‌ماند.
++      if (theme === "light" && chain[0].provider !== "neshan") chain.unshift(chain.pop()!);
++
+       let api: MapLibreApi | null = null;
+       for (const candidate of chain) {
+         if (cancelled) return;
+@@ -267,20 +270,6 @@ export function MapLibreMap({
+     // init exactly once — center/zoom changes are handled by parents via the map instance
+   }, []);
+ 
+-  // گزینه‌های لایه: روشن / تاریک — فقط وقتی OpenFreeMap فعال است
+-  const layerOptions = provider === "openfreemap" ? [
+-    {
+-      id: "light",
+-      label: "روشن",
+-      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.positron); } catch { /* noop */ } },
+-    },
+-    {
+-      id: "dark",
+-      label: "تاریک",
+-      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.dark); } catch { /* noop */ } },
+-    },
+-  ] : [];
+-
+   return (
+     <div
+       ref={outerRef}
+@@ -304,7 +293,6 @@ export function MapLibreMap({
+           showFullscreen={showFullscreen}
+           showLayers={showLayers}
+           showGeolocation={showGeolocation}
+-          layerOptions={layerOptions}
+           className={controlsClassName}
+         />
+       )}
+diff --git a/src/components/site/MapPropertyCard.tsx b/src/components/site/MapPropertyCard.tsx
+new file mode 100644
+index 0000000..07ae95f
+--- /dev/null
++++ b/src/components/site/MapPropertyCard.tsx
+@@ -0,0 +1,62 @@
++"use client";
++
++import { useEffect, type RefObject } from "react";
++import { Star, X } from "lucide-react";
++import type { MapLibreApi } from "@/components/site/MapLibreMap";
++import { faNum } from "@/lib/fa";
++
++export function homePinElement(): HTMLDivElement {
++  const el = document.createElement("div");
++  el.style.zIndex = "40";
++  el.innerHTML = `<svg width="46" height="58" viewBox="0 0 46 58"><path d="M23 56S3 36 3 22a20 20 0 0 1 40 0c0 14-20 34-20 34z" fill="#c8000a" stroke="#fff" stroke-width="3"/><path d="M13 22l10-9 10 9M16 20v13h14V20M20 33v-8h6v8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
++  return el;
++}
++
++/** پین قرمز خانه روی نقطه انتخاب‌شده */
++export function useHomePin(apiRef: RefObject<MapLibreApi | null>, point: { lat: number; lng: number } | null | undefined, ready: boolean) {
++  const lat = point?.lat;
++  const lng = point?.lng;
++  useEffect(() => {
++    const api = apiRef.current;
++    if (!ready || !api || lat == null || lng == null) return;
++    const marker = new api.lib.Marker({ element: homePinElement(), anchor: "bottom" }).setLngLat([lng, lat]).addTo(api.map);
++    return () => { marker.remove(); };
++  }, [apiRef, lat, lng, ready]);
++}
++
++export type MapCardData = {
++  title?: string; href: string; image?: string | null; price?: number | string | null;
++  bedrooms?: number | null; area?: number | null; capacity?: number | null;
++  rating?: number | null; reviewCount?: number | null;
++};
++
++/** کارت اقامتگاه در گوشه پایین راست نقشه */
++export function MapPropertyCard({ data, onClose }: { data: MapCardData; onClose: () => void }) {
++  const facts = [
++    data.bedrooms ? `${faNum(data.bedrooms)} خوابه` : "",
++    data.area ? `${faNum(data.area)} متر` : "",
++    data.capacity ? `تا ${faNum(data.capacity)} مهمان` : "",
++  ].filter(Boolean).join(" . ");
++  return (
++    <div dir="rtl" className="absolute bottom-8 right-3 z-[700] flex h-32 w-[min(33rem,calc(100%-1.5rem))] overflow-hidden rounded-3xl bg-white text-stone-800 shadow-xl">
++      {data.image && <img src={data.image} alt={data.title ?? ""} className="h-full w-32 shrink-0 object-cover" />}
++      <a href={data.href} className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 py-3 pr-3 pl-10">
++        <strong className="truncate text-base">{data.title}</strong>
++        <span className="flex flex-wrap gap-x-3 text-sm text-stone-500">
++          {facts}
++          {!!data.rating && (
++            <span className="inline-flex items-center gap-1">
++              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
++              {faNum(Math.round(data.rating * 10) / 10)}
++              {!!data.reviewCount && ` (${faNum(data.reviewCount)} نظر)`}
++            </span>
++          )}
++        </span>
++        {!!data.price && (
++          <b className="text-sm">{typeof data.price === "number" ? `هر شب از ${faNum(data.price.toLocaleString("en-US"))} تومان` : data.price}</b>
++        )}
++      </a>
++      <button type="button" onClick={onClose} aria-label="بستن" className="absolute left-3 top-3"><X className="h-5 w-5" /></button>
++    </div>
++  );
++}
+diff --git a/src/components/site/MapView.tsx b/src/components/site/MapView.tsx
+index 6049c59..a6e2a66 100644
+--- a/src/components/site/MapView.tsx
++++ b/src/components/site/MapView.tsx
+@@ -3,6 +3,7 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { LocateFixed, Loader2, Search } from "lucide-react";
+ import { Button } from "@/components/ui/button";
++import { MapPropertyCard, homePinElement, useHomePin } from "@/components/site/MapPropertyCard";
+ import { faNum } from "@/lib/fa";
+ import type { GeoJSONSource } from "maplibre-gl";
+ import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
+@@ -90,80 +91,7 @@ function makeMarkerElement(
+   return element;
+ }
+ 
+-function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
+-  const root = document.createElement("div");
+-  root.dir = "rtl";
+-  root.style.minWidth = "190px";
+-  root.style.maxWidth = "260px";
+-  root.style.fontFamily = "inherit";
+-
+-  if (
+-    pin.image &&
+-    (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))
+-  ) {
+-    const image = document.createElement("img");
+-    image.src = pin.image;
+-    image.alt = pin.title ? "تصویر " + pin.title : "تصویر آگهی ملک";
+-    image.loading = "lazy";
+-    image.style.width = "100%";
+-    image.style.height = "112px";
+-    image.style.objectFit = "cover";
+-    image.style.borderRadius = "9px";
+-    image.style.marginBottom = "7px";
+-    root.appendChild(image);
+-  }
+-
+-  const title = document.createElement("a");
+-  title.href = getPropertyHref(pin);
+-  title.textContent = pin.title?.trim() || "آگهی ملک";
+-  title.style.display = "block";
+-  title.style.color = "#17232a";
+-  title.style.fontWeight = "900";
+-  title.style.fontSize = "13px";
+-  title.style.lineHeight = "1.8";
+-  title.style.textDecoration = "none";
+-  root.appendChild(title);
+-
+-  if (pin.price) {
+-    const price = document.createElement("div");
+-    price.textContent = pin.price;
+-    price.style.color = color;
+-    price.style.fontSize = "12px";
+-    price.style.fontWeight = "900";
+-    price.style.marginTop = "5px";
+-    root.appendChild(price);
+-  }
+-
+-  const link = document.createElement("a");
+-  link.href = getPropertyHref(pin);
+-  link.textContent = "مشاهده آگهی";
+-  link.style.display = "inline-block";
+-  link.style.marginTop = "8px";
+-  link.style.padding = "4px 10px";
+-  link.style.border = "1px solid " + color;
+-  link.style.borderRadius = "8px";
+-  link.style.color = color;
+-  link.style.fontWeight = "800";
+-  link.style.fontSize = "11px";
+-  link.style.textDecoration = "none";
+-  root.appendChild(link);
+-  return root;
+-}
+ 
+-/**
+- * Shared provider-independent map for search, listing location selection and
+- * property details. Renders keyless via OpenFreeMap by default; Neshan vector
+- * tiles activate only when a Web key is configured, and a safe OSM raster
+- * remains the loop-free last resort for broken environments.
+- *
+- * In picker mode this component IS the unified location picker reused by every
+- * coordinate-storing form (free listing, property editing, host accommodation,
+- * admin Region editor): map-click picking plus place/address search that flows
+- * through the same onPick contract, plus a reverse-geocoded Persian address
+- * label for the picked point. Forms stay the single writer of their drafts —
+- * everything is controlled via picked/onPick and every failure degrades
+- * silently.
+- */
+ export function MapView({
+   pins,
+   center,
+@@ -245,6 +173,7 @@ export function MapView({
+     onSearchArea,
+   ]);
+ 
++  const [card, setCard] = useState<MapPin | null>(null);
+   const removePickedMarker = useCallback(() => {
+     try {
+       pickedMarkerRef.current?.remove();
+@@ -257,8 +186,8 @@ export function MapView({
+   const drawPickedMarker = useCallback((api: MapLibreApi, position: { lat: number; lng: number } | null) => {
+     removePickedMarker();
+     if (!position) return;
+-    const element = makeMarkerElement("موقعیت انتخاب‌شده", "#2d7b95", "vs-map-pin selected");
+-    pickedMarkerRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
++    const element = homePinElement();
++    pickedMarkerRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, 0] })
+       .setLngLat([position.lng, position.lat])
+       .addTo(api.map);
+   }, [removePickedMarker]);
+@@ -339,15 +268,7 @@ export function MapView({
+           selectedRef.current = pin.id;
+           onSelectRef.current?.(pin.id);
+           popupRef.current?.remove();
+-          popupRef.current = new api.lib.Popup({
+-            closeButton: true,
+-            closeOnClick: true,
+-            maxWidth: "270px",
+-            offset: 15,
+-          })
+-            .setLngLat([pin.lng, pin.lat])
+-            .setDOMContent(makePopupContent(pin, style.color))
+-            .addTo(map);
++          setCard(pin);
+         });
+         if (selectedRef.current === pin.id) element.classList.add("selected");
+         markerEntriesRef.current.push({ marker, element, id: pin.id });
+@@ -621,15 +542,7 @@ export function MapView({
+ 
+     const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
+     popupRef.current?.remove();
+-    popupRef.current = new apiRef.current.lib.Popup({
+-      closeButton: true,
+-      closeOnClick: true,
+-      maxWidth: "270px",
+-      offset: 15,
+-    })
+-      .setLngLat([pin.lng, pin.lat])
+-      .setDOMContent(makePopupContent(pin, style.color))
+-      .addTo(map);
++    setCard(pin);
+   }, [selectedId, pins, ready]);
+ 
+   // Bias + viewport for the geocoder are read at QUERY time — value props
+@@ -699,6 +612,8 @@ export function MapView({
+     );
+   };
+ 
++  useHomePin(apiRef, picker ? null : card ?? (pins?.length === 1 ? pins[0] : null), ready);
++
+   return (
+     <div
+       className="relative isolate overflow-hidden rounded-2xl border bg-muted"
+@@ -772,24 +687,16 @@ export function MapView({
+         </div>
+       )}
+ 
+-      {ready && provider === "osm-raster" && (
+-        <span className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+-          نقشه در حالت جایگزین
+-        </span>
+-      )}
+-
+       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-col items-start gap-1">
+-        {ready && provider === "osm-raster" && (
+-          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+-            نقشه در حالت جایگزین
+-          </span>
+-        )}
+         {ready && boundary && (
+           <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
+             مرز ملک تقریبی است؛ سند رسمی نیست
+           </span>
+         )}
+       </div>
++      {card && !picker && (
++        <MapPropertyCard data={{ title: card.title, image: card.image, price: card.price, href: getPropertyHref(card) }} onClose={() => setCard(null)} />
++      )}
+     </div>
+   );
+ }
+diff --git a/src/components/site/StayMap.tsx b/src/components/site/StayMap.tsx
+index d123e66..e307ed1 100644
+--- a/src/components/site/StayMap.tsx
++++ b/src/components/site/StayMap.tsx
+@@ -11,8 +11,9 @@
+  */
+ 
+ import { useCallback, useEffect, useRef, useState } from "react";
+-import type { GeoJSONSource, LngLatBounds, MapMouseEvent, MapTouchEvent, Popup as MLPopup } from "maplibre-gl";
++import type { GeoJSONSource, LngLatBounds, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
+ import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
++import { MapPropertyCard, useHomePin } from "@/components/site/MapPropertyCard";
+ import { faNum } from "@/lib/fa";
+ import { distanceMeters } from "@/lib/maps/map-geometry";
+ import { Loader2, Crosshair, Search, Circle, Hand, X } from "lucide-react";
+@@ -27,6 +28,10 @@ export type StayMapPin = {
+   price: number; // nightly base price (toman)
+   image: string | null;
+   slug?: string | null; // used for the popup detail link (/stay/{slug})
++  bedrooms?: number | null;
++  area?: number | null;
++  capacity?: number | null;
++  reviewCount?: number | null;
+   rating?: number | null; // real avg rating (0-5) — only shown when present
+ };
+ 
+@@ -119,10 +124,12 @@ export function StayMap({
+ }) {
+   const apiRef = useRef<MapLibreApi | null>(null);
+   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
+-  const popupRef = useRef<MLPopup | null>(null);
+   const fittedRef = useRef(false);
+   const lastDataSig = useRef("");
+   const [ready, setReady] = useState(false);
++  const [card, setCard] = useState<StayMapPin | null>(null);
++  useEffect(() => { setCard(pins.find((p) => p.id === selectedId) ?? null); }, [selectedId, pins]);
++  useHomePin(apiRef, card, ready);
+   const [visibleCount, setVisibleCount] = useState(0);
+   const [hasCircleSelection, setHasCircleSelection] = useState(false);
+ 
+@@ -151,96 +158,22 @@ export function StayMap({
+     onCircleSelectRef.current = onCircleSelect;
+   }, [pins, selectedId, onSelectPin, onHoverPin, onSearchBounds, onCircleSelect]);
+ 
+-  const makeStayPopupContent = useCallback((pin: StayMapPin, href: string): HTMLDivElement => {
+-    const root = document.createElement("div");
+-    root.dir = "rtl";
+-    root.style.minWidth = "180px";
+-    root.style.maxWidth = "240px";
+-    root.style.fontFamily = "inherit";
+-
+-    if (pin.image && (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))) {
+-      const image = document.createElement("img");
+-      image.src = pin.image;
+-      image.alt = "تصویر " + pin.title;
+-      image.loading = "lazy";
+-      image.style.width = "100%";
+-      image.style.height = "110px";
+-      image.style.objectFit = "cover";
+-      image.style.borderRadius = "9px";
+-      image.style.marginBottom = "7px";
+-      root.appendChild(image);
+-    }
+-
+-    const title = document.createElement("a");
+-    title.href = href;
+-    title.textContent = pin.title?.trim() || "اقامتگاه";
+-    title.style.display = "block";
+-    title.style.color = "#17232a";
+-    title.style.fontWeight = "900";
+-    title.style.fontSize = "13px";
+-    title.style.lineHeight = "1.8";
+-    title.style.textDecoration = "none";
+-    root.appendChild(title);
+-
+-    if (pin.price > 0) {
+-      const price = document.createElement("div");
+-      price.textContent = `${faNum(pin.price.toLocaleString("en-US").replace(/,/g, "٬"))} تومان / شب`;
+-      price.style.color = "#226f87";
+-      price.style.fontSize = "12px";
+-      price.style.fontWeight = "900";
+-      price.style.marginTop = "5px";
+-      root.appendChild(price);
+-    }
+-
+-    const link = document.createElement("a");
+-    link.href = href;
+-    link.textContent = "مشاهده اقامتگاه";
+-    link.style.display = "inline-block";
+-    link.style.marginTop = "8px";
+-    link.style.padding = "4px 10px";
+-    link.style.border = "1px solid #226f87";
+-    link.style.borderRadius = "8px";
+-    link.style.color = "#226f87";
+-    link.style.fontWeight = "800";
+-    link.style.fontSize = "11px";
+-    link.style.textDecoration = "none";
+-    root.appendChild(link);
+-    return root;
+-  }, []);
+-
+-  const openStayPopup = useCallback((pin: StayMapPin) => {
+-    const api = apiRef.current;
+-    if (!api) return;
+-    popupRef.current?.remove();
+-    popupRef.current = null;
+-    const href = `/stay/${encodeURIComponent(pin.slug || pin.id)}`;
+-    popupRef.current = new api.lib.Popup({
+-      closeButton: true,
+-      closeOnClick: true,
+-      maxWidth: "250px",
+-      offset: 12,
+-    })
+-      .setLngLat([pin.lng, pin.lat])
+-      .setDOMContent(makeStayPopupContent(pin, href))
+-      .addTo(api.map);
+-  }, [makeStayPopupContent]);
+-
+   const makePinEl = useCallback((pin: StayMapPin): HTMLDivElement => {
+     const el = document.createElement("div");
+     el.className = "vs-pill";
+     // برچسب قیمت + ستاره امتیاز واقعی (اگر موجود)
+     const priceSpan = `<span>${compactFaPrice(pin.price)}</span>`;
+     if (pin.rating != null && pin.rating > 0) {
+-      el.innerHTML = `${priceSpan}<span class="vs-pill-rating">★ ${faNum(Math.round(pin.rating * 10) / 10)}</span>`;
++      el.innerHTML = `<span>${compactFaPrice(pin.price)}<b class="vs-pill-rating"><i>★</i>${faNum(Math.round(pin.rating * 10) / 10)}</b></span>`;
+     } else {
+       el.innerHTML = priceSpan;
+     }
+     el.title = pin.title;
+-    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); openStayPopup(pin); });
++    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); });
+     el.addEventListener("mouseenter", () => onHoverRef.current?.(pin.id));
+     el.addEventListener("mouseleave", () => onHoverRef.current?.(null));
+     return el;
+-  }, [openStayPopup]);
++  }, []);
+ 
+   const makeClusterEl = useCallback((count: number): HTMLDivElement => {
+     const el = document.createElement("div");
+@@ -407,6 +340,8 @@ export function StayMap({
+       clusterMaxZoom: CLUSTER_MAX_ZOOM,
+       generateId: false,
+     });
++    // منبع بدون لایه کاشی‌بندی نمی‌شود؛ لایه نامرئی برای خوشه‌بندی
++    map.addLayer({ id: "vs-stays-hit", type: "circle", source: SRC, paint: { "circle-radius": 0, "circle-opacity": 0 } });
+     const update = () => syncData();
+     map.on("sourcedata", (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
+       if (e.sourceId === SRC && map.isSourceLoaded(SRC)) update();
+@@ -584,7 +519,7 @@ export function StayMap({
+     "grid place-items-center w-9 h-9 rounded-lg transition-colors";
+ 
+   return (
+-    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready}>
++    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready} data-map-root="">
+       <MapLibreMap
+         onReady={onMapReady}
+         zoom={12}
+@@ -607,7 +542,7 @@ export function StayMap({
+ 
+       {/* جستجوی این ناحیه — فقط سمت راست، کنار کنترل‌های MapControls */}
+       {ready && onSearchBounds && (
+-        <div className="absolute top-2 right-14 z-[500]">
++        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[500] whitespace-nowrap">
+           <Button size="sm" variant="secondary" className="shadow-md text-xs font-bold h-8" onClick={searchHere}>
+             <Search className="h-3.5 w-3.5" /> جستجوی این ناحیه
+           </Button>
+@@ -620,7 +555,7 @@ export function StayMap({
+           type="button"
+           onClick={toggleTool}
+           className={cn(
+-            "absolute bottom-3 right-3 z-[600] flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 transition-all shadow-lg",
++            "absolute bottom-3 left-3 z-[600] flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 transition-all shadow-lg",
+             toolMode === "circle"
+               ? "bg-blue-600 text-white ring-2 ring-blue-400"
+               : "bg-[#1c2b27] text-white/90 hover:bg-[#253831]",
+@@ -647,22 +582,25 @@ export function StayMap({
+ 
+       {/* راهنمای حالت انتخاب دایره */}
+       {ready && toolMode === "circle" && (
+-        <div className="absolute top-2 left-2 z-[500] rounded-lg bg-blue-600/90 text-white text-[10px] font-bold px-3 py-1.5 shadow-md" dir="rtl" role="status">
++        <div className="absolute top-14 left-2 z-[500] rounded-lg bg-blue-600/90 text-white text-[10px] font-bold px-3 py-1.5 shadow-md" dir="rtl" role="status">
+           روی نقشه لمس/کلیک کنید و بکشید تا محدوده انتخاب شود
+         </div>
+       )}
+       {ready && hasCircleSelection && (
+-        <button type="button" onClick={clearCircleSelection} className="absolute bottom-3 left-3 z-[600] rounded-full border border-blue-200 bg-white/95 px-3 py-2 text-[10px] font-black text-blue-700 shadow-lg backdrop-blur hover:bg-blue-50" dir="rtl">
++        <button type="button" onClick={clearCircleSelection} className="absolute bottom-3 left-16 z-[600] rounded-full border border-blue-200 bg-white/95 px-3 py-2 text-[10px] font-black text-blue-700 shadow-lg backdrop-blur hover:bg-blue-50" dir="rtl">
+           حذف محدوده انتخابی
+         </button>
+       )}
+ 
+       {/* «N اقامتگاه» — جاگذاری همه اقامتگاه‌ها در کادر نقشه */}
+-      {ready && pins.length > 0 && toolMode === "pan" && (
++      {ready && card && (
++        <MapPropertyCard data={{ ...card, href: `/stay/${encodeURIComponent(card.slug || card.id)}` }} onClose={() => { setCard(null); onSelectPin?.(""); }} />
++      )}
++      {ready && !card && pins.length > 0 && toolMode === "pan" && (
+         <button
+           type="button"
+           onClick={(e) => { e.stopPropagation(); fitAllPins(); }}
+-          className="absolute bottom-3 right-14 z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
++          className="absolute bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
+           dir="rtl"
+           aria-label={`نمایش همه ${pins.length} اقامتگاه در کادر نقشه`}
+           title="نمایش همه اقامتگاه‌ها روی نقشه"
+@@ -690,29 +628,30 @@ function boundsOfPins(list: StayMapPin[]): MapBBox | null {
+ export function StayLocationMap({
+   lat,
+   lng,
+-  price,
++  card,
+   height = 260,
+   className,
+ }: {
+   lat: number;
+   lng: number;
+   price?: number;
++  card?: import("@/components/site/MapPropertyCard").MapCardData;
+   height?: number | string;
+   className?: string;
+ }) {
+   const mapRef = useRef<MapLibreApi["map"] | null>(null);
++  const apiRef = useRef<MapLibreApi | null>(null);
++  const [ready, setReady] = useState(false);
++  const [open, setOpen] = useState(true);
++  useHomePin(apiRef, { lat, lng }, ready);
+   const onReady = useCallback((api: MapLibreApi) => {
+     mapRef.current = api.map;
+-    const el = document.createElement("div");
+-    el.className = "vs-pill sel";
+-    el.innerHTML = `<span>${price ? compactFaPrice(price) : "★"}</span>`;
+-    el.style.cursor = "default";
+-    new api.lib.Marker({ element: el }).setLngLat([lng, lat]).addTo(api.map);
+-    api.map.easeTo({ center: [lng, lat], zoom: 14 });
+-  }, [lng, lat, price]);
++    apiRef.current = api;
++    setReady(true);
++  }, [lng, lat]);
+ 
+   return (
+-    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }}>
++    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-map-root="">
+       <MapLibreMap
+         center={[lat, lng]}
+         zoom={14}
+@@ -720,8 +659,13 @@ export function StayLocationMap({
+         onReady={onReady}
+         className="absolute inset-0"
+         ariaLabel="نقشه موقعیت اقامتگاه"
++        showGeolocation={false}
+       />
+-      <div className="absolute left-3 top-3 z-[500] flex flex-col gap-1.5" dir="ltr">
++      <a href={`/stay?near=${lat},${lng}`} className="absolute left-1/2 top-3 z-[500] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#3a3a3c] px-4 py-2.5 text-xs font-bold text-white shadow-lg" dir="rtl">
++        <Search className="h-4 w-4" /> مشاهده سایر اقامتگاه‌های این محدوده
++      </a>
++      {card && open && <MapPropertyCard data={card} onClose={() => setOpen(false)} />}
++      <div className="absolute left-3 top-16 z-[500] flex flex-col gap-1.5" dir="ltr">
+         <button
+           type="button"
+           onClick={(event) => { event.stopPropagation(); mapRef.current?.easeTo({ center: [lng, lat], zoom: 14, duration: 350 }); }}
+diff --git a/src/lib/api.ts b/src/lib/api.ts
+index c369f08..9a7f9b9 100644
+--- a/src/lib/api.ts
++++ b/src/lib/api.ts
+@@ -291,7 +291,7 @@ export type StaySearchResponseT = {
+   items: StayCardT[];
+   total: number; page: number; pageSize: number; totalPages: number;
+   checkIn: string | null; checkOut: string | null;
+-  pins: { id: string; lat: number; lng: number; title: string; price: number; image: string | null; ratingAvg: number }[];
++  pins: { id: string; lat: number; lng: number; title: string; price: number; image: string | null; ratingAvg: number; slug?: string | null; bedrooms?: number; buildArea?: number | null; capacity?: number; reviewCount?: number }[];
+ };
+ 
+ export type StayDetailT = {
+diff --git a/src/lib/maps/satellite.ts b/src/lib/maps/satellite.ts
+new file mode 100644
+index 0000000..e8db830
+--- /dev/null
++++ b/src/lib/maps/satellite.ts
+@@ -0,0 +1,43 @@
++import type { Map as MLMap, ExpressionSpecification } from "maplibre-gl";
++
++const OFM = "https://tiles.openfreemap.org";
++const name: ExpressionSpecification = ["coalesce", ["get", "name:fa"], ["get", "name"]];
++const ICONS: [string, string, string][] = [
++  ["vs-food", "#f5821f", "M7 2v20M4 2v6a3 3 0 0 0 6 0V2M18 22V2c-4 3-4 10 0 12"],
++  ["vs-bed", "#f0369b", "M3 6v13M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"],
++  ["vs-photo", "#9b4dea", "M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 .1 0"],
++  ["vs-transit", "#129b63", "M7 3h10v13H7zM7 10h10M9 16l-3 5M15 16l3 5"],
++  ["vs-dot", "#6b8292", "M12 9a3 3 0 1 0 .1 0"],
++];
++
++async function loadIcons(map: MLMap) {
++  await Promise.all(ICONS.map(async ([id, color, path]) => {
++    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="72"><path d="M32 70 20 56a28 28 0 1 1 24 0z" fill="${color}" stroke="#fff" stroke-width="4"/><g transform="translate(14 12) scale(1.5)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></g></svg>`;
++    const img = new Image();
++    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
++    await img.decode();
++    if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
++  }));
++}
++
++/** نمای ماهواره‌ای + نام مکان‌ها، خیابان‌ها و نقاط دیدنی */
++export async function setSatellite(map: MLMap, on: boolean) {
++  if (on && !map.getSource("vs-sat")) {
++    await loadIcons(map);
++    if (map.getSource("vs-sat")) return;
++    map.setGlyphs(`${OFM}/fonts/{fontstack}/{range}.pbf`);
++    map.addSource("vs-sat", { type: "raster", tileSize: 256, maxzoom: 18, attribution: "Imagery © Esri, Maxar", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"] });
++    map.addSource("vs-sat-omt", { type: "vector", url: `${OFM}/planet` });
++    const before = map.getStyle().layers.find((l) => l.id.startsWith("vs-"))?.id;
++    const text = { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 13 };
++    const halo = { "text-color": "#fff", "text-halo-color": "rgba(0,0,0,.85)", "text-halo-width": 1.5 };
++    map.addLayer({ id: "vs-sat", type: "raster", source: "vs-sat" }, before);
++    map.addLayer({ id: "vs-sat-road", type: "line", source: "vs-sat-omt", "source-layer": "transportation", filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary"], true, false], paint: { "line-color": "#f6d365", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1, 16, 5] } }, before);
++    map.addLayer({ id: "vs-sat-road-name", type: "symbol", source: "vs-sat-omt", "source-layer": "transportation_name", layout: { ...text, "symbol-placement": "line" }, paint: halo }, before);
++    map.addLayer({ id: "vs-sat-poi", type: "symbol", source: "vs-sat-omt", "source-layer": "poi", minzoom: 13, layout: { ...text, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true, "icon-anchor": "bottom", "icon-image": ["match", ["get", "class"], ["restaurant", "fast_food", "cafe"], "vs-food", "lodging", "vs-bed", ["attraction", "museum"], "vs-photo", ["railway", "bus"], "vs-transit", "vs-dot"] }, paint: halo }, before);
++    map.addLayer({ id: "vs-sat-place", type: "symbol", source: "vs-sat-omt", "source-layer": "place", layout: { ...text, "text-size": 15 }, paint: halo }, before);
++  }
++  for (const l of map.getStyle().layers) {
++    if (l.id.startsWith("vs-sat")) map.setLayoutProperty(l.id, "visibility", on ? "visible" : "none");
++  }
++}
+diff --git a/src/server/services/stays.ts b/src/server/services/stays.ts
+index 113c72d..d138b8c 100644
+--- a/src/server/services/stays.ts
++++ b/src/server/services/stays.ts
+@@ -286,7 +286,7 @@ export async function searchStays(p: StaySearchParams) {
+       : Promise.resolve([]),
+     db.property.findMany({
+       where: { ...(where as object), lat: { not: null }, lng: { not: null } },
+-      select: { id: true, lat: true, lng: true, title: true, basePrice: true, ratingAvg: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
++      select: { id: true, lat: true, lng: true, title: true, basePrice: true, ratingAvg: true, slug: true, bedrooms: true, buildArea: true, capacity: true, reviewCount: true, images: { orderBy: { sort: "asc" }, take: 1, select: { url: true } } },
+       take: 300,
+     }),
+   ]);
+@@ -356,6 +356,11 @@ export async function searchStays(p: StaySearchParams) {
+         title: x.title,
+         price: x.basePrice,
+         ratingAvg: x.ratingAvg,
++        slug: x.slug,
++        bedrooms: x.bedrooms,
++        buildArea: x.buildArea,
++        capacity: x.capacity,
++        reviewCount: x.reviewCount,
+         image: x.images?.[0]?.url ?? null,
+       })),
+   };
+diff --git a/src/views/StayDetailView.tsx b/src/views/StayDetailView.tsx
+index 687e4a3..5fe6e74 100644
+--- a/src/views/StayDetailView.tsx
++++ b/src/views/StayDetailView.tsx
+@@ -710,7 +710,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
+               <h3 className="font-black text-base mb-4">نقشه</h3>
+               {d.lat != null && d.lng != null ? (
+                 <>
+-                  {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height={300} className="sm:h-[340px]" />}
++                  {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} card={{ title: d.title, href: `/stay/${encodeURIComponent(d.slug || d.id)}`, image: d.images?.[0], price: d.basePrice, bedrooms: d.bedrooms, area: d.buildArea, capacity: d.capacity, rating: d.ratingAvg, reviewCount: d.reviewCount }} height={440} className="sm:!h-[520px]" />}
+                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                     <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                       موقعیت تقریبی اقامتگاه روی نقشه
+@@ -972,7 +972,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
+               <DialogDescription>{d.locationLabel}{d.city && d.city !== d.locationLabel ? "، " + d.city : ""}</DialogDescription>
+             </DialogHeader>
+             {mapOpen && d.lat != null && d.lng != null && (
+-              <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height="min(72vh,720px)" />
++              <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} card={{ title: d.title, href: `/stay/${encodeURIComponent(d.slug || d.id)}`, image: d.images?.[0], price: d.basePrice, bedrooms: d.bedrooms, area: d.buildArea, capacity: d.capacity, rating: d.ratingAvg, reviewCount: d.reviewCount }} height="min(72vh,720px)" />
+             )}
+           </DialogContent>
+         </Dialog>
+diff --git a/src/views/StayResultsView.tsx b/src/views/StayResultsView.tsx
+index ca1e8f3..527fadb 100644
+--- a/src/views/StayResultsView.tsx
++++ b/src/views/StayResultsView.tsx
+@@ -132,12 +132,18 @@ export function StayResultsView({
+   const pages = data?.pages ?? [];
+   const items = useMemo(() => pages.flatMap((pg) => pg.items), [pages]);
+   const firstPage = pages[0];
++  // ورود از دکمه «سایر اقامتگاه‌های این محدوده»: شعاع ۳ کیلومتر
++  useEffect(() => {
++    const [lat, lng] = (new URLSearchParams(window.location.search).get("near") ?? "").split(",").map(Number);
++    if (Number.isFinite(lat) && Number.isFinite(lng)) setCircleSelection({ center: [lng, lat], radiusMeters: 3000 });
++  }, []);
++
+   const total = firstPage?.total ?? 0;
+   const nights = state.checkIn && state.checkOut ? nightsBetween(state.checkIn, state.checkOut) : 0;
+   const priceRange = useMemo(() => stayPriceRange(items), [items]);
+ 
+   const pins: StayMapPin[] = useMemo(
+-    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image, rating: p.ratingAvg })),
++    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image, rating: p.ratingAvg, slug: p.slug, bedrooms: p.bedrooms, area: p.buildArea, capacity: p.capacity, reviewCount: p.reviewCount })),
+     [firstPage]
+   );
+ 

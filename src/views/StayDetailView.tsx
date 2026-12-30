@@ -710,7 +710,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
               <h3 className="font-black text-base mb-4">نقشه</h3>
               {d.lat != null && d.lng != null ? (
                 <>
-                  {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height={300} className="sm:h-[340px]" />}
+                  {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} card={{ title: d.title, href: `/stay/${encodeURIComponent(d.slug || d.id)}`, image: d.images?.[0], price: d.basePrice, bedrooms: d.bedrooms, area: d.buildArea, capacity: d.capacity, rating: d.ratingAvg, reviewCount: d.reviewCount }} height={440} className="sm:!h-[520px]" />}
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                       موقعیت تقریبی اقامتگاه روی نقشه
@@ -972,7 +972,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
               <DialogDescription>{d.locationLabel}{d.city && d.city !== d.locationLabel ? "، " + d.city : ""}</DialogDescription>
             </DialogHeader>
             {mapOpen && d.lat != null && d.lng != null && (
-              <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} height="min(72vh,720px)" />
+              <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} card={{ title: d.title, href: `/stay/${encodeURIComponent(d.slug || d.id)}`, image: d.images?.[0], price: d.basePrice, bedrooms: d.bedrooms, area: d.buildArea, capacity: d.capacity, rating: d.ratingAvg, reviewCount: d.reviewCount }} height="min(72vh,720px)" />
             )}
           </DialogContent>
         </Dialog>

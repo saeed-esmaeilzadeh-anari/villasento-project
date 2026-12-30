@@ -132,12 +132,18 @@ export function StayResultsView({
   const pages = data?.pages ?? [];
   const items = useMemo(() => pages.flatMap((pg) => pg.items), [pages]);
   const firstPage = pages[0];
+  // ورود از دکمه «سایر اقامتگاه‌های این محدوده»: شعاع ۳ کیلومتر
+  useEffect(() => {
+    const [lat, lng] = (new URLSearchParams(window.location.search).get("near") ?? "").split(",").map(Number);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) setCircleSelection({ center: [lng, lat], radiusMeters: 3000 });
+  }, []);
+
   const total = firstPage?.total ?? 0;
   const nights = state.checkIn && state.checkOut ? nightsBetween(state.checkIn, state.checkOut) : 0;
   const priceRange = useMemo(() => stayPriceRange(items), [items]);
 
   const pins: StayMapPin[] = useMemo(
-    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image, rating: p.ratingAvg })),
+    () => (firstPage?.pins ?? []).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, title: p.title, price: p.price, image: p.image, rating: p.ratingAvg, slug: p.slug, bedrooms: p.bedrooms, area: p.buildArea, capacity: p.capacity, reviewCount: p.reviewCount })),
     [firstPage]
   );
 

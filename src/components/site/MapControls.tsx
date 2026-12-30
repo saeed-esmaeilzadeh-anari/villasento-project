@@ -15,11 +15,12 @@
  * - Tooltip فارسی در دسکتاپ، aria-label در همه حالات
  */
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import {
-  Plus, Minus, Maximize2, Minimize2, Layers, LocateFixed, Loader2,
+  Plus, Minus, Maximize2, Minimize2, LocateFixed, Loader2, Satellite, Map as MapIcon,
 } from "lucide-react";
+import { setSatellite as applySatellite } from "@/lib/maps/satellite";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,6 @@ export type MapControlsProps = {
   /** فعال/غیرفعال کردن موقعیت من */
   showGeolocation?: boolean;
   /** استایل‌های موجود برای تغییر لایه */
-  layerOptions?: { id: string; label: string; apply: () => void }[];
   /** جهت کنترل‌ها: راست (پیش‌فرض دسکتاپ) */
   className?: string;
 };
@@ -46,40 +46,27 @@ export function MapControls({
   showFullscreen = true,
   showLayers = true,
   showGeolocation = true,
-  layerOptions = [],
   className,
 }: MapControlsProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [layerOpen, setLayerOpen] = useState(false);
-  const [activeLayer, setActiveLayer] = useState<string | null>(null);
+  const [satellite, setSatellite] = useState(false);
   const [locating, setLocating] = useState(false);
-  const layerMenuRef = useRef<HTMLDivElement | null>(null);
 
   // sync fullscreen state on ESC / browser fullscreen change
   useEffect(() => {
     const handler = () => {
-      const container = containerRef?.current;
+      const container = containerRef?.current?.closest<HTMLElement>("[data-map-root]") ?? containerRef?.current;
       if (container) setIsFullscreen(document.fullscreenElement === container);
     };
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
   }, [containerRef]);
 
-  useEffect(() => {
-    if (!layerOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!layerMenuRef.current?.contains(event.target as Node)) setLayerOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setLayerOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [layerOpen]);
+  const toggleSatellite = useCallback(() => {
+    if (!map) return;
+    void applySatellite(map, !satellite).catch(() => toast.error("نمای ماهواره‌ای بارگذاری نشد"));
+    setSatellite(!satellite);
+  }, [map, satellite]);
 
   const zoomIn = useCallback(() => {
     map?.zoomIn({ duration: 300 });
@@ -90,7 +77,7 @@ export function MapControls({
   }, [map]);
 
   const toggleFullscreen = useCallback(async () => {
-    const container = containerRef?.current;
+    const container = containerRef?.current?.closest<HTMLElement>("[data-map-root]") ?? containerRef?.current;
     if (!container) return;
     try {
       if (document.fullscreenElement) {
@@ -156,76 +143,40 @@ export function MapControls({
   }, [map]);
 
   const btnBase =
-    "grid place-items-center w-9 h-9 rounded-lg bg-white shadow-[0_1px_4px_rgba(0,0,0,0.18)] border border-black/[0.06] text-stone-700 transition-colors hover:bg-stone-50 active:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed";
+    "grid place-items-center w-10 h-10 bg-white text-stone-800 transition-colors hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40";
+  const detail = !showGeolocation; // صفحه جزئیات: تمام‌صفحه، لایه، زوم
+  const knob = "grid h-8 w-8 place-items-center rounded-full transition-colors";
 
   return (
     <div
-      className={cn(
-        "absolute z-30 flex flex-col gap-1.5 pointer-events-auto",
-        className ?? "right-2.5 top-2.5",
-      )}
+      className={cn("absolute z-30 flex flex-col items-center gap-2.5", className ?? "right-3 top-1/2 -translate-y-1/2")}
       role="toolbar"
       aria-label="کنترل‌های نقشه"
-      // جلوگیری از انتشار رویداد به نقشه زیرین
       onMouseDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
-      {/* Zoom In */}
-      <button type="button" className={btnBase} onClick={zoomIn} disabled={!map} aria-label="بزرگ‌نمایی" title="بزرگ‌نمایی">
-        <Plus className="h-4 w-4" />
-      </button>
+      <div className={cn("flex flex-col divide-y overflow-hidden rounded-full shadow-md", detail && "order-3")}>
+        <button type="button" className={btnBase} onClick={zoomIn} disabled={!map} aria-label="بزرگ‌نمایی" title="بزرگ‌نمایی"><Plus className="h-5 w-5" /></button>
+        <button type="button" className={btnBase} onClick={zoomOut} disabled={!map} aria-label="کوچک‌نمایی" title="کوچک‌نمایی"><Minus className="h-5 w-5" /></button>
+      </div>
 
-      {/* Zoom Out */}
-      <button type="button" className={btnBase} onClick={zoomOut} disabled={!map} aria-label="کوچک‌نمایی" title="کوچک‌نمایی">
-        <Minus className="h-4 w-4" />
-      </button>
-
-      {/* Layer switching */}
-      {showLayers && layerOptions.length > 1 && (
-        <div className="relative" ref={layerMenuRef}>
-          <button
-            type="button"
-            className={btnBase}
-            onClick={() => setLayerOpen((v) => !v)}
-            aria-label="تغییر لایه نقشه"
-            aria-expanded={layerOpen}
-            title="تغییر لایه نقشه"
-          >
-            <Layers className="h-4 w-4" />
-          </button>
-          {layerOpen && (
-            <div className="absolute top-full mt-1 right-0 rounded-lg border bg-white shadow-md py-1 min-w-[8rem]" dir="rtl">
-              {layerOptions.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={cn(
-                    "w-full text-right px-3 py-1.5 text-xs font-bold transition-colors hover:bg-stone-50",
-                    activeLayer === opt.id && "bg-primary/10 text-primary",
-                  )}
-                  onClick={() => { opt.apply(); setActiveLayer(opt.id); setLayerOpen(false); }}
-                  aria-pressed={activeLayer === opt.id}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Fullscreen */}
-      {showFullscreen && (
-        <button type="button" className={btnBase} onClick={toggleFullscreen} aria-label={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"} title={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}>
-          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+      {showLayers && (
+        <button type="button" onClick={toggleSatellite} disabled={!map} aria-pressed={satellite} aria-label="نمای ماهواره‌ای" title={satellite ? "نمای نقشه" : "نمای ماهواره‌ای"} className={cn("flex flex-col rounded-full bg-[#3a3a3c] p-0.5 shadow-md", detail && "order-2")}>
+          <span className={cn(knob, satellite ? "bg-white text-stone-900" : "text-white")}><Satellite className="h-5 w-5" /></span>
+          <span className={cn(knob, satellite ? "text-white" : "bg-white text-stone-900")}><MapIcon className="h-5 w-5" /></span>
         </button>
       )}
 
-      {/* My Location */}
+      {showFullscreen && (
+        <button type="button" className={cn(btnBase, "rounded-xl shadow-md", detail && "order-1")} onClick={toggleFullscreen} aria-label={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"} title={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}>
+          {isFullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+        </button>
+      )}
+
       {showGeolocation && (
-        <button type="button" className={btnBase} onClick={locateMe} disabled={!map || locating} aria-label="موقعیت من" title="موقعیت من">
-          {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
+        <button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-[#3a3a3c] text-white shadow-md disabled:opacity-40" onClick={locateMe} disabled={!map || locating} aria-label="موقعیت من" title="موقعیت من">
+          {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <LocateFixed className="h-5 w-5" />}
         </button>
       )}
     </div>

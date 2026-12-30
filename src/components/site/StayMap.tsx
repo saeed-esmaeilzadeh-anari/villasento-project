@@ -11,8 +11,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, LngLatBounds, MapMouseEvent, MapTouchEvent, Popup as MLPopup } from "maplibre-gl";
+import type { GeoJSONSource, LngLatBounds, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
+import { MapPropertyCard, useHomePin } from "@/components/site/MapPropertyCard";
 import { faNum } from "@/lib/fa";
 import { distanceMeters } from "@/lib/maps/map-geometry";
 import { Loader2, Crosshair, Search, Circle, Hand, X } from "lucide-react";
@@ -27,6 +28,10 @@ export type StayMapPin = {
   price: number; // nightly base price (toman)
   image: string | null;
   slug?: string | null; // used for the popup detail link (/stay/{slug})
+  bedrooms?: number | null;
+  area?: number | null;
+  capacity?: number | null;
+  reviewCount?: number | null;
   rating?: number | null; // real avg rating (0-5) — only shown when present
 };
 
@@ -119,10 +124,12 @@ export function StayMap({
 }) {
   const apiRef = useRef<MapLibreApi | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
-  const popupRef = useRef<MLPopup | null>(null);
   const fittedRef = useRef(false);
   const lastDataSig = useRef("");
   const [ready, setReady] = useState(false);
+  const [card, setCard] = useState<StayMapPin | null>(null);
+  useEffect(() => { setCard(pins.find((p) => p.id === selectedId) ?? null); }, [selectedId, pins]);
+  useHomePin(apiRef, card, ready);
   const [visibleCount, setVisibleCount] = useState(0);
   const [hasCircleSelection, setHasCircleSelection] = useState(false);
 
@@ -151,96 +158,22 @@ export function StayMap({
     onCircleSelectRef.current = onCircleSelect;
   }, [pins, selectedId, onSelectPin, onHoverPin, onSearchBounds, onCircleSelect]);
 
-  const makeStayPopupContent = useCallback((pin: StayMapPin, href: string): HTMLDivElement => {
-    const root = document.createElement("div");
-    root.dir = "rtl";
-    root.style.minWidth = "180px";
-    root.style.maxWidth = "240px";
-    root.style.fontFamily = "inherit";
-
-    if (pin.image && (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))) {
-      const image = document.createElement("img");
-      image.src = pin.image;
-      image.alt = "تصویر " + pin.title;
-      image.loading = "lazy";
-      image.style.width = "100%";
-      image.style.height = "110px";
-      image.style.objectFit = "cover";
-      image.style.borderRadius = "9px";
-      image.style.marginBottom = "7px";
-      root.appendChild(image);
-    }
-
-    const title = document.createElement("a");
-    title.href = href;
-    title.textContent = pin.title?.trim() || "اقامتگاه";
-    title.style.display = "block";
-    title.style.color = "#17232a";
-    title.style.fontWeight = "900";
-    title.style.fontSize = "13px";
-    title.style.lineHeight = "1.8";
-    title.style.textDecoration = "none";
-    root.appendChild(title);
-
-    if (pin.price > 0) {
-      const price = document.createElement("div");
-      price.textContent = `${faNum(pin.price.toLocaleString("en-US").replace(/,/g, "٬"))} تومان / شب`;
-      price.style.color = "#226f87";
-      price.style.fontSize = "12px";
-      price.style.fontWeight = "900";
-      price.style.marginTop = "5px";
-      root.appendChild(price);
-    }
-
-    const link = document.createElement("a");
-    link.href = href;
-    link.textContent = "مشاهده اقامتگاه";
-    link.style.display = "inline-block";
-    link.style.marginTop = "8px";
-    link.style.padding = "4px 10px";
-    link.style.border = "1px solid #226f87";
-    link.style.borderRadius = "8px";
-    link.style.color = "#226f87";
-    link.style.fontWeight = "800";
-    link.style.fontSize = "11px";
-    link.style.textDecoration = "none";
-    root.appendChild(link);
-    return root;
-  }, []);
-
-  const openStayPopup = useCallback((pin: StayMapPin) => {
-    const api = apiRef.current;
-    if (!api) return;
-    popupRef.current?.remove();
-    popupRef.current = null;
-    const href = `/stay/${encodeURIComponent(pin.slug || pin.id)}`;
-    popupRef.current = new api.lib.Popup({
-      closeButton: true,
-      closeOnClick: true,
-      maxWidth: "250px",
-      offset: 12,
-    })
-      .setLngLat([pin.lng, pin.lat])
-      .setDOMContent(makeStayPopupContent(pin, href))
-      .addTo(api.map);
-  }, [makeStayPopupContent]);
-
   const makePinEl = useCallback((pin: StayMapPin): HTMLDivElement => {
     const el = document.createElement("div");
     el.className = "vs-pill";
     // برچسب قیمت + ستاره امتیاز واقعی (اگر موجود)
     const priceSpan = `<span>${compactFaPrice(pin.price)}</span>`;
     if (pin.rating != null && pin.rating > 0) {
-      el.innerHTML = `${priceSpan}<span class="vs-pill-rating">★ ${faNum(Math.round(pin.rating * 10) / 10)}</span>`;
+      el.innerHTML = `<span>${compactFaPrice(pin.price)}<b class="vs-pill-rating"><i>★</i>${faNum(Math.round(pin.rating * 10) / 10)}</b></span>`;
     } else {
       el.innerHTML = priceSpan;
     }
     el.title = pin.title;
-    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); openStayPopup(pin); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); onSelectRef.current?.(pin.id); });
     el.addEventListener("mouseenter", () => onHoverRef.current?.(pin.id));
     el.addEventListener("mouseleave", () => onHoverRef.current?.(null));
     return el;
-  }, [openStayPopup]);
+  }, []);
 
   const makeClusterEl = useCallback((count: number): HTMLDivElement => {
     const el = document.createElement("div");
@@ -407,6 +340,8 @@ export function StayMap({
       clusterMaxZoom: CLUSTER_MAX_ZOOM,
       generateId: false,
     });
+    // منبع بدون لایه کاشی‌بندی نمی‌شود؛ لایه نامرئی برای خوشه‌بندی
+    map.addLayer({ id: "vs-stays-hit", type: "circle", source: SRC, paint: { "circle-radius": 0, "circle-opacity": 0 } });
     const update = () => syncData();
     map.on("sourcedata", (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
       if (e.sourceId === SRC && map.isSourceLoaded(SRC)) update();
@@ -584,7 +519,7 @@ export function StayMap({
     "grid place-items-center w-9 h-9 rounded-lg transition-colors";
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready}>
+    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-ready={ready} data-map-root="">
       <MapLibreMap
         onReady={onMapReady}
         zoom={12}
@@ -607,7 +542,7 @@ export function StayMap({
 
       {/* جستجوی این ناحیه — فقط سمت راست، کنار کنترل‌های MapControls */}
       {ready && onSearchBounds && (
-        <div className="absolute top-2 right-14 z-[500]">
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[500] whitespace-nowrap">
           <Button size="sm" variant="secondary" className="shadow-md text-xs font-bold h-8" onClick={searchHere}>
             <Search className="h-3.5 w-3.5" /> جستجوی این ناحیه
           </Button>
@@ -620,7 +555,7 @@ export function StayMap({
           type="button"
           onClick={toggleTool}
           className={cn(
-            "absolute bottom-3 right-3 z-[600] flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 transition-all shadow-lg",
+            "absolute bottom-3 left-3 z-[600] flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 transition-all shadow-lg",
             toolMode === "circle"
               ? "bg-blue-600 text-white ring-2 ring-blue-400"
               : "bg-[#1c2b27] text-white/90 hover:bg-[#253831]",
@@ -647,22 +582,25 @@ export function StayMap({
 
       {/* راهنمای حالت انتخاب دایره */}
       {ready && toolMode === "circle" && (
-        <div className="absolute top-2 left-2 z-[500] rounded-lg bg-blue-600/90 text-white text-[10px] font-bold px-3 py-1.5 shadow-md" dir="rtl" role="status">
+        <div className="absolute top-14 left-2 z-[500] rounded-lg bg-blue-600/90 text-white text-[10px] font-bold px-3 py-1.5 shadow-md" dir="rtl" role="status">
           روی نقشه لمس/کلیک کنید و بکشید تا محدوده انتخاب شود
         </div>
       )}
       {ready && hasCircleSelection && (
-        <button type="button" onClick={clearCircleSelection} className="absolute bottom-3 left-3 z-[600] rounded-full border border-blue-200 bg-white/95 px-3 py-2 text-[10px] font-black text-blue-700 shadow-lg backdrop-blur hover:bg-blue-50" dir="rtl">
+        <button type="button" onClick={clearCircleSelection} className="absolute bottom-3 left-16 z-[600] rounded-full border border-blue-200 bg-white/95 px-3 py-2 text-[10px] font-black text-blue-700 shadow-lg backdrop-blur hover:bg-blue-50" dir="rtl">
           حذف محدوده انتخابی
         </button>
       )}
 
       {/* «N اقامتگاه» — جاگذاری همه اقامتگاه‌ها در کادر نقشه */}
-      {ready && pins.length > 0 && toolMode === "pan" && (
+      {ready && card && (
+        <MapPropertyCard data={{ ...card, href: `/stay/${encodeURIComponent(card.slug || card.id)}` }} onClose={() => { setCard(null); onSelectPin?.(""); }} />
+      )}
+      {ready && !card && pins.length > 0 && toolMode === "pan" && (
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); fitAllPins(); }}
-          className="absolute bottom-3 right-14 z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
+          className="absolute bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap z-[500] rounded-full bg-black/70 backdrop-blur text-white text-[11px] font-black px-4 py-1.5 shadow-lg transition-colors hover:bg-black/85"
           dir="rtl"
           aria-label={`نمایش همه ${pins.length} اقامتگاه در کادر نقشه`}
           title="نمایش همه اقامتگاه‌ها روی نقشه"
@@ -690,29 +628,30 @@ function boundsOfPins(list: StayMapPin[]): MapBBox | null {
 export function StayLocationMap({
   lat,
   lng,
-  price,
+  card,
   height = 260,
   className,
 }: {
   lat: number;
   lng: number;
   price?: number;
+  card?: import("@/components/site/MapPropertyCard").MapCardData;
   height?: number | string;
   className?: string;
 }) {
   const mapRef = useRef<MapLibreApi["map"] | null>(null);
+  const apiRef = useRef<MapLibreApi | null>(null);
+  const [ready, setReady] = useState(false);
+  const [open, setOpen] = useState(true);
+  useHomePin(apiRef, { lat, lng }, ready);
   const onReady = useCallback((api: MapLibreApi) => {
     mapRef.current = api.map;
-    const el = document.createElement("div");
-    el.className = "vs-pill sel";
-    el.innerHTML = `<span>${price ? compactFaPrice(price) : "★"}</span>`;
-    el.style.cursor = "default";
-    new api.lib.Marker({ element: el }).setLngLat([lng, lat]).addTo(api.map);
-    api.map.easeTo({ center: [lng, lat], zoom: 14 });
-  }, [lng, lat, price]);
+    apiRef.current = api;
+    setReady(true);
+  }, [lng, lat]);
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }}>
+    <div className={`relative rounded-2xl overflow-hidden border isolate bg-muted ${className ?? ""}`} style={{ height }} data-map-root="">
       <MapLibreMap
         center={[lat, lng]}
         zoom={14}
@@ -720,8 +659,13 @@ export function StayLocationMap({
         onReady={onReady}
         className="absolute inset-0"
         ariaLabel="نقشه موقعیت اقامتگاه"
+        showGeolocation={false}
       />
-      <div className="absolute left-3 top-3 z-[500] flex flex-col gap-1.5" dir="ltr">
+      <a href={`/stay?near=${lat},${lng}`} className="absolute left-1/2 top-3 z-[500] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#3a3a3c] px-4 py-2.5 text-xs font-bold text-white shadow-lg" dir="rtl">
+        <Search className="h-4 w-4" /> مشاهده سایر اقامتگاه‌های این محدوده
+      </a>
+      {card && open && <MapPropertyCard data={card} onClose={() => setOpen(false)} />}
+      <div className="absolute left-3 top-16 z-[500] flex flex-col gap-1.5" dir="ltr">
         <button
           type="button"
           onClick={(event) => { event.stopPropagation(); mapRef.current?.easeTo({ center: [lng, lat], zoom: 14, duration: 350 }); }}

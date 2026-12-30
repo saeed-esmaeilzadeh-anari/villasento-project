@@ -139,6 +139,6 @@ assert.match(schemaSource, /model Refund \{[\s\S]*?bookingId\s+String[\s\S]*?@@i
 assert.match(mapViewSource, /import type \{ LngLatRing \} from "@\/lib\/geo\/geojson"/);
 assert.match(mapViewSource, /const boundaryRef = useRef<MapBoundary>\(null\)/);
 assert.match(mapViewSource, /import type \{ GeoJSONSource \} from "maplibre-gl"/);
-assert.match(stayMapSource, /Popup as MLPopup/);
+assert.match(stayMapSource, /<MapPropertyCard/);
 
 console.log("test-map-provider-config: all assertions passed");

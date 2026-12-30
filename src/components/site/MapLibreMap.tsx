@@ -29,12 +29,10 @@ import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import { resolveMapLibreRuntime } from "@/lib/maps/maplibre-runtime";
 import {
   buildProviderChain,
-  OPENFREEMAP_STYLE_URLS,
   type MapStyleCandidate,
   type MapTheme,
 } from "@/lib/maps/map-provider";
 import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
-import { setMapBaseStylePreservingOverlays } from "@/lib/maps/map-style";
 import { MapControls } from "./MapControls";
 import { cn } from "@/lib/utils";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -136,6 +134,7 @@ function attemptCandidate(
             ...(options.maxZoom != null ? { maxZoom: options.maxZoom } : {}),
             interactive: options.interactive,
             scrollZoom: options.scrollZoom,
+            attributionControl: { compact: false },
           });
         }
 
@@ -229,6 +228,10 @@ export function MapLibreMap({
         preferredProvider: config.activeProvider,
       });
 
+      // نقشه رنگی OpenStreetMap (سبک مرجع) در حالت روشن؛ OpenFreeMap پشتیبان است.
+      // انتخاب «نشان» در پنل مدیریت محترم می‌ماند.
+      if (theme === "light" && chain[0].provider !== "neshan") chain.unshift(chain.pop()!);
+
       let api: MapLibreApi | null = null;
       for (const candidate of chain) {
         if (cancelled) return;
@@ -267,20 +270,6 @@ export function MapLibreMap({
     // init exactly once — center/zoom changes are handled by parents via the map instance
   }, []);
 
-  // گزینه‌های لایه: روشن / تاریک — فقط وقتی OpenFreeMap فعال است
-  const layerOptions = provider === "openfreemap" ? [
-    {
-      id: "light",
-      label: "روشن",
-      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.positron); } catch { /* noop */ } },
-    },
-    {
-      id: "dark",
-      label: "تاریک",
-      apply: () => { try { if (mapRef.current) setMapBaseStylePreservingOverlays(mapRef.current, OPENFREEMAP_STYLE_URLS.dark); } catch { /* noop */ } },
-    },
-  ] : [];
-
   return (
     <div
       ref={outerRef}
@@ -304,7 +293,6 @@ export function MapLibreMap({
           showFullscreen={showFullscreen}
           showLayers={showLayers}
           showGeolocation={showGeolocation}
-          layerOptions={layerOptions}
           className={controlsClassName}
         />
       )}

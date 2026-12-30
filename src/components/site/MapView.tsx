@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LocateFixed, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MapPropertyCard, homePinElement, useHomePin } from "@/components/site/MapPropertyCard";
 import { faNum } from "@/lib/fa";
 import type { GeoJSONSource } from "maplibre-gl";
 import { MapLibreMap, type MapLibreApi, type MapLibreProvider } from "@/components/site/MapLibreMap";
@@ -90,80 +91,7 @@ function makeMarkerElement(
   return element;
 }
 
-function makePopupContent(pin: MapPin, color: string): HTMLDivElement {
-  const root = document.createElement("div");
-  root.dir = "rtl";
-  root.style.minWidth = "190px";
-  root.style.maxWidth = "260px";
-  root.style.fontFamily = "inherit";
 
-  if (
-    pin.image &&
-    (/^https:\/\//i.test(pin.image) || pin.image.startsWith("/"))
-  ) {
-    const image = document.createElement("img");
-    image.src = pin.image;
-    image.alt = pin.title ? "تصویر " + pin.title : "تصویر آگهی ملک";
-    image.loading = "lazy";
-    image.style.width = "100%";
-    image.style.height = "112px";
-    image.style.objectFit = "cover";
-    image.style.borderRadius = "9px";
-    image.style.marginBottom = "7px";
-    root.appendChild(image);
-  }
-
-  const title = document.createElement("a");
-  title.href = getPropertyHref(pin);
-  title.textContent = pin.title?.trim() || "آگهی ملک";
-  title.style.display = "block";
-  title.style.color = "#17232a";
-  title.style.fontWeight = "900";
-  title.style.fontSize = "13px";
-  title.style.lineHeight = "1.8";
-  title.style.textDecoration = "none";
-  root.appendChild(title);
-
-  if (pin.price) {
-    const price = document.createElement("div");
-    price.textContent = pin.price;
-    price.style.color = color;
-    price.style.fontSize = "12px";
-    price.style.fontWeight = "900";
-    price.style.marginTop = "5px";
-    root.appendChild(price);
-  }
-
-  const link = document.createElement("a");
-  link.href = getPropertyHref(pin);
-  link.textContent = "مشاهده آگهی";
-  link.style.display = "inline-block";
-  link.style.marginTop = "8px";
-  link.style.padding = "4px 10px";
-  link.style.border = "1px solid " + color;
-  link.style.borderRadius = "8px";
-  link.style.color = color;
-  link.style.fontWeight = "800";
-  link.style.fontSize = "11px";
-  link.style.textDecoration = "none";
-  root.appendChild(link);
-  return root;
-}
-
-/**
- * Shared provider-independent map for search, listing location selection and
- * property details. Renders keyless via OpenFreeMap by default; Neshan vector
- * tiles activate only when a Web key is configured, and a safe OSM raster
- * remains the loop-free last resort for broken environments.
- *
- * In picker mode this component IS the unified location picker reused by every
- * coordinate-storing form (free listing, property editing, host accommodation,
- * admin Region editor): map-click picking plus place/address search that flows
- * through the same onPick contract, plus a reverse-geocoded Persian address
- * label for the picked point. Forms stay the single writer of their drafts —
- * everything is controlled via picked/onPick and every failure degrades
- * silently.
- */
 export function MapView({
   pins,
   center,
@@ -245,6 +173,7 @@ export function MapView({
     onSearchArea,
   ]);
 
+  const [card, setCard] = useState<MapPin | null>(null);
   const removePickedMarker = useCallback(() => {
     try {
       pickedMarkerRef.current?.remove();
@@ -257,8 +186,8 @@ export function MapView({
   const drawPickedMarker = useCallback((api: MapLibreApi, position: { lat: number; lng: number } | null) => {
     removePickedMarker();
     if (!position) return;
-    const element = makeMarkerElement("موقعیت انتخاب‌شده", "#2d7b95", "vs-map-pin selected");
-    pickedMarkerRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, -4] })
+    const element = homePinElement();
+    pickedMarkerRef.current = new api.lib.Marker({ element, anchor: "bottom", offset: [0, 0] })
       .setLngLat([position.lng, position.lat])
       .addTo(api.map);
   }, [removePickedMarker]);
@@ -339,15 +268,7 @@ export function MapView({
           selectedRef.current = pin.id;
           onSelectRef.current?.(pin.id);
           popupRef.current?.remove();
-          popupRef.current = new api.lib.Popup({
-            closeButton: true,
-            closeOnClick: true,
-            maxWidth: "270px",
-            offset: 15,
-          })
-            .setLngLat([pin.lng, pin.lat])
-            .setDOMContent(makePopupContent(pin, style.color))
-            .addTo(map);
+          setCard(pin);
         });
         if (selectedRef.current === pin.id) element.classList.add("selected");
         markerEntriesRef.current.push({ marker, element, id: pin.id });
@@ -621,15 +542,7 @@ export function MapView({
 
     const style = TYPE_STYLE[pin.ptype ?? ""] ?? DEFAULT_STYLE;
     popupRef.current?.remove();
-    popupRef.current = new apiRef.current.lib.Popup({
-      closeButton: true,
-      closeOnClick: true,
-      maxWidth: "270px",
-      offset: 15,
-    })
-      .setLngLat([pin.lng, pin.lat])
-      .setDOMContent(makePopupContent(pin, style.color))
-      .addTo(map);
+    setCard(pin);
   }, [selectedId, pins, ready]);
 
   // Bias + viewport for the geocoder are read at QUERY time — value props
@@ -698,6 +611,8 @@ export function MapView({
       }
     );
   };
+
+  useHomePin(apiRef, picker ? null : card ?? (pins?.length === 1 ? pins[0] : null), ready);
 
   return (
     <div
@@ -772,24 +687,16 @@ export function MapView({
         </div>
       )}
 
-      {ready && provider === "osm-raster" && (
-        <span className="pointer-events-none absolute bottom-2 left-2 z-[400] rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
-          نقشه در حالت جایگزین
-        </span>
-      )}
-
       <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-col items-start gap-1">
-        {ready && provider === "osm-raster" && (
-          <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
-            نقشه در حالت جایگزین
-          </span>
-        )}
         {ready && boundary && (
           <span className="rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground">
             مرز ملک تقریبی است؛ سند رسمی نیست
           </span>
         )}
       </div>
+      {card && !picker && (
+        <MapPropertyCard data={{ title: card.title, image: card.image, price: card.price, href: getPropertyHref(card) }} onClose={() => setCard(null)} />
+      )}
     </div>
   );
 }

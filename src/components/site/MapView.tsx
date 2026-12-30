@@ -713,6 +713,7 @@ export function MapView({
         onReady={handleReady}
         className="absolute inset-0"
         ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه" : "نقشه املاک ویلاسنتو"}
+        controlsClassName="right-2.5 top-[4.5rem]"
       />
 
       {!ready && (

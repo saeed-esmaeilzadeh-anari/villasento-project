@@ -30,6 +30,20 @@ export const GET = handler(async (req: Request) => {
     }
   }
 
+  const circleRaw = sp.get("circle");
+  let circle: Stays.StaySearchParams["circle"];
+  if (circleRaw) {
+    const parts = circleRaw.split(",").map(Number);
+    if (
+      parts.length === 3 && parts.every(Number.isFinite) &&
+      parts[0] >= -89.9 && parts[0] <= 89.9 &&
+      parts[1] >= -180 && parts[1] <= 180 &&
+      parts[2] >= 50 && parts[2] <= 100_000
+    ) {
+      circle = { lat: parts[0], lng: parts[1], radiusMeters: parts[2] };
+    }
+  }
+
   const adults = num("adults") ?? 0;
   const children = num("children") ?? 0;
   const guests = adults + children > 0 ? adults + children : undefined;
@@ -50,6 +64,7 @@ export const GET = handler(async (req: Request) => {
     checkIn: sp.get("checkIn") ?? undefined, // Gregorian ISO (client converts Jalali URL params)
     checkOut: sp.get("checkOut") ?? undefined,
     bbox,
+    circle,
     sort: (sp.get("sort") as Stays.StaySort) || undefined,
     page: num("page"),
     pageSize: num("pageSize"),

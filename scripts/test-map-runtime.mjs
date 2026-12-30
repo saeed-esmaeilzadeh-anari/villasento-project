@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolveMapLibreRuntime } from "../src/lib/maps/maplibre-runtime.ts";
+import { mergeMapStyleWithApplicationLayers } from "../src/lib/maps/map-style.ts";
+import { circleToBounds, distanceMeters } from "../src/lib/maps/map-geometry.ts";
 import { getNeshanMapKey } from "../src/lib/maps/neshan-config.ts";
 import {
   OPENFREEMAP_STYLE_URLS,
@@ -80,6 +82,39 @@ for (const chain of [keylessChain, legacyChain]) {
   const ids = chain.map((c) => c.provider);
   assert.equal(new Set(ids).size, ids.length, "provider chain must not repeat a provider");
 }
+
+// ── Base-style changes preserve application-owned overlays ─────────
+const previousStyle = {
+  version: 8,
+  sources: {
+    basemap: { type: "vector", url: "https://example.test/tiles" },
+    "vs-stays": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+  },
+  layers: [
+    { id: "background", type: "background" },
+    { id: "vs-circle-fill", type: "fill", source: "vs-circle-select" },
+  ],
+};
+const nextStyle = {
+  version: 8,
+  sources: { replacement: { type: "vector", url: "https://example.test/new" } },
+  layers: [{ id: "new-background", type: "background" }],
+};
+const mergedStyle = mergeMapStyleWithApplicationLayers(previousStyle, nextStyle);
+assert.ok(mergedStyle.sources["vs-stays"], "VillaSento GeoJSON source must survive a basemap switch");
+assert.ok(mergedStyle.layers.some((layer) => layer.id === "vs-circle-fill"), "circle overlay must survive a basemap switch");
+assert.ok(mergedStyle.layers.some((layer) => layer.id === "new-background"), "replacement basemap layers must remain");
+
+
+// ── Real-world circle bounds and distance ────────────────────────────
+const circleBounds = circleToBounds(36.5214, 59.3925, 1000);
+assert.ok(circleBounds);
+assert.ok(circleBounds.minLat < 36.5214 && circleBounds.maxLat > 36.5214);
+assert.ok(circleBounds.minLng < 59.3925 && circleBounds.maxLng > 59.3925);
+assert.ok(distanceMeters(36.5214, 59.3925, 36.5214, 59.3925) < 0.01);
+assert.ok(distanceMeters(36.5214, 59.3925, 36.53, 59.3925) > 900);
+assert.equal(circleToBounds(36.5214, 59.3925, 0), null);
+assert.equal(circleToBounds(36.5214, 59.3925, 100_001), null);
 
 // ── GeoJSON validation ────────────────────────────────────────────
 const okSquare = {
@@ -160,6 +195,13 @@ assert.match(engine, /fetchMapRuntimeConfig/);
 assert.match(engine, /attemptCandidate/);
 assert.match(engine, /preferredProvider: config\.activeProvider/);
 assert.match(engine, /setRTLTextPlugin/);
+assert.match(engine, /map=\{mapInstance\}/, "controls must receive a state-backed map instance");
+assert.doesNotMatch(engine, /map=\{mapRef\.current\}/, "render must not read the mutable map ref");
+assert.match(stayMap, /onCircleSelect\?: \(sel: CircleSelection \| null\)/);
+assert.match(stayMap, /circleSelection\?: CircleSelection \| null/);
+assert.match(stayMap, /touchstart/);
+assert.match(stayMap, /data-count-band/);
+assert.match(read("../src/server/services/stays.ts"), /distanceMeters\(p\.circle/);
 assert.doesNotMatch(engine, /required|NESHAN_MAP_WEB_KEY/);
 
 // /api/config/maps stays informational: settings-driven active provider (with

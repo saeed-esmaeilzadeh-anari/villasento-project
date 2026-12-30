@@ -100,7 +100,7 @@ export function stayUrlFromState(s: StayQueryState): string {
 export type StayScope = { cityId?: string; region?: string };
 
 /** state → query API (ISO) — همیشه شامل محدوده واقعی صفحه (cityId/region) */
-export function buildStayApiQuery(s: StayQueryState, bbox: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null, scope?: StayScope): string {
+export function buildStayApiQuery(s: StayQueryState, bbox: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null, scope?: StayScope, circle?: { center: [number, number]; radiusMeters: number } | null): string {
   const sp = new URLSearchParams();
   if (s.checkIn && s.checkOut) { sp.set("checkIn", s.checkIn); sp.set("checkOut", s.checkOut); }
   if (s.adults > 0) sp.set("adults", String(s.adults));
@@ -116,6 +116,7 @@ export function buildStayApiQuery(s: StayQueryState, bbox: { minLat: number; max
   if (s.sort && s.sort !== "NEWEST") sp.set("sort", s.sort);
   if (s.page > 1) sp.set("page", String(s.page));
   if (bbox) sp.set("bbox", [bbox.minLat, bbox.maxLat, bbox.minLng, bbox.maxLng].map((n) => n.toFixed(6)).join(","));
+  if (circle) sp.set("circle", [circle.center[1], circle.center[0], circle.radiusMeters].map((n) => String(Math.round(n * 100) / 100)).join(","));
   sp.set("pageSize", "12");
   if (scope?.cityId) sp.set("cityId", scope.cityId);
   if (scope?.region) sp.set("region", scope.region);

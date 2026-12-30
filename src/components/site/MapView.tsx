@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Crosshair, LocateFixed, Loader2, Minus, Plus, Search } from "lucide-react";
+import { LocateFixed, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { faNum } from "@/lib/fa";
 import type { GeoJSONSource } from "maplibre-gl";
@@ -682,21 +682,6 @@ export function MapView({
     onBoundsChangeRef.current?.(bounds);
   };
 
-  const locateMe = () => {
-    const map = apiRef.current?.map;
-    if (!map || !navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (position) =>
-        map.easeTo({
-          center: [position.coords.longitude, position.coords.latitude],
-          zoom: 15,
-          duration: 600,
-        }),
-      () => undefined,
-      { timeout: 5000, maximumAge: 30000 }
-    );
-  };
-
   const backToProjectArea = () => {
     const map = apiRef.current?.map;
     if (!map) return;
@@ -728,6 +713,7 @@ export function MapView({
         onReady={handleReady}
         className="absolute inset-0"
         ariaLabel={picker ? "انتخاب موقعیت ملک روی نقشه" : "نقشه املاک ویلاسنتو"}
+        controlsClassName="right-2.5 top-[4.5rem]"
       />
 
       {!ready && (
@@ -750,33 +736,6 @@ export function MapView({
             <Search className="h-3.5 w-3.5" /> جستجو در این محدوده
           </Button>
         )}
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-8 w-8 shadow-md"
-          onClick={locateMe}
-          aria-label="موقعیت من"
-        >
-          <Crosshair className="h-4 w-4" />
-        </Button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-9 w-9 shadow-md"
-          onClick={() => apiRef.current?.map.zoomIn()}
-          aria-label="بزرگ‌نمایی نقشه"
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-9 w-9 shadow-md"
-          onClick={() => apiRef.current?.map.zoomOut()}
-          aria-label="کوچک‌نمایی نقشه"
-        >
-          <Minus className="h-4 w-4" />
-        </Button>
         {!picker && (
           <Button
             size="icon"

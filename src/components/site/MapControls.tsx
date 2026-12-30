@@ -15,7 +15,7 @@
  * - Tooltip فارسی در دسکتاپ، aria-label در همه حالات
  */
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import {
   Plus, Minus, Maximize2, Minimize2, Layers, LocateFixed, Loader2,
@@ -53,6 +53,7 @@ export function MapControls({
   const [layerOpen, setLayerOpen] = useState(false);
   const [activeLayer, setActiveLayer] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const layerMenuRef = useRef<HTMLDivElement | null>(null);
 
   // sync fullscreen state on ESC / browser fullscreen change
   useEffect(() => {
@@ -63,6 +64,22 @@ export function MapControls({
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
   }, [containerRef]);
+
+  useEffect(() => {
+    if (!layerOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!layerMenuRef.current?.contains(event.target as Node)) setLayerOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLayerOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [layerOpen]);
 
   const zoomIn = useCallback(() => {
     map?.zoomIn({ duration: 300 });
@@ -82,8 +99,8 @@ export function MapControls({
       } else {
         await container.requestFullscreen();
         setIsFullscreen(true);
-        // trigger a resize after entering fullscreen so map tiles fill correctly
-        setTimeout(() => map?.resize(), 350);
+        // Resize after the fullscreen layout has settled.
+        if (map) map.once("idle", () => map.resize());
       }
     } catch {
       toast.error("حالت تمام‌صفحه در این مرورگر پشتیبانی نمی‌شود");
@@ -166,7 +183,7 @@ export function MapControls({
 
       {/* Layer switching */}
       {showLayers && layerOptions.length > 1 && (
-        <div className="relative">
+        <div className="relative" ref={layerMenuRef}>
           <button
             type="button"
             className={btnBase}
@@ -188,6 +205,7 @@ export function MapControls({
                     activeLayer === opt.id && "bg-primary/10 text-primary",
                   )}
                   onClick={() => { opt.apply(); setActiveLayer(opt.id); setLayerOpen(false); }}
+                  aria-pressed={activeLayer === opt.id}
                 >
                   {opt.label}
                 </button>

@@ -19,6 +19,9 @@
  *
  * The library is loaded client-side via dynamic import (SSR-safe), exactly
  * like the legacy NeshanMap engine.
+ *
+ * Integrated floating controls (zoom/fullscreen/layers/geolocation) render as
+ * a DOM overlay when `showControls` is true (default: true for interactive maps).
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -26,10 +29,13 @@ import type { Map as MLMap, StyleSpecification } from "maplibre-gl";
 import { resolveMapLibreRuntime } from "@/lib/maps/maplibre-runtime";
 import {
   buildProviderChain,
+  OPENFREEMAP_STYLE_URLS,
   type MapStyleCandidate,
   type MapTheme,
 } from "@/lib/maps/map-provider";
 import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
+import { MapControls } from "./MapControls";
+import { cn } from "@/lib/utils";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type MapLibreLib = typeof import("maplibre-gl");
@@ -161,6 +167,10 @@ export function MapLibreMap({
   className,
   containerStyle,
   ariaLabel = "نقشه",
+  showControls = true,
+  showFullscreen = true,
+  showLayers = false,
+  showGeolocation = true,
 }: {
   center?: [number, number]; // [lat, lng] — same order as the rest of the app
   zoom?: number;
@@ -173,8 +183,14 @@ export function MapLibreMap({
   className?: string;
   containerStyle?: React.CSSProperties;
   ariaLabel?: string;
+  /** نمایش کنترل‌های شناور (zoom/fullscreen/layers/geolocation) */
+  showControls?: boolean;
+  showFullscreen?: boolean;
+  showLayers?: boolean;
+  showGeolocation?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
   const [provider, setProvider] = useState<MapLibreProvider | null>(null);
@@ -245,16 +261,46 @@ export function MapLibreMap({
     // init exactly once — center/zoom changes are handled by parents via the map instance
   }, []);
 
+  // گزینه‌های لایه: روشن / تاریک — فقط وقتی OpenFreeMap فعال است
+  const layerOptions = provider === "openfreemap" ? [
+    {
+      id: "light",
+      label: "روشن",
+      apply: () => { try { mapRef.current?.setStyle(OPENFREEMAP_STYLE_URLS.positron); } catch { /* noop */ } },
+    },
+    {
+      id: "dark",
+      label: "تاریک",
+      apply: () => { try { mapRef.current?.setStyle(OPENFREEMAP_STYLE_URLS.dark); } catch { /* noop */ } },
+    },
+  ] : [];
+
   return (
     <div
-      ref={ref}
-      className={className}
-      style={{ height: "100%", width: "100%", ...containerStyle }}
-      dir="ltr"
-      aria-label={ariaLabel}
-      role="application"
-      data-ready={ready}
-      data-provider={provider ?? "loading"}
-    />
+      ref={outerRef}
+      className={cn("relative overflow-hidden", className)}
+      style={{ ...containerStyle }}
+      data-map-outer=""
+    >
+      <div
+        ref={ref}
+        style={{ height: "100%", width: "100%" }}
+        dir="ltr"
+        aria-label={ariaLabel}
+        role="application"
+        data-ready={ready}
+        data-provider={provider ?? "loading"}
+      />
+      {showControls && interactive && ready && (
+        <MapControls
+          map={mapRef.current}
+          containerRef={outerRef}
+          showFullscreen={showFullscreen}
+          showLayers={showLayers}
+          showGeolocation={showGeolocation}
+          layerOptions={layerOptions}
+        />
+      )}
+    </div>
   );
 }

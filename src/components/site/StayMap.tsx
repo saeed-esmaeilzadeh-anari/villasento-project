@@ -38,7 +38,7 @@ const SRC = "vs-stays";
 const CLUSTER_MAX_ZOOM = 13;
 const CLUSTER_RADIUS = 55;
 
-/** 850000 → «۸۵۰ه» | 1200000 → «۱٫۲م» — برچسب فشرده مارکر قیمت */
+/** ۸۵۰۰۰۰ → «۸۵۰ه» | ۱۲۰۰۰۰۰ → «۱٫۲م» — برچسب فشرده مارکر قیمت */
 function compactFaPrice(n: number): string {
   if (n >= 1_000_000) {
     const v = n / 1_000_000;
@@ -55,6 +55,14 @@ type MarkerEntry = {
   id: string;        // property id (pin) or cluster key
   count?: number;    // cluster count
 };
+
+/** متناسب با تعداد: data-count-gte برای اندازه پروپوزشنال کلاستر */
+function clusterSizeAttrs(count: number): string {
+  if (count >= 100) return ' data-count-gte="100" data-count-gte="50" data-count-gte="10"';
+  if (count >= 50) return ' data-count-gte="50" data-count-gte="10"';
+  if (count >= 10) return ' data-count-gte="10"';
+  return "";
+}
 
 export function StayMap({
   pins,
@@ -187,7 +195,7 @@ export function StayMap({
   const makeClusterEl = useCallback((count: number): HTMLDivElement => {
     const el = document.createElement("div");
     el.className = "vs-cluster";
-    el.innerHTML = `<span>${faNum(count)}</span>`;
+    el.innerHTML = `<span${clusterSizeAttrs(count)}>${faNum(count)}</span>`;
     return el;
   }, []);
 
@@ -216,7 +224,7 @@ export function StayMap({
         if (existing) {
           if (existing.count !== count) {
             existing.count = count;
-            existing.el.innerHTML = `<span>${faNum(count)}</span>`;
+            existing.el.innerHTML = `<span${clusterSizeAttrs(count)}>${faNum(count)}</span>`;
           }
         } else {
           const el = makeClusterEl(count);

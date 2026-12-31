@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   LISTING_STATUS_COLORS as PROPERTY_STATUS_COLORS,
@@ -11,21 +12,51 @@ import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SmartImage } from "@/components/site/SmartImage";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, X, ImageOff, ZoomIn, ZoomOut, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, ImageOff, ZoomIn, ZoomOut, Maximize2, Minimize2, AlertTriangle } from "lucide-react";
 
 export function PropertyStatusBadge({ status }: { status: string }) {
-  return <Badge variant="outline" className={cn("border", PROPERTY_STATUS_COLORS[status])}>{PROPERTY_STATUS_LABELS[status] ?? status}</Badge>;
+  // unknown enum → Persian fallback, never a raw English key in the Persian UI (D2 audit fix)
+  return (
+    <Badge variant="outline" className={cn("border", PROPERTY_STATUS_COLORS[status] ?? "bg-muted text-muted-foreground border-border")}>
+      {PROPERTY_STATUS_LABELS[status] ?? "وضعیت نامشخص"}
+    </Badge>
+  );
 }
 
 export function EmptyState({ icon, title, desc, action }: {
   icon?: React.ReactNode; title: string; desc?: string; action?: React.ReactNode;
 }) {
   return (
-    <div className="vs-empty-state flex flex-col items-center justify-center px-5 py-14 text-center">
+    <div role="status" className="vs-empty-state flex flex-col items-center justify-center px-5 py-14 text-center">
       {icon && <div className="vs-empty-state-icon mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-primary/10 bg-primary/[0.06] text-primary/70">{icon}</div>}
       <div className="font-bold text-foreground">{title}</div>
       {desc && <p className="mt-1 text-sm text-muted-foreground max-w-sm">{desc}</p>}
       {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * Shared error state — the counterpart of EmptyState for failed requests
+ * (role="alert" so screen readers announce the failure; retry hook included).
+ */
+export function ErrorState({ title, desc, onRetry, retryLabel = "تلاش دوباره", compact = false }: {
+  title: string; desc?: string; onRetry?: () => void; retryLabel?: string; compact?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex flex-col items-center justify-center rounded-2xl border border-destructive/25 bg-destructive/[0.05] text-center",
+        compact ? "px-4 py-6" : "px-5 py-10"
+      )}
+    >
+      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-destructive/10 text-destructive">
+        <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+      </div>
+      <div className="mt-3 font-bold text-sm text-foreground">{title}</div>
+      {desc && <p className="mt-1 max-w-sm text-xs leading-6 text-muted-foreground">{desc}</p>}
+      {onRetry && <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>{retryLabel}</Button>}
     </div>
   );
 }

@@ -3,8 +3,9 @@
 import { Link } from "@/lib/router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { faNum, BRAND, nowJalali } from "@/lib/fa";
+import { faNum, BRAND, nowJalali, telHref } from "@/lib/fa";
 import { Phone, Mail, MapPin, Clock } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type HomeData = {
   site?: { name: string; tagline: string; supportPhone: string; email: string; address: string };
@@ -12,11 +13,12 @@ type HomeData = {
 };
 
 export function Footer() {
-  const { data: pages } = useQuery({
+  // loading → skeleton rows (no layout jump); error → quiet degradation (S10 audit fix)
+  const { data: pages, isError: pagesError } = useQuery({
     queryKey: ["cms-all"],
     queryFn: () => api.get<{ slug: string; title: string }[]>("/api/cms/all"),
   });
-  const { data: home } = useQuery({
+  const { data: home, isError: homeError } = useQuery({
     // Header and HomeView use the same endpoint; share their cache to avoid
     // issuing another /api/home request solely for the footer.
     queryKey: ["home"],
@@ -25,6 +27,7 @@ export function Footer() {
   });
   const j = nowJalali();
   const site = home?.site;
+  const siteLoading = !home && !homeError;
 
   return (
     <footer className="vs-site-footer mt-auto border-t bg-card">
@@ -74,26 +77,38 @@ export function Footer() {
         </div>
         <div>
           <div className="font-bold mb-3">راهنما و قوانین</div>
-          <ul className="space-y-2 text-muted-foreground">
-            {(pages ?? []).map((p) => (
-              <li key={p.slug}><Link to={`/page/${p.slug}`} className="hover:text-primary">{p.title}</Link></li>
-            ))}
-          </ul>
+          {pagesError ? null : pages === undefined ? (
+            <ul className="space-y-2" role="status" aria-label="در حال دریافت صفحات راهنما">
+              {[1, 2, 3].map((i) => <li key={i}><Skeleton className="h-4 w-28" /></li>)}
+            </ul>
+          ) : (
+            <ul className="space-y-2 text-muted-foreground">
+              {pages.map((p) => (
+                <li key={p.slug}><Link to={`/page/${p.slug}`} className="hover:text-primary">{p.title}</Link></li>
+              ))}
+            </ul>
+          )}
         </div>
         <div>
           <div className="font-bold mb-3">ارتباط با ما</div>
-          <ul className="space-y-2.5 text-muted-foreground text-xs leading-6">
-            <li className="flex items-center gap-2">
-              <Phone className="h-3.5 w-3.5 shrink-0" />
-              <a href={`tel:${(site?.supportPhone ?? "09356966365").replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`} className="hover:text-primary transition-colors" dir="ltr">
-                {site?.supportPhone ? faNum(site.supportPhone) : faNum("09356966365")}
-              </a>
-            </li>
-            <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 shrink-0" /> {site?.email ?? "info@vilasento.ir"}</li>
-            <li className="flex items-start gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 mt-1" /> {site?.address ?? "تهران"}</li>
-            <li className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 shrink-0" /> شنبه تا پنجشنبه ۹ تا ۱۸</li>
-            <li className="pt-2 text-[11px]">© {faNum(j.jy)} {site?.name ?? BRAND} — تمامی حقوق محفوظ است</li>
-          </ul>
+          {siteLoading ? (
+            <ul className="space-y-2.5" role="status" aria-label="در حال دریافت اطلاعات تماس">
+              {[1, 2, 3].map((i) => <li key={i}><Skeleton className="h-4 w-32" /></li>)}
+            </ul>
+          ) : (
+            <ul className="space-y-2.5 text-muted-foreground text-xs leading-6">
+              <li className="flex items-center gap-2">
+                <Phone className="h-3.5 w-3.5 shrink-0" />
+                <a href={telHref(site?.supportPhone ?? "09356966365")} className="hover:text-primary transition-colors" dir="ltr">
+                  {site?.supportPhone ? faNum(site.supportPhone) : faNum("09356966365")}
+                </a>
+              </li>
+              <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 shrink-0" /> {site?.email ?? "info@vilasento.ir"}</li>
+              <li className="flex items-start gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 mt-1" /> {site?.address ?? "تهران"}</li>
+              <li className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 shrink-0" /> شنبه تا پنجشنبه ۹ تا ۱۸</li>
+              <li className="pt-2 text-[11px]">© {faNum(j.jy)} {site?.name ?? BRAND} — تمامی حقوق محفوظ است</li>
+            </ul>
+          )}
         </div>
       </div>
     </footer>

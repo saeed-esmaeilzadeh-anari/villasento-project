@@ -74,12 +74,8 @@ export async function setSatellite(map: MLMap, on: boolean): Promise<void> {
     // Vector labels are an enhancement, not a prerequisite for imagery.
     // A glyph/source/layer failure is contained so the base satellite layer
     // remains active and the control reflects the real visible state.
-    const glyphsUrl = `${OFM}/fonts/{fontstack}/{range}.pbf`;
-    try {
-      if (map.getStyle().glyphs !== glyphsUrl) map.setGlyphs(glyphsUrl);
-    } catch {
-      // Keep the current style's glyph configuration.
-    }
+    // The shared MapLibre engine disables remote glyphs and renders labels
+    // with the local Vazirmatn family instead.
 
     let labelsAvailable = true;
     try {
@@ -92,7 +88,7 @@ export async function setSatellite(map: MLMap, on: boolean): Promise<void> {
 
     if (labelsAvailable) {
       await loadIcons(map);
-      const text = { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 13 };
+      const text = { "text-field": name, "text-font": ["VazirmatnMapRegular"], "text-size": 13 };
       const halo = { "text-color": "#fff", "text-halo-color": "rgba(0,0,0,.85)", "text-halo-width": 1.5 };
       const optionalLayers = [
         {

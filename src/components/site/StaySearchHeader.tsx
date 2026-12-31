@@ -26,6 +26,7 @@ export type StayPlaceMeta = {
 
 export function StaySearchHeader({
   place,
+  onPlace,
   dates,
   onDates,
   guests,
@@ -34,6 +35,8 @@ export function StaySearchHeader({
   className,
 }: {
   place: StayPlaceMeta | null;
+  /** اگر داده شود، انتخاب مقصد صفحه را عوض نمی‌کند */
+  onPlace?: (p: { name: string; nameEn: string; typeLabel: string }) => void;
   dates: { checkIn: string; checkOut: string };
   onDates: (d: { checkIn: string; checkOut: string }) => void;
   guests: Guests;
@@ -98,7 +101,7 @@ export function StaySearchHeader({
               <a
                 key={o.nameEn}
                 href={`/stay/${o.nameEn}`}
-                onClick={() => setPlaceOpen(false)}
+                onClick={(e) => { setPlaceOpen(false); if (onPlace) { e.preventDefault(); onPlace(o); } }}
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted transition-colors text-sm",
                   place?.name === o.name && "bg-primary/5 text-primary font-black"

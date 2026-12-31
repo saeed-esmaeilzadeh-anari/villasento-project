@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { api } from "@/lib/api";
 import type { PropertyCardT } from "@/lib/api";
-import { SearchBox } from "@/components/site/SearchBox";
+import { HomeSearch } from "@/components/site/HomeSearch";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { ErrorState } from "@/components/site/misc";
 import VilasentoFreeAdBanner from "@/components/site/VilasentoFreeAdBanner";
@@ -142,7 +142,7 @@ export function HomeView() {
       </section>
 
       <div id="home-search" className="vs-home-search relative z-10 mx-auto -mt-8 max-w-7xl px-4 md:-mt-12">
-        <SearchBox />
+        <HomeSearch />
       </div>
 
       {/* Daily rental is a primary product path, not a secondary subsection. */}

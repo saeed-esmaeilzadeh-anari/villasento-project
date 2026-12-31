@@ -153,7 +153,7 @@ export function MapBoundaryEditor({
         id: FILL_LAYER,
         type: "fill",
         source: SRC,
-        paint: { "fill-color": "#226f87", "fill-opacity": 0.18 },
+        paint: { "fill-color": "#ef4444", "fill-opacity": 0.1 },
       });
     }
     if (!map.getLayer(LINE_LAYER)) {
@@ -161,7 +161,12 @@ export function MapBoundaryEditor({
         id: LINE_LAYER,
         type: "line",
         source: SRC,
-        paint: { "line-color": "#226f87", "line-width": 3 },
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#ef4444",
+          "line-width": 3.5,
+          "line-dasharray": [2, 1.5],
+        },
       });
     }
   }, []);
@@ -243,7 +248,7 @@ export function MapBoundaryEditor({
     el.setAttribute("aria-label", "گوشه " + faNum(index + 1) + " محدوده زمین");
     el.style.cssText = [
       "width:16px", "height:16px", "border-radius:9999px",
-      "background:#ffffff", "border:3px solid #226f87",
+      "background:#ffffff", "border:3px solid #ef4444",
       "box-shadow:0 1px 5px rgba(0,0,0,.4)",
       "cursor:grab", "touch-action:none",
     ].join(";");

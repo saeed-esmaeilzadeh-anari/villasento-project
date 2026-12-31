@@ -345,15 +345,24 @@ const schema = read("../prisma/schema.prisma");
 const bootstrap = read("../production-bootstrap.cjs");
 const listingForm = read("../src/views/ListingForm.tsx");
 const propertyView = read("../src/views/PropertyView.tsx");
+const boundaryEditor = read("../src/components/site/MapBoundaryEditor.tsx");
 const packageJson = JSON.parse(read("../package.json"));
 
 assert.match(mapView, /from "@\/components\/site\/MapLibreMap"/);
 assert.doesNotMatch(mapView, /NeshanMap/);
 assert.match(stayMap, /from "@\/components\/site\/MapLibreMap"/);
 assert.doesNotMatch(stayMap, /NeshanMap/);
-assert.match(propertyView, /boundary=\{parsePolygonJsonToRing\(p\.boundaryGeoJson\)\}/);
+assert.match(propertyView, /boundary=\{boundaryRing\}/);
+assert.match(propertyView, /const boundaryCenter/);
+assert.match(propertyView, /p\.boundaryAreaM2/);
 assert.match(listingForm, /MapBoundaryEditor/);
 assert.match(listingForm, /boundaryGeoJson: form\.boundaryGeoJson \?\? null/);
+assert.match(listingForm, /form\.regionLat/);
+assert.match(boundaryEditor, /nearestInsertionIndex/);
+assert.match(boundaryEditor, /drawingRef\.current/);
+assert.match(boundaryEditor, /validateBoundaryPolygon/);
+assert.match(boundaryEditor, /style\.load/);
+assert.match(mapView, /boundaryRing && boundaryRing\.length >= 3/);
 
 // the engine must work with zero configuration: style candidates are probed
 // (attemptCandidate — each tried at most once), the settings-driven provider

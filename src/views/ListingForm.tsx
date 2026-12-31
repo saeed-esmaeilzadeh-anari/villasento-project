@@ -1041,7 +1041,7 @@ export function ListingForm({ editId }: { editId?: string }) {
                 <Label className="text-sm font-bold flex items-center gap-1.5">
                   <LandPlot className="h-4 w-4 text-primary" /> حدود تقریبی ملک روی نقشه (اختیاری)
                 </Label>
-                <span className="text-[10px] text-muted-foreground">مرز نمایش‌داده‌شده تقریبی است و سند رسمی نیست</span>
+                <span className="text-[10px] text-muted-foreground">چهار گوشه اصلی را انتخاب کنید؛ برای زمین نامنظم گوشه‌های بیشتری اضافه کنید. محدوده تقریبی است.</span>
               </div>
               <MapBoundaryEditor
                 value={parsePolygonJsonToPoints(form.boundaryGeoJson)}
@@ -1050,7 +1050,11 @@ export function ListingForm({ editId }: { editId?: string }) {
                   boundaryGeoJson: points ? latLngListToPolygonJson(points) : null,
                   boundaryAreaM2: area,
                 }))}
-                center={form.lat != null && form.lng != null ? [form.lat, form.lng] : undefined}
+                center={form.lat != null && form.lng != null
+                  ? [form.lat, form.lng]
+                  : form.regionLat != null && form.regionLng != null
+                    ? [form.regionLat, form.regionLng]
+                    : undefined}
               />
               {form.boundaryAreaM2 != null && (
                 <p className="text-xs text-muted-foreground mt-2">

@@ -120,6 +120,18 @@ export function MapBoundaryEditor({
   );
   const [drawing, setDrawing] = useState(initialDrawing);
   const [ready, setReady] = useState(false);
+  const [mapLoadTimedOut, setMapLoadTimedOut] = useState(false);
+
+  // A failed style/provider chain used to leave this editor looking interactive
+  // while its click handler had never been attached. Make the failure visible.
+  useEffect(() => {
+    if (ready) {
+      setMapLoadTimedOut(false);
+      return;
+    }
+    const timeoutId = window.setTimeout(() => setMapLoadTimedOut(true), 12000);
+    return () => window.clearTimeout(timeoutId);
+  }, [ready]);
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
@@ -141,7 +153,7 @@ export function MapBoundaryEditor({
         id: FILL_LAYER,
         type: "fill",
         source: SRC,
-        paint: { "fill-color": "#226f87", "fill-opacity": 0.18 },
+        paint: { "fill-color": "#ef4444", "fill-opacity": 0.1 },
       });
     }
     if (!map.getLayer(LINE_LAYER)) {
@@ -149,7 +161,12 @@ export function MapBoundaryEditor({
         id: LINE_LAYER,
         type: "line",
         source: SRC,
-        paint: { "line-color": "#226f87", "line-width": 3 },
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#ef4444",
+          "line-width": 3.5,
+          "line-dasharray": [2, 1.5],
+        },
       });
     }
   }, []);
@@ -231,7 +248,7 @@ export function MapBoundaryEditor({
     el.setAttribute("aria-label", "گوشه " + faNum(index + 1) + " محدوده زمین");
     el.style.cssText = [
       "width:16px", "height:16px", "border-radius:9999px",
-      "background:#ffffff", "border:3px solid #226f87",
+      "background:#ffffff", "border:3px solid #ef4444",
       "box-shadow:0 1px 5px rgba(0,0,0,.4)",
       "cursor:grab", "touch-action:none",
     ].join(";");
@@ -402,9 +419,24 @@ export function MapBoundaryEditor({
         onReady={handleReady}
         zoom={15}
         center={center}
+        interactive={true}
+        showControls={false}
         className="absolute inset-0"
         ariaLabel="ترسیم حدود تقریبی زمین روی نقشه"
       />
+
+      {!ready && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute inset-x-3 top-1/2 z-[350] -translate-y-1/2 rounded-xl bg-background/95 px-4 py-3 text-center text-xs font-semibold text-foreground shadow-lg"
+          dir="rtl"
+        >
+          {mapLoadTimedOut
+            ? "نقشه بارگذاری نشد؛ اتصال اینترنت و دسترسی مرورگر به سرویس نقشه را بررسی کنید و صفحه را دوباره بارگذاری کنید."
+            : "در حال آماده‌سازی نقشه برای ترسیم محدوده…"}
+        </div>
+      )}
 
       <div className="absolute left-2 top-2 z-[500] flex max-w-[calc(100%-3.5rem)] flex-wrap items-center gap-1.5" dir="rtl">
         {drawing ? (

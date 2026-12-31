@@ -14,7 +14,7 @@ import { SmartImage } from "@/components/site/SmartImage";
 import { TrustPanel } from "@/components/site/TrustPanel";
 import { PriceInsightCard } from "@/components/site/PriceInsightCard";
 import { MapView } from "@/components/site/MapView";
-import { parsePolygonJsonToRing } from "@/lib/geo/geojson";
+import { formatAreaFa, parsePolygonJsonToRing } from "@/lib/geo/geojson";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +56,22 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
   });
+
+  // A saved boundary can be displayed even when the listing has no separate pin.
+  // GeoJSON uses [lng, lat]; the map component expects [lat, lng].
+  const boundaryRing = parsePolygonJsonToRing(p?.boundaryGeoJson ?? null);
+  const boundaryVertices = boundaryRing?.slice(0, -1) ?? [];
+  const propertyCoordinates: [number, number] | null =
+    p?.lat != null && p?.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+      ? [p.lat, p.lng]
+      : null;
+  const boundaryCenter: [number, number] | null = boundaryVertices.length
+    ? [
+        boundaryVertices.reduce((sum, point) => sum + point[1], 0) / boundaryVertices.length,
+        boundaryVertices.reduce((sum, point) => sum + point[0], 0) / boundaryVertices.length,
+      ]
+    : null;
+  const mapCenter = propertyCoordinates ?? boundaryCenter;
 
   // Attach verified property context to support conversations opened on this page.
   useEffect(() => {
@@ -312,14 +328,34 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           <div className="rounded-2xl border bg-card p-5">
             <h2 className="font-black text-sm mb-3">موقعیت مکانی</h2>
             <p className="text-xs text-muted-foreground mb-3">{p.address || p.province + "، " + p.city}</p>
-            {p.lat != null && p.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? (
-              <MapView
-                pins={[{ id: p.id, lat: p.lat, lng: p.lng, title: p.title, image: p.image, price: priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount), ptype: p.type }]}
-                center={[p.lat, p.lng]}
-                height={320}
-                zoom={14}
-                boundary={parsePolygonJsonToRing(p.boundaryGeoJson)}
-              />
+            {mapCenter ? (
+              <>
+                {boundaryRing && (
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary/5 px-3 py-2 text-xs" dir="rtl">
+                    <span className="font-semibold text-foreground">محدوده تقریبی اعلام‌شده توسط آگهی‌دهنده</span>
+                    {p.boundaryAreaM2 != null && (
+                      <span className="font-bold text-primary">
+                        مساحت محدوده: {formatAreaFa(p.boundaryAreaM2, faNum)}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <MapView
+                  pins={propertyCoordinates ? [{
+                    id: p.id,
+                    lat: propertyCoordinates[0],
+                    lng: propertyCoordinates[1],
+                    title: p.title,
+                    image: p.image,
+                    price: priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount),
+                    ptype: p.type,
+                  }] : []}
+                  center={mapCenter}
+                  height={boundaryRing ? 360 : 320}
+                  zoom={14}
+                  boundary={boundaryRing}
+                />
+              </>
             ) : (
               <div className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">موقعیت نقشه‌ای برای این ملک ثبت نشده است</div>
             )}

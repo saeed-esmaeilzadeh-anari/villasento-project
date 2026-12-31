@@ -1,0 +1,48 @@
+/* Local Vazirmatn faces for MapLibre's canvas-rendered map labels.
+   These aliases are intentionally scoped to map typography and do not
+   change the site's regular UI font declarations. */
+@font-face {
+  font-family: "VazirmatnMapRegular";
+  src: url("/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "VazirmatnMapMedium";
+  src: url("/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "VazirmatnMapSemiBold";
+  src: url("/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "VazirmatnMapBold";
+  src: url("/fonts/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "VazirmatnMapBlack";
+  src: url("/fonts/Vazirmatn-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
+
+/* DOM-rendered map UI: controls, attribution, popups and VillaSento markers. */
+[data-map-outer] .maplibregl-ctrl,
+[data-map-outer] .maplibregl-ctrl button,
+[data-map-outer] .maplibregl-ctrl-attrib,
+[data-map-outer] .maplibregl-popup-content,
+[data-map-outer] .maplibregl-popup-close-button,
+[data-map-outer] .maplibregl-marker,
+[data-map-outer] .vs-pill,
+[data-map-outer] .vs-cluster > span,
+[data-map-outer] .vs-map-pin,
+[data-map-outer] .vs-map-pin > span,
+[data-map-outer] .vs-map-cluster > span {
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+}

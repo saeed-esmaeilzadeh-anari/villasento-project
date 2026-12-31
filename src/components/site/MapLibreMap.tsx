@@ -33,6 +33,7 @@ import {
   type MapTheme,
 } from "@/lib/maps/map-provider";
 import { fetchMapRuntimeConfig } from "@/lib/maps/map-config";
+import { applyVazirmatnMapFonts } from "@/lib/maps/map-fonts";
 import { MapControls } from "./MapControls";
 import { cn } from "@/lib/utils";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -140,8 +141,14 @@ function attemptCandidate(
 
         const created: MLMap = map;
         let loaded = false;
+        const applyLocalMapFonts = () => {
+          void applyVazirmatnMapFonts(created);
+        };
+        // Re-apply after every provider/style replacement (light/dark or Neshan).
+        created.on("style.load", applyLocalMapFonts);
         created.on("load", () => {
           loaded = true;
+          applyLocalMapFonts();
           settle({ map: created, lib, provider: candidate.provider });
         });
         created.on("error", () => {

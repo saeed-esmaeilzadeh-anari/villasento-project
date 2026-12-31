@@ -362,7 +362,30 @@ export function MapView({
 
       const map = api.map;
       const bounds = initialBounds ?? SANTOO_FALLBACK_BBOX;
-      if (!center) {
+      const rawBoundary = boundaryRef.current;
+      const boundaryRing = Array.isArray(rawBoundary) ? rawBoundary : rawBoundary?.ring;
+      if (boundaryRing && boundaryRing.length >= 3) {
+        const extentPoints: [number, number][] = boundaryRing.map(([lng, lat]) => [lng, lat]);
+        if (center) extentPoints.push([center[1], center[0]]);
+        for (const pin of pinsRef.current) {
+          if (Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) {
+            extentPoints.push([pin.lng, pin.lat]);
+          }
+        }
+        const longitudes = extentPoints.map(([lng]) => lng);
+        const latitudes = extentPoints.map(([, lat]) => lat);
+        map.fitBounds(
+          [
+            [Math.min(...longitudes), Math.min(...latitudes)],
+            [Math.max(...longitudes), Math.max(...latitudes)],
+          ],
+          {
+            padding: { top: 64, right: 64, bottom: 64, left: 64 },
+            maxZoom: 17,
+            duration: 0,
+          }
+        );
+      } else if (!center) {
         map.fitBounds(
           [
             [bounds.minLng, bounds.minLat],
@@ -413,6 +436,13 @@ export function MapView({
     if (!ready || !apiRef.current || picker) return;
     drawPins(apiRef.current, pins ?? []);
   }, [pins, ready, picker, drawPins]);
+
+  // Keep the land outline in sync with changed property data without recreating
+  // the map instance or disturbing its current basemap/satellite state.
+  useEffect(() => {
+    if (!ready || !apiRef.current || picker) return;
+    drawBoundary(apiRef.current, boundary);
+  }, [boundary, ready, picker, drawBoundary]);
 
   const pickedLat = picked?.lat ?? null;
   const pickedLng = picked?.lng ?? null;

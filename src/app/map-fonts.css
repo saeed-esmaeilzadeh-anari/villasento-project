@@ -33,6 +33,17 @@
 }
 
 /* DOM-rendered map UI: controls, attribution, popups and VillaSento markers. */
+[data-map-outer] {
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+}
+
+[data-map-outer] button,
+[data-map-outer] input,
+[data-map-outer] select,
+[data-map-outer] textarea {
+  font-family: inherit;
+}
+
 [data-map-outer] .maplibregl-ctrl,
 [data-map-outer] .maplibregl-ctrl button,
 [data-map-outer] .maplibregl-ctrl-attrib,

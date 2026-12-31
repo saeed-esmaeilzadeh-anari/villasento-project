@@ -199,12 +199,16 @@ try {
   class BrokenImage {
     async decode() { throw new Error("simulated blocked data URI"); }
   }
-  const resilientMap = new FakeSatelliteMap();
-  resilientMap.failSourceId = "vs-sat-omt";
   globalThis.Image = BrokenImage;
-  await assert.doesNotReject(() => setSatellite(resilientMap, true));
-  assert.ok(resilientMap.getSource("vs-sat"), "critical satellite imagery source is created");
-  assert.equal(resilientMap.getLayer("vs-sat").layout.visibility, "visible", "imagery remains visible when optional labels fail");
+  const iconFailureMap = new FakeSatelliteMap();
+  await assert.doesNotReject(() => setSatellite(iconFailureMap, true));
+  assert.equal(iconFailureMap.getLayer("vs-sat").layout.visibility, "visible", "imagery remains visible when decorative icons fail");
+
+  const labelsFailureMap = new FakeSatelliteMap();
+  labelsFailureMap.failSourceId = "vs-sat-omt";
+  await assert.doesNotReject(() => setSatellite(labelsFailureMap, true));
+  assert.ok(labelsFailureMap.getSource("vs-sat"), "critical satellite imagery source is created");
+  assert.equal(labelsFailureMap.getLayer("vs-sat").layout.visibility, "visible", "imagery remains visible when optional labels fail");
 } finally {
   if (originalImage === undefined) delete globalThis.Image;
   else globalThis.Image = originalImage;

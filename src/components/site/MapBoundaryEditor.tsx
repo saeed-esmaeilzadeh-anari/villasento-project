@@ -2,235 +2,420 @@
 
 /**
  * Property boundary sketch editor (approximate, NOT a cadastral boundary).
- *
- * Built on the shared MapLibre engine — no external drawing dependency:
- * - click on the map appends a vertex (in order)
- * - vertices are draggable; double-click a vertex to delete it
- * - live geodesic area in m² and hectares
- * - the polygon is exposed as real GeoJSON and validated before persistence
+ * Uses the shared MapLibre engine; no additional map or drawing dependency.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource } from "maplibre-gl";
-import { Info, Trash2, Undo2 } from "lucide-react";
+import type { GeoJSONSource, Map as MLMap } from "maplibre-gl";
+import { Check, Info, Pencil, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MapLibreMap, type MapLibreApi } from "@/components/site/MapLibreMap";
 import { faNum } from "@/lib/fa";
 import {
   BOUNDARY_LIMITS,
   formatAreaFa,
-  geodesicRingAreaM2,
+  validateBoundaryPolygon,
   type LatLng,
 } from "@/lib/geo/geojson";
 
 const SRC = "vs-boundary-editor";
+const FILL_LAYER = "vs-boundary-editor-fill";
+const LINE_LAYER = "vs-boundary-editor-line";
 const VERTEX_CLASS = "vs-boundary-vertex";
+const MAX_UNDO_STEPS = 30;
 
 type VertexEntry = { marker: any; el: HTMLDivElement; index: number };
+
+function samePoints(a: LatLng[], b: LatLng[]): boolean {
+  return a.length === b.length && a.every((point, index) =>
+    point.lat === b[index].lat && point.lng === b[index].lng
+  );
+}
+
+function toClosedRing(points: LatLng[]): [number, number][] {
+  if (points.length < 3) return [];
+  const ring: [number, number][] = points.map((point) => [point.lng, point.lat]);
+  ring.push([ring[0][0], ring[0][1]]);
+  return ring;
+}
+
+function validatePoints(points: LatLng[]) {
+  if (points.length < 3) return null;
+  return validateBoundaryPolygon({
+    type: "Polygon",
+    coordinates: [toClosedRing(points)],
+  });
+}
+
+/**
+ * When adding a vertex to an existing polygon, insert it after the screen-space
+ * nearest edge instead of blindly appending it to the end of the ring.
+ */
+function nearestInsertionIndex(map: MLMap, point: LatLng, vertices: LatLng[]): number {
+  if (vertices.length < 3) return vertices.length;
+
+  const p = map.project([point.lng, point.lat]);
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let bestIndex = vertices.length;
+
+  for (let index = 0; index < vertices.length; index += 1) {
+    const a = map.project([vertices[index].lng, vertices[index].lat]);
+    const next = vertices[(index + 1) % vertices.length];
+    const b = map.project([next.lng, next.lat]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared));
+    const closestX = a.x + t * dx;
+    const closestY = a.y + t * dy;
+    const distance = (p.x - closestX) ** 2 + (p.y - closestY) ** 2;
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestIndex = index + 1;
+    }
+  }
+
+  return bestIndex;
+}
 
 export function MapBoundaryEditor({
   value,
   onChange,
   center,
-  height = 320,
+  height = 360,
 }: {
-  /** current boundary points (open ring, without the duplicated closing point) */
+  /** Current boundary points (open ring, without the duplicated closing point). */
   value: LatLng[] | null;
   onChange: (points: LatLng[] | null, areaM2: number | null) => void;
+  /** [latitude, longitude], matching the rest of VillaSento's map API. */
   center?: [number, number];
   height?: number | string;
 }) {
+  const initialPoints = value ? value.map((point) => ({ ...point })) : [];
+  const initialValidation = validatePoints(initialPoints);
+  const initialDrawing = initialPoints.length < 3;
+
   const apiRef = useRef<MapLibreApi | null>(null);
-  const pointsRef = useRef<LatLng[]>(value ? [...value] : []);
+  const pointsRef = useRef<LatLng[]>(initialPoints);
   const verticesRef = useRef<Map<number, VertexEntry>>(new Map());
+  const historyRef = useRef<LatLng[][]>([]);
   const onChangeRef = useRef(onChange);
-  const [pointCount, setPointCount] = useState(value ? value.length : 0);
+  const drawingRef = useRef(initialDrawing);
+
+  const [pointCount, setPointCount] = useState(initialPoints.length);
+  const [historyCount, setHistoryCount] = useState(0);
   const [areaM2, setAreaM2] = useState<number | null>(
-    value && value.length >= 3 ? geodesicRingAreaM2(value.map((p) => [p.lng, p.lat] as [number, number])) : null,
+    initialValidation?.ok ? initialValidation.polygon.areaM2 : null,
   );
+  const [validationError, setValidationError] = useState<string | null>(
+    initialValidation && !initialValidation.ok ? initialValidation.error : null,
+  );
+  const [drawing, setDrawing] = useState(initialDrawing);
   const [ready, setReady] = useState(false);
-  const seededRef = useRef(false);
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
-  const syncSource = useCallback(() => {
-    const { map } = apiRef.current ?? {};
-    if (!map || !map.isStyleLoaded()) return;
-    const source = map.getSource(SRC) as GeoJSONSource | undefined;
-    if (!source) return;
-    const pts = pointsRef.current;
-    let data: unknown;
-    if (pts.length >= 3) {
-      const ring: [number, number][] = pts.map((p) => [p.lng, p.lat] as [number, number]);
-      ring.push([ring[0][0], ring[0][1]]); // close for the polygon fill
-      data = {
-        type: "FeatureCollection",
-        features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } }],
-      };
-    } else if (pts.length === 2) {
-      data = {
-        type: "FeatureCollection",
-        features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.map((p) => [p.lng, p.lat]) } }],
-      };
-    } else {
-      data = { type: "FeatureCollection", features: [] };
-    }
-    try { source.setData(data as never); } catch { /* noop */ }
+  const setDrawingMode = useCallback((next: boolean) => {
+    drawingRef.current = next;
+    setDrawing(next);
   }, []);
 
+  const ensureBoundaryLayers = useCallback((map: MLMap) => {
+    if (!map.isStyleLoaded()) return;
+    if (!map.getSource(SRC)) {
+      map.addSource(SRC, {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] } as never,
+      });
+    }
+    if (!map.getLayer(FILL_LAYER)) {
+      map.addLayer({
+        id: FILL_LAYER,
+        type: "fill",
+        source: SRC,
+        paint: { "fill-color": "#226f87", "fill-opacity": 0.18 },
+      });
+    }
+    if (!map.getLayer(LINE_LAYER)) {
+      map.addLayer({
+        id: LINE_LAYER,
+        type: "line",
+        source: SRC,
+        paint: { "line-color": "#226f87", "line-width": 3 },
+      });
+    }
+  }, []);
+
+  const syncSource = useCallback(() => {
+    const map = apiRef.current?.map;
+    if (!map || !map.isStyleLoaded()) return;
+    try {
+      ensureBoundaryLayers(map);
+      const source = map.getSource(SRC) as GeoJSONSource | undefined;
+      if (!source) return;
+
+      const points = pointsRef.current;
+      let data: unknown = { type: "FeatureCollection", features: [] };
+      if (points.length >= 3) {
+        data = {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            properties: {},
+            geometry: { type: "Polygon", coordinates: [toClosedRing(points)] },
+          }],
+        };
+      } else if (points.length === 2) {
+        data = {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "LineString",
+              coordinates: points.map((point) => [point.lng, point.lat]),
+            },
+          }],
+        };
+      } else if (points.length === 1) {
+        data = {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            properties: {},
+            geometry: { type: "Point", coordinates: [points[0].lng, points[0].lat] },
+          }],
+        };
+      }
+      source.setData(data as never);
+    } catch {
+      // A provider/style transition must not break the listing form.
+    }
+  }, [ensureBoundaryLayers]);
+
   const commit = useCallback(() => {
-    const pts = pointsRef.current;
-    const area = pts.length >= 3 ? Math.round(geodesicRingAreaM2(pts.map((p) => [p.lng, p.lat] as [number, number]))) : null;
-    setPointCount(pts.length);
+    const points = pointsRef.current;
+    const validation = validatePoints(points);
+    const area = validation?.ok ? Math.round(validation.polygon.areaM2) : null;
+
+    setPointCount(points.length);
     setAreaM2(area);
-    onChangeRef.current(pts.length >= 3 ? pts : null, area);
+    setValidationError(validation && !validation.ok ? validation.error : null);
+    onChangeRef.current(points.length >= 3 ? points.map((point) => ({ ...point })) : null, area);
     syncSource();
   }, [syncSource]);
+
+  const remember = useCallback(() => {
+    historyRef.current.push(pointsRef.current.map((point) => ({ ...point })));
+    if (historyRef.current.length > MAX_UNDO_STEPS) historyRef.current.shift();
+    setHistoryCount(historyRef.current.length);
+  }, []);
 
   const makeVertexEl = useCallback((index: number): HTMLDivElement => {
     const el = document.createElement("div");
     el.className = VERTEX_CLASS;
     el.dataset.index = String(index);
-    // inline handle styling keeps the editor self-contained (no global CSS dependency)
+    el.setAttribute("role", "button");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("aria-label", "گوشه " + faNum(index + 1) + " محدوده زمین");
     el.style.cssText = [
-      "width:14px", "height:14px", "border-radius:9999px",
+      "width:16px", "height:16px", "border-radius:9999px",
       "background:#ffffff", "border:3px solid #226f87",
-      "box-shadow:0 1px 4px rgba(0,0,0,.35)",
+      "box-shadow:0 1px 5px rgba(0,0,0,.4)",
       "cursor:grab", "touch-action:none",
     ].join(";");
-    el.title = "رأس مرز — با درگ جابه‌جا و با دوبار‌کلیک حذف می‌شود";
+    el.title = "گوشه " + faNum(index + 1) + " — برای جابه‌جایی بکشید و برای حذف دوبار کلیک کنید";
     return el;
   }, []);
 
   const rebuildVertices = useCallback((api: MapLibreApi) => {
     for (const entry of verticesRef.current.values()) {
-      try { entry.marker.remove(); } catch { /* noop */ }
+      try { entry.marker.remove(); } catch { /* map already disposed */ }
     }
     verticesRef.current.clear();
-    const pts = pointsRef.current;
-    pts.forEach((point, index) => {
+
+    pointsRef.current.forEach((point, index) => {
       const el = makeVertexEl(index);
       const marker = new api.lib.Marker({ element: el, draggable: true })
         .setLngLat([point.lng, point.lat])
         .addTo(api.map);
+
       marker.on("dragend", () => {
-        const pos = marker.getLngLat();
-        pointsRef.current[index] = { lat: pos.lat, lng: pos.lng };
+        remember();
+        const position = marker.getLngLat();
+        pointsRef.current[index] = { lat: position.lat, lng: position.lng };
         commit();
+        rebuildVertices(api);
       });
+
       el.addEventListener("dblclick", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        remember();
         pointsRef.current.splice(index, 1);
         commit();
         rebuildVertices(api);
       });
+
       verticesRef.current.set(index, { marker, el, index });
     });
     syncSource();
-  }, [commit, makeVertexEl, syncSource]);
+  }, [commit, makeVertexEl, remember, syncSource]);
 
   const handleReady = useCallback((api: MapLibreApi) => {
     apiRef.current = api;
     setReady(true);
     const { map } = api;
 
-    map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } as never });
-    map.addLayer({
-      id: "vs-boundary-editor-fill",
-      type: "fill",
-      source: SRC,
-      paint: { "fill-color": "#226f87", "fill-opacity": 0.14 },
-    });
-    map.addLayer({
-      id: "vs-boundary-editor-line",
-      type: "line",
-      source: SRC,
-      paint: { "line-color": "#226f87", "line-width": 2.5 },
-    });
+    ensureBoundaryLayers(map);
 
-    // restore an existing boundary exactly once (edit flow)
-    if (!seededRef.current && pointsRef.current.length > 0) {
-      seededRef.current = true;
+    if (pointsRef.current.length > 0) {
       rebuildVertices(api);
-      const pts = pointsRef.current;
-      const lats = pts.map((p) => p.lat);
-      const lngs = pts.map((p) => p.lng);
+      const points = pointsRef.current;
+      const latitudes = points.map((point) => point.lat);
+      const longitudes = points.map((point) => point.lng);
       map.fitBounds(
-        [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-        { padding: 60, maxZoom: 16, duration: 0 },
+        [
+          [Math.min(...longitudes), Math.min(...latitudes)],
+          [Math.max(...longitudes), Math.max(...latitudes)],
+        ],
+        { padding: 72, maxZoom: 17, duration: 0 },
       );
     }
 
+    // Recreate the property overlay after a provider style reload if one occurs.
+    map.on("style.load", () => {
+      ensureBoundaryLayers(map);
+      syncSource();
+    });
+
     map.on("click", (event) => {
+      if (!drawingRef.current) return;
       if (pointsRef.current.length >= BOUNDARY_LIMITS.maxRingPositions - 1) return;
-      pointsRef.current.push({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+
+      remember();
+      const point = { lat: event.lngLat.lat, lng: event.lngLat.lng };
+      const insertionIndex = nearestInsertionIndex(map, point, pointsRef.current);
+      pointsRef.current.splice(insertionIndex, 0, point);
       commit();
       rebuildVertices(api);
     });
 
     syncSource();
-  }, [commit, rebuildVertices, syncSource]);
+  }, [commit, ensureBoundaryLayers, rebuildVertices, remember, syncSource]);
 
-  const undoLast = () => {
+  // Keep the editor controlled when an existing listing/draft is hydrated after
+  // the map has mounted. A null parent value means "no valid polygon yet" while
+  // the first two vertices are being drawn, so it must not erase those points.
+  useEffect(() => {
+    const incoming = value ? value.map((point) => ({ ...point })) : [];
+    if (!value && pointsRef.current.length < 3) return;
+    if (samePoints(pointsRef.current, incoming)) return;
+
+    pointsRef.current = incoming;
+    historyRef.current = [];
+    setHistoryCount(0);
+    setPointCount(incoming.length);
+    const validation = validatePoints(incoming);
+    setAreaM2(validation?.ok ? validation.polygon.areaM2 : null);
+    setValidationError(validation && !validation.ok ? validation.error : null);
+    setDrawingMode(incoming.length < 3);
+
     const api = apiRef.current;
-    if (!api) return;
-    pointsRef.current.pop();
+    if (api) {
+      rebuildVertices(api);
+      syncSource();
+    }
+  }, [value, rebuildVertices, setDrawingMode, syncSource]);
+
+  const finishDrawing = () => {
+    if (pointsRef.current.length < 3) {
+      setValidationError("برای تکمیل محدوده، حداقل سه گوشه لازم است.");
+      return;
+    }
+    const validation = validatePoints(pointsRef.current);
+    if (!validation?.ok) {
+      setValidationError(validation?.error ?? "محدوده زمین معتبر نیست؛ گوشه‌ها را اصلاح کنید.");
+      setDrawingMode(true);
+      return;
+    }
+    setValidationError(null);
+    setDrawingMode(false);
+  };
+
+  const startDrawing = () => {
+    setValidationError(null);
+    setDrawingMode(true);
+  };
+
+  const undoLastChange = () => {
+    const previous = historyRef.current.pop();
+    if (!previous) return;
+    pointsRef.current = previous.map((point) => ({ ...point }));
+    setHistoryCount(historyRef.current.length);
     commit();
-    rebuildVertices(api);
+    const api = apiRef.current;
+    if (api) rebuildVertices(api);
   };
 
   const clearAll = () => {
-    const api = apiRef.current;
-    if (!api) return;
+    if (pointsRef.current.length === 0) return;
+    remember();
     pointsRef.current = [];
-    for (const entry of verticesRef.current.values()) {
-      try { entry.marker.remove(); } catch { /* noop */ }
-    }
-    verticesRef.current.clear();
     commit();
-    try {
-      if (api.map.getLayer("vs-boundary-editor-fill")) api.map.removeLayer("vs-boundary-editor-fill");
-      if (api.map.getLayer("vs-boundary-editor-line")) api.map.removeLayer("vs-boundary-editor-line");
-      if (api.map.getSource(SRC)) api.map.removeSource(SRC);
-      api.map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } as never });
-      api.map.addLayer({
-        id: "vs-boundary-editor-fill",
-        type: "fill",
-        source: SRC,
-        paint: { "fill-color": "#226f87", "fill-opacity": 0.14 },
-      });
-      api.map.addLayer({
-        id: "vs-boundary-editor-line",
-        type: "line",
-        source: SRC,
-        paint: { "line-color": "#226f87", "line-width": 2.5 },
-      });
-    } catch { /* noop */ }
+    const api = apiRef.current;
+    if (api) rebuildVertices(api);
+    setDrawingMode(true);
   };
 
   return (
     <div
-      className="relative overflow-hidden rounded-2xl border bg-muted isolate"
+      className="relative isolate overflow-hidden rounded-2xl border bg-muted"
       style={{ height }}
       data-boundary-ready={ready}
+      data-boundary-drawing={drawing}
     >
       <MapLibreMap
         onReady={handleReady}
         zoom={15}
         center={center}
         className="absolute inset-0"
-        ariaLabel="ترسیم حدود تقریبی ملک روی نقشه"
+        ariaLabel="ترسیم حدود تقریبی زمین روی نقشه"
       />
-      <div className="absolute left-2 top-2 z-[500] flex items-center gap-1.5">
+
+      <div className="absolute left-2 top-2 z-[500] flex max-w-[calc(100%-3.5rem)] flex-wrap items-center gap-1.5" dir="rtl">
+        {drawing ? (
+          <Button
+            size="sm"
+            variant="default"
+            className="h-8 text-[11px] font-bold shadow-md"
+            onClick={finishDrawing}
+            disabled={pointCount < 3}
+          >
+            <Check className="h-3.5 w-3.5" /> پایان ترسیم
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="default"
+            className="h-8 text-[11px] font-bold shadow-md"
+            onClick={startDrawing}
+            disabled={pointCount >= BOUNDARY_LIMITS.maxRingPositions - 1}
+          >
+            <Pencil className="h-3.5 w-3.5" /> افزودن گوشه
+          </Button>
+        )}
         <Button
           size="sm"
           variant="secondary"
           className="h-8 text-[11px] font-bold shadow-md"
-          onClick={undoLast}
-          disabled={pointCount === 0}
+          onClick={undoLastChange}
+          disabled={historyCount === 0}
         >
-          <Undo2 className="h-3.5 w-3.5" /> حذف آخرین رأس
+          <Undo2 className="h-3.5 w-3.5" /> بازگشت تغییر
         </Button>
         <Button
           size="sm"
@@ -242,24 +427,33 @@ export function MapBoundaryEditor({
           <Trash2 className="h-3.5 w-3.5" /> پاک‌کردن مرز
         </Button>
       </div>
-      <div className="pointer-events-none absolute bottom-2 right-2 z-[500] flex flex-col items-end gap-1">
-        {areaM2 != null && (
-          <span className="rounded-full bg-black/70 px-3 py-1 text-[11px] font-bold text-white backdrop-blur" dir="rtl">
-            مساحت تقریبی: {formatAreaFa(areaM2, faNum)}
+
+      <div className="pointer-events-none absolute bottom-2 right-2 z-[500] flex max-w-[calc(100%-1rem)] flex-col items-end gap-1.5" dir="rtl">
+        {validationError && (
+          <span role="alert" className="rounded-lg bg-red-950/90 px-3 py-1.5 text-[10px] font-semibold leading-5 text-white shadow-md">
+            {validationError}
           </span>
         )}
-        <span className="rounded-lg bg-black/60 px-3 py-1.5 text-center text-[10px] leading-4 text-white backdrop-blur" dir="rtl">
-          برای رسم مرز، نقاط را به‌ترتیب روی نقشه کلیک کنید؛ رأس‌ها قابل درگ‌اند
-          (دوبار‌کلیک = حذف رأس). این مرز «تقریبی» است و سند رسمی نیست.
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <span className="rounded-full bg-black/75 px-3 py-1 text-[10px] font-bold text-white backdrop-blur">
+            {faNum(pointCount)} گوشه
+          </span>
+          {areaM2 != null && (
+            <span className="rounded-full bg-black/75 px-3 py-1 text-[10px] font-bold text-white backdrop-blur">
+              مساحت تقریبی: {formatAreaFa(areaM2, faNum)}
+            </span>
+          )}
+        </div>
+        <span className="rounded-lg bg-black/70 px-3 py-1.5 text-center text-[10px] leading-5 text-white shadow-md backdrop-blur">
+          {drawing
+            ? "گوشه‌های زمین را به‌ترتیب انتخاب کنید؛ برای افزودن رأس جدید به مرز موجود، نزدیک ضلع موردنظر کلیک کنید."
+            : "برای اصلاح، گوشه‌ها را جابه‌جا کنید؛ برای افزودن گوشه جدید، «افزودن گوشه» را بزنید."}
+          {" "}این محدوده تقریبی است و سند رسمی محسوب نمی‌شود.
         </span>
       </div>
-      {pointCount >= BOUNDARY_LIMITS.maxRingPositions - 1 && (
-        <span className="absolute right-2 top-2 z-[500] rounded-full bg-background/90 px-2 py-1 text-[10px] font-bold text-muted-foreground" dir="rtl">
-          حداکثر {faNum(BOUNDARY_LIMITS.maxRingPositions - 1)} رأس
-        </span>
-      )}
-      <span className="pointer-events-none absolute left-2 bottom-2 z-[400] flex items-center gap-1 rounded-full bg-background/75 px-2 py-1 text-[9px] text-muted-foreground" dir="rtl">
-        <Info className="h-3 w-3" /> GeoJSON معتبر روی سرور اعتبارسنجی می‌شود
+
+      <span className="pointer-events-none absolute bottom-2 left-2 z-[400] flex items-center gap-1 rounded-full bg-background/85 px-2 py-1 text-[9px] text-muted-foreground shadow-sm" dir="rtl">
+        <Info className="h-3 w-3" /> اعتبارسنجی هندسه پیش از ذخیره انجام می‌شود
       </span>
     </div>
   );

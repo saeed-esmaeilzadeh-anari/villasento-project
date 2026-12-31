@@ -366,6 +366,10 @@ assert.match(boundaryEditor, /insertionIndex == null/);
 assert.match(boundaryEditor, /appendOrder: appendOrderRef\.current/);
 assert.match(boundaryEditor, /validateBoundaryPolygon/);
 assert.match(boundaryEditor, /style\.load/);
+assert.match(boundaryEditor, /showControls=\{false\}/);
+assert.match(boundaryEditor, /mapLoadTimedOut/);
+assert.match(boundaryEditor, /window\.setTimeout\(\(\) => setMapLoadTimedOut\(true\), 12000\)/);
+assert.match(boundaryEditor, /role="status"/);
 assert.match(mapView, /boundaryRing && boundaryRing\.length >= 3/);
 
 // the engine must work with zero configuration: style candidates are probed

@@ -73,10 +73,12 @@ assert.match(propertyService, /validateCoordinatePair\(nextLat, nextLng\)/);
 assert.match(propertyService, /data\.lat = nextLat;\s*data\.lng = nextLng;/);
 assert.match(propertyService, /lat: input\.lat \?\? null, lng: input\.lng \?\? null/);
 
-// Property details must center on the stored coordinates rather than the
-// default Santoo Road viewport, otherwise pins in other locations are off-screen.
-assert.match(propertyView, /p\.lat != null && p\.lng != null && Number\.isFinite\(p\.lat\) && Number\.isFinite\(p\.lng\)/);
-assert.match(propertyView, /center=\{\[p\.lat, p\.lng\]\}/);
+// Property details must use the stored pin when present, but a saved land
+// boundary must also provide a usable center when the separate pin is absent.
+assert.match(propertyView, /const propertyCoordinates: \[number, number\] \| null/);
+assert.match(propertyView, /p\?\.lat != null && p\?\.lng != null && Number\.isFinite\(p\.lat\) && Number\.isFinite\(p\.lng\)/);
+assert.match(propertyView, /const boundaryCenter: \[number, number\] \| null/);
+assert.match(propertyView, /center=\{mapCenter\}/);
 assert.match(stayDetailView, /d\.lat != null && d\.lng != null/);
 assert.match(stayDetailMap, /center=\{\[lat, lng\]\}/);
 assert.match(stayDetailMap, /setLngLat\(\[lng, lat\]\)/);

@@ -84,7 +84,7 @@ const darkDefault = buildProviderChain({ theme: "dark", neshanMapKey: "k", prefe
 assert.ok(darkDefault[1].styleUrl.endsWith("/dark.json"));
 
 // OpenFreeMap styles stay untouched
-assert.equal(buildProviderChain(theme)[0].styleUrl, OPENFREEMAP_STYLE_URLS.positron);
+assert.equal(buildProviderChain(theme)[0].styleUrl, OPENFREEMAP_STYLE_URLS.bright);
 
 // OSM raster is ALWAYS the last candidate — the safety net can never be dropped
 for (const preferred of [null, "maplibre", "neshan"]) {

@@ -9,6 +9,7 @@ import { resolveMapLibreRuntime } from "../src/lib/maps/maplibre-runtime.ts";
 import { mergeMapStyleWithApplicationLayers } from "../src/lib/maps/map-style.ts";
 import { circleToBounds, distanceMeters } from "../src/lib/maps/map-geometry.ts";
 import { setSatellite } from "../src/lib/maps/satellite.ts";
+import { applyVazirmatnMapFonts, resolveVazirmatnMapFontFamily, VAZIRMATN_MAP_FONTS } from "../src/lib/maps/map-fonts.ts";
 import { getNeshanMapKey } from "../src/lib/maps/neshan-config.ts";
 import {
   OPENFREEMAP_STYLE_URLS,
@@ -50,6 +51,58 @@ assert.throws(
 assert.equal(getNeshanMapKey({ NESHAN_MAP_WEB_KEY: "  web.runtime-key  " }), "web.runtime-key");
 assert.equal(getNeshanMapKey({ NEXT_PUBLIC_NESHAN_MAP_KEY: "web.legacy-key" }), "web.legacy-key");
 assert.equal(getNeshanMapKey({}), "");
+
+// ── Local Vazirmatn map fonts: use local faces and preserve weight variants ──
+assert.equal(resolveVazirmatnMapFontFamily("Noto Sans Regular"), VAZIRMATN_MAP_FONTS.regular);
+assert.equal(resolveVazirmatnMapFontFamily("Open Sans Medium"), VAZIRMATN_MAP_FONTS.medium);
+assert.equal(resolveVazirmatnMapFontFamily("Noto Sans SemiBold"), VAZIRMATN_MAP_FONTS.semiBold);
+assert.equal(resolveVazirmatnMapFontFamily("Noto Sans Bold"), VAZIRMATN_MAP_FONTS.bold);
+assert.equal(resolveVazirmatnMapFontFamily("Noto Sans Black"), VAZIRMATN_MAP_FONTS.black);
+
+const originalDocument = globalThis.document;
+const requestedMapFonts = [];
+globalThis.document = {
+  fonts: {
+    load: async (descriptor) => {
+      requestedMapFonts.push(descriptor);
+      return [];
+    },
+  },
+};
+try {
+  class FakeFontMap {
+    style = {
+      glyphs: "https://tiles.example.test/fonts/{fontstack}/{range}.pbf",
+      layers: [
+        { id: "place-regular", type: "symbol", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"] } },
+        { id: "place-bold", type: "symbol", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold", "Noto Sans Regular"] } },
+        { id: "poi-icon", type: "symbol", layout: { "icon-image": "poi" } },
+        { id: "road-line", type: "line", layout: {} },
+      ],
+    };
+    getStyle() { return this.style; }
+    getGlyphs() { return this.style.glyphs; }
+    setGlyphs(value) { this.style.glyphs = value; }
+    getLayoutProperty(id, property) { return this.style.layers.find((layer) => layer.id === id)?.layout?.[property]; }
+    setLayoutProperty(id, property, value) {
+      const layer = this.style.layers.find((item) => item.id === id);
+      layer.layout = { ...layer.layout, [property]: value };
+    }
+    triggerRepaint() { this.repainted = true; }
+  }
+  const fontMap = new FakeFontMap();
+  await applyVazirmatnMapFonts(fontMap);
+  assert.equal(fontMap.getGlyphs(), null, "remote glyph endpoint is disabled for local font rendering");
+  assert.deepEqual(fontMap.getLayoutProperty("place-regular", "text-font"), [VAZIRMATN_MAP_FONTS.regular]);
+  assert.deepEqual(fontMap.getLayoutProperty("place-bold", "text-font"), [VAZIRMATN_MAP_FONTS.bold, VAZIRMATN_MAP_FONTS.regular]);
+  assert.equal(fontMap.getLayoutProperty("poi-icon", "text-font"), undefined, "icon-only symbol layer stays untouched");
+  assert.equal(fontMap.getLayoutProperty("road-line", "text-font"), undefined, "non-symbol layer stays untouched");
+  assert.equal(fontMap.repainted, true);
+  assert.equal(requestedMapFonts.length, 5, "all local Vazirmatn weights are preloaded");
+} finally {
+  if (originalDocument === undefined) delete globalThis.document;
+  else globalThis.document = originalDocument;
+}
 
 // ── Provider configuration: documented OpenFreeMap styles ─────────────
 assert.deepEqual(Object.values(OPENFREEMAP_STYLE_URLS).sort(), [
@@ -169,7 +222,8 @@ try {
   );
   assert.equal(satelliteMap.layers.at(-1).id, "vs-stays-pin", "VillaSento pins remain above satellite imagery");
   assert.equal(satelliteMap.images.size, 5, "all satellite POI icons are registered");
-  assert.ok(satelliteMap.glyphs?.includes("/fonts/"));
+  assert.equal(satelliteMap.glyphs, null, "satellite labels do not re-enable remote glyphs");
+  assert.deepEqual(satelliteMap.getLayer("vs-sat-road-name").layout["text-font"], ["VazirmatnMapRegular"]);
 
   await setSatellite(satelliteMap, false);
   for (const id of expectedSatelliteLayers) {
@@ -284,6 +338,8 @@ const stayMap = read("../src/components/site/StayMap.tsx");
 const engine = read("../src/components/site/MapLibreMap.tsx");
 const mapControls = read("../src/components/site/MapControls.tsx");
 const satelliteSource = read("../src/lib/maps/satellite.ts");
+const mapFontsSource = read("../src/lib/maps/map-fonts.ts");
+const layoutSource = read("../src/app/layout.tsx");
 const configRoute = read("../src/app/api/config/maps/route.ts");
 const schema = read("../prisma/schema.prisma");
 const bootstrap = read("../production-bootstrap.cjs");
@@ -307,6 +363,13 @@ assert.match(engine, /fetchMapRuntimeConfig/);
 assert.match(engine, /attemptCandidate/);
 assert.match(engine, /preferredProvider: config\.activeProvider/);
 assert.match(engine, /setRTLTextPlugin/);
+assert.match(engine, /applyVazirmatnMapFonts/);
+assert.match(engine, /style\.load/);
+assert.match(mapFontsSource, /map\.setGlyphs\(null\)/);
+assert.match(mapFontsSource, /VazirmatnMap/);
+assert.match(layoutSource, /import "\.\/map-fonts\.css"/);
+assert.match(satelliteSource, /VazirmatnMapRegular/);
+assert.doesNotMatch(satelliteSource, /setGlyphs\(glyphsUrl\)/);
 assert.ok(!engine.includes("chain.unshift(chain.pop()!)"), "the OSM raster fallback must not be promoted ahead of OpenFreeMap");
 assert.ok(mapControls.includes("await applySatellite(map, next)"), "satellite state changes only after successful layer application");
 assert.ok(mapControls.includes("disabled={!map || satelliteLoading}"), "prevent overlapping satellite toggle requests");

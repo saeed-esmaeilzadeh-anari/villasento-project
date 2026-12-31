@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { cache } from "react";
 import "./globals.css";
+import "./map-fonts.css";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { AtmosphereSync } from "@/components/site/AtmosphereSync";

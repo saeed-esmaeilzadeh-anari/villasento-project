@@ -50,6 +50,7 @@ export function MapControls({
 }: MapControlsProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [satellite, setSatellite] = useState(false);
+  const [satelliteLoading, setSatelliteLoading] = useState(false);
   const [locating, setLocating] = useState(false);
 
   // sync fullscreen state on ESC / browser fullscreen change
@@ -62,11 +63,20 @@ export function MapControls({
     return () => document.removeEventListener("fullscreenchange", handler);
   }, [containerRef]);
 
-  const toggleSatellite = useCallback(() => {
-    if (!map) return;
-    void applySatellite(map, !satellite).catch(() => toast.error("نمای ماهواره‌ای بارگذاری نشد"));
-    setSatellite(!satellite);
-  }, [map, satellite]);
+  const toggleSatellite = useCallback(async () => {
+    if (!map || satelliteLoading) return;
+    const next = !satellite;
+    setSatelliteLoading(true);
+    try {
+      await applySatellite(map, next);
+      setSatellite(next);
+    } catch {
+      // Keep the selected control state unchanged when a layer cannot load.
+      toast.error("نمای ماهواره‌ای بارگذاری نشد");
+    } finally {
+      setSatelliteLoading(false);
+    }
+  }, [map, satellite, satelliteLoading]);
 
   const zoomIn = useCallback(() => {
     map?.zoomIn({ duration: 300 });
@@ -162,8 +172,19 @@ export function MapControls({
       </div>
 
       {showLayers && (
-        <button type="button" onClick={toggleSatellite} disabled={!map} aria-pressed={satellite} aria-label="نمای ماهواره‌ای" title={satellite ? "نمای نقشه" : "نمای ماهواره‌ای"} className={cn("flex flex-col rounded-full bg-[#3a3a3c] p-0.5 shadow-md", detail && "order-2")}>
-          <span className={cn(knob, satellite ? "bg-white text-stone-900" : "text-white")}><Satellite className="h-5 w-5" /></span>
+        <button
+          type="button"
+          onClick={toggleSatellite}
+          disabled={!map || satelliteLoading}
+          aria-busy={satelliteLoading}
+          aria-pressed={satellite}
+          aria-label="نمای ماهواره‌ای"
+          title={satelliteLoading ? "در حال بارگذاری لایه نقشه" : satellite ? "نمای نقشه" : "نمای ماهواره‌ای"}
+          className={cn("flex flex-col rounded-full bg-[#3a3a3c] p-0.5 shadow-md disabled:opacity-60", detail && "order-2")}
+        >
+          <span className={cn(knob, satellite ? "bg-white text-stone-900" : "text-white")}>
+            {satelliteLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Satellite className="h-5 w-5" />}
+          </span>
           <span className={cn(knob, satellite ? "text-white" : "bg-white text-stone-900")}><MapIcon className="h-5 w-5" /></span>
         </button>
       )}

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { resolveMapLibreRuntime } from "../src/lib/maps/maplibre-runtime.ts";
 import { mergeMapStyleWithApplicationLayers } from "../src/lib/maps/map-style.ts";
 import { circleToBounds, distanceMeters } from "../src/lib/maps/map-geometry.ts";
+import { setSatellite } from "../src/lib/maps/satellite.ts";
 import { getNeshanMapKey } from "../src/lib/maps/neshan-config.ts";
 import {
   OPENFREEMAP_STYLE_URLS,
@@ -105,6 +106,97 @@ assert.ok(mergedStyle.sources["vs-stays"], "VillaSento GeoJSON source must survi
 assert.ok(mergedStyle.layers.some((layer) => layer.id === "vs-circle-fill"), "circle overlay must survive a basemap switch");
 assert.ok(mergedStyle.layers.some((layer) => layer.id === "new-background"), "replacement basemap layers must remain");
 
+// ── Satellite overlay: idempotent setup, ordering, toggling and image recovery ──
+class FakeImage {
+  src = "";
+  async decode() {}
+}
+class FakeSatelliteMap {
+  sources = new Map();
+  layers = [{ id: "background", type: "background" }, { id: "vs-stays-pin", type: "symbol" }];
+  images = new Map();
+  glyphs = null;
+  getSource(id) { return this.sources.get(id); }
+  addSource(id, source) {
+    assert.equal(this.sources.has(id), false, `duplicate source: ${id}`);
+    this.sources.set(id, source);
+  }
+  getLayer(id) { return this.layers.find((layer) => layer.id === id); }
+  addLayer(layer, beforeId) {
+    assert.equal(Boolean(this.getLayer(layer.id)), false, `duplicate layer: ${layer.id}`);
+    const index = beforeId ? this.layers.findIndex((item) => item.id === beforeId) : -1;
+    if (index < 0) this.layers.push({ ...layer });
+    else this.layers.splice(index, 0, { ...layer });
+  }
+  moveLayer(id, beforeId) {
+    const index = this.layers.findIndex((layer) => layer.id === id);
+    assert.notEqual(index, -1, `cannot move missing layer: ${id}`);
+    const [layer] = this.layers.splice(index, 1);
+    const beforeIndex = beforeId ? this.layers.findIndex((item) => item.id === beforeId) : -1;
+    if (beforeIndex < 0) this.layers.push(layer);
+    else this.layers.splice(beforeIndex, 0, layer);
+  }
+  getStyle() { return { glyphs: this.glyphs, layers: this.layers }; }
+  setGlyphs(url) { this.glyphs = url; }
+  hasImage(id) { return this.images.has(id); }
+  addImage(id, image, options) {
+    assert.equal(this.images.has(id), false, `duplicate image: ${id}`);
+    this.images.set(id, { image, options });
+  }
+  setLayoutProperty(id, property, value) {
+    const layer = this.getLayer(id);
+    assert.ok(layer, `missing layer: ${id}`);
+    layer.layout = { ...(layer.layout ?? {}), [property]: value };
+  }
+  triggerRepaint() {}
+}
+
+const originalImage = globalThis.Image;
+globalThis.Image = FakeImage;
+try {
+  const satelliteMap = new FakeSatelliteMap();
+  await setSatellite(satelliteMap, true);
+  const expectedSatelliteLayers = [
+    "vs-sat", "vs-sat-road", "vs-sat-road-name", "vs-sat-poi", "vs-sat-place",
+  ];
+  assert.equal(satelliteMap.sources.size, 2, "satellite imagery and OpenFreeMap labels sources are created once");
+  assert.deepEqual(
+    satelliteMap.layers.filter((layer) => expectedSatelliteLayers.includes(layer.id)).map((layer) => layer.id),
+    expectedSatelliteLayers,
+    "satellite raster is below roads and labels"
+  );
+  assert.equal(satelliteMap.layers.at(-1).id, "vs-stays-pin", "VillaSento pins remain above satellite imagery");
+  assert.equal(satelliteMap.images.size, 5, "all satellite POI icons are registered");
+  assert.ok(satelliteMap.glyphs?.includes("/fonts/"));
+
+  await setSatellite(satelliteMap, false);
+  for (const id of expectedSatelliteLayers) {
+    assert.equal(satelliteMap.getLayer(id).layout.visibility, "none", `${id} is hidden in map mode`);
+  }
+
+  // Runtime images can disappear after style replacement; enabling satellite restores them.
+  satelliteMap.images.clear();
+  await setSatellite(satelliteMap, true);
+  assert.equal(satelliteMap.images.size, 5, "POI images are restored on reactivation");
+  for (const id of expectedSatelliteLayers) {
+    assert.equal(satelliteMap.getLayer(id).layout.visibility, "visible", `${id} is visible in satellite mode`);
+  }
+  assert.equal(satelliteMap.sources.size, 2, "re-enabling does not duplicate sources");
+
+  // Concurrent activations must not create duplicate sources/layers or leave them hidden.
+  const concurrentMap = new FakeSatelliteMap();
+  await Promise.all([setSatellite(concurrentMap, true), setSatellite(concurrentMap, true)]);
+  assert.equal(concurrentMap.sources.size, 2);
+  assert.equal(concurrentMap.layers.filter((layer) => expectedSatelliteLayers.includes(layer.id)).length, 5);
+  for (const id of expectedSatelliteLayers) {
+    assert.equal(concurrentMap.getLayer(id).layout.visibility, "visible");
+  }
+} finally {
+  if (originalImage === undefined) delete globalThis.Image;
+  else globalThis.Image = originalImage;
+}
+
+
 
 // ── Real-world circle bounds and distance ────────────────────────────
 const circleBounds = circleToBounds(36.5214, 59.3925, 1000);
@@ -172,6 +264,8 @@ assert.match(formatAreaFa(25000, (n) => String(n)), /متر مربع \(2\.5 هک
 const mapView = read("../src/components/site/MapView.tsx");
 const stayMap = read("../src/components/site/StayMap.tsx");
 const engine = read("../src/components/site/MapLibreMap.tsx");
+const mapControls = read("../src/components/site/MapControls.tsx");
+const satelliteSource = read("../src/lib/maps/satellite.ts");
 const configRoute = read("../src/app/api/config/maps/route.ts");
 const schema = read("../prisma/schema.prisma");
 const bootstrap = read("../production-bootstrap.cjs");
@@ -195,6 +289,11 @@ assert.match(engine, /fetchMapRuntimeConfig/);
 assert.match(engine, /attemptCandidate/);
 assert.match(engine, /preferredProvider: config\.activeProvider/);
 assert.match(engine, /setRTLTextPlugin/);
+assert.ok(!engine.includes("chain.unshift(chain.pop()!)"), "the OSM raster fallback must not be promoted ahead of OpenFreeMap");
+assert.ok(mapControls.includes("await applySatellite(map, next)"), "satellite state changes only after successful layer application");
+assert.ok(mapControls.includes("disabled={!map || satelliteLoading}"), "prevent overlapping satellite toggle requests");
+assert.ok(satelliteSource.includes("await loadIcons(map)"), "satellite POI icons are restored whenever satellite mode is enabled");
+assert.ok(satelliteSource.includes("map.moveLayer(id, before)"), "satellite labels remain below VillaSento overlays");
 assert.match(engine, /map=\{mapInstance\}/, "controls must receive a state-backed map instance");
 assert.doesNotMatch(engine, /map=\{mapRef\.current\}/, "render must not read the mutable map ref");
 assert.match(stayMap, /onCircleSelect\?: \(sel: CircleSelection \| null\)/);

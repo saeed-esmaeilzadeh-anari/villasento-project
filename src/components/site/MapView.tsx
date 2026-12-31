@@ -68,6 +68,15 @@ function getBounds(map: MapLibreApi["map"]): MapBBox {
   };
 }
 
+/** GeoJSON polygon rings must be closed; normalize legacy/open boundary data before rendering. */
+function closeBoundaryRing(ring: LngLatRing): LngLatRing {
+  if (ring.length < 3) return ring;
+  const [firstLng, firstLat] = ring[0];
+  const [lastLng, lastLat] = ring[ring.length - 1];
+  if (firstLng === lastLng && firstLat === lastLat) return ring;
+  return [...ring, [firstLng, firstLat]];
+}
+
 function getPropertyHref(pin: MapPin): string {
   const legacy = pin.href?.startsWith("#/") ? pin.href.slice(1) : pin.href;
   return legacy?.startsWith("/property/")
@@ -319,13 +328,14 @@ export function MapView({
         clear();
         return;
       }
+      const closedRing = closeBoundaryRing(ring);
       const data = {
         type: "FeatureCollection" as const,
         features: [
           {
             type: "Feature" as const,
             properties: {},
-            geometry: { type: "Polygon" as const, coordinates: [ring] },
+            geometry: { type: "Polygon" as const, coordinates: [closedRing] },
           },
         ],
       };
@@ -346,7 +356,12 @@ export function MapView({
           id: "vs-boundary-line",
           type: "line",
           source: sourceId,
-          paint: { "line-color": "#226f87", "line-width": 2.5 },
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#ef4444",
+            "line-width": 3.5,
+            "line-dasharray": [2, 1.5],
+          },
         });
       } catch {
         /* style not ready yet — retried by the boundary effect */

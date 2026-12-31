@@ -228,9 +228,9 @@ export function MapLibreMap({
         preferredProvider: config.activeProvider,
       });
 
-      // نقشه رنگی OpenStreetMap (سبک مرجع) در حالت روشن؛ OpenFreeMap پشتیبان است.
-      // انتخاب «نشان» در پنل مدیریت محترم می‌ماند.
-      if (theme === "light" && chain[0].provider !== "neshan") chain.unshift(chain.pop()!);
+      // Keep the configured provider order intact:
+      // OpenFreeMap is the default vector basemap, Neshan stays first only
+      // when selected with a valid key, and OSM raster remains the last fallback.
 
       let api: MapLibreApi | null = null;
       for (const candidate of chain) {

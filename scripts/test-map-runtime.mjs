@@ -370,7 +370,11 @@ assert.match(boundaryEditor, /showControls=\{false\}/);
 assert.match(boundaryEditor, /mapLoadTimedOut/);
 assert.match(boundaryEditor, /window\.setTimeout\(\(\) => setMapLoadTimedOut\(true\), 12000\)/);
 assert.match(boundaryEditor, /role="status"/);
+assert.match(boundaryEditor, /"line-dasharray": \[2, 1\.5\]/);
 assert.match(mapView, /boundaryRing && boundaryRing\.length >= 3/);
+assert.match(mapView, /function closeBoundaryRing\(ring: LngLatRing\)/);
+assert.match(mapView, /coordinates: \[closedRing\]/);
+assert.match(mapView, /"line-dasharray": \[2, 1\.5\]/);
 
 // the engine must work with zero configuration: style candidates are probed
 // (attemptCandidate — each tried at most once), the settings-driven provider

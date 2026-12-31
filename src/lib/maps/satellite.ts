@@ -20,7 +20,6 @@ async function loadIcons(map: MLMap) {
   }));
 }
 
-/** نمای ماهواره‌ای + نام مکان‌ها، خیابان‌ها و نقاط دیدنی */
 const SATELLITE_LAYER_IDS = [
   "vs-sat",
   "vs-sat-road",

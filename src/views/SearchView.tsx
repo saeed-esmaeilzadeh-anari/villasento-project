@@ -14,14 +14,14 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
-import { EmptyState, RowSkeleton } from "@/components/site/misc";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
+import { EmptyState, RowSkeleton, ErrorState } from "@/components/site/misc";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { toast } from "sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useAuth } from "@/lib/store";
-import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw, BookmarkPlus, Loader2 } from "lucide-react";
+import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw, BookmarkPlus, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
@@ -131,7 +131,7 @@ export function SearchView() {
   // clear the consumed draft (external zustand store update — safe in effect)
   useEffect(() => { useSearch.getState().reset(); }, []);
 
-  const { data: lookups } = useQuery({
+  const { data: lookups, isError: lookupsError, refetch: refetchLookups } = useQuery({
     queryKey: ["lookups"],
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
@@ -193,7 +193,10 @@ export function SearchView() {
   const city = province?.cities.find((c) => c.id === filters.cityId);
   // map pins: ALL matching results with real coordinates (stable identity per data change —
   // a fresh array per render would re-trigger the map effect on every unrelated re-render)
-  const pinDetails = new Map((data?.items ?? []).filter((p) => p.lat != null).map((p) => [p.id, p]));
+  const pinDetails = useMemo(
+    () => new Map((data?.items ?? []).filter((p) => p.lat != null).map((p) => [p.id, p])),
+    [data]
+  );
   const pins: MapPin[] = useMemo(
     () =>
       (data?.pins ?? [])
@@ -311,7 +314,9 @@ export function SearchView() {
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[min(92vw,22rem)] max-w-[92vw] overflow-y-auto p-4">
-              <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} selectedRegionOptions={selectedRegionOptions} />
+              <SheetTitle className="sr-only">فیلترهای جستجو</SheetTitle>
+              <SheetDescription className="sr-only">نتایج را بر اساس نوع معامله، منطقه، قیمت، متراژ و امکانات محدود کنید.</SheetDescription>
+              <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} lookupsError={lookupsError} onRetryLookups={() => void refetchLookups()} selectedRegionOptions={selectedRegionOptions} />
             </SheetContent>
           </Sheet>
           <div className="flex shrink-0 rounded-lg border overflow-hidden">
@@ -330,7 +335,7 @@ export function SearchView() {
         <aside className="hidden lg:block w-72 shrink-0">
           <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-border/70 bg-card p-4 shadow-sm scrollbar-thin">
 
-            <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} selectedRegionOptions={selectedRegionOptions} />
+            <FilterPanel filters={filters} patch={patch} reset={() => setFilters({ ...EMPTY })} lookups={lookups} lookupsError={lookupsError} onRetryLookups={() => void refetchLookups()} selectedRegionOptions={selectedRegionOptions} />
           </div>
         </aside>
 
@@ -445,11 +450,18 @@ export function SearchView() {
               </div>
               {(data!.totalPages ?? 1) > 1 && (
                 <div className="mt-8 flex justify-center">
-                  <Pagination>
+                  <Pagination dir="rtl">
                     <PaginationContent>
                       {data!.page > 1 && (
                         <PaginationItem>
-                          <PaginationPrevious onClick={() => patch({ page: data!.page - 1 })} href="#" />
+                          <button
+                            type="button"
+                            onClick={() => patch({ page: data!.page - 1 })}
+                            aria-label="صفحهٔ قبل"
+                            className="inline-flex h-9 items-center gap-1 rounded-md border bg-background px-3 text-sm font-bold transition-colors hover:bg-muted"
+                          >
+                            <ChevronRight className="h-4 w-4" aria-hidden="true" /> قبلی
+                          </button>
                         </PaginationItem>
                       )}
                       {Array.from({ length: Math.min(5, data!.totalPages) }, (_, i) => {
@@ -458,15 +470,31 @@ export function SearchView() {
                         if (n > data!.totalPages) return null;
                         return (
                           <PaginationItem key={n}>
-                            <PaginationLink href="#" isActive={n === data!.page} onClick={(e) => { e.preventDefault(); patch({ page: n }); }}>
+                            <button
+                              type="button"
+                              onClick={() => patch({ page: n })}
+                              aria-label={`صفحهٔ ${faNum(n)}`}
+                              aria-current={n === data!.page ? "page" : undefined}
+                              className={cn(
+                                "inline-flex h-9 w-9 items-center justify-center rounded-md border text-sm font-bold transition-colors",
+                                n === data!.page ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
+                              )}
+                            >
                               {faNum(n)}
-                            </PaginationLink>
+                            </button>
                           </PaginationItem>
                         );
                       })}
                       {data!.page < data!.totalPages && (
                         <PaginationItem>
-                          <PaginationNext onClick={() => patch({ page: data!.page + 1 })} href="#" />
+                          <button
+                            type="button"
+                            onClick={() => patch({ page: data!.page + 1 })}
+                            aria-label="صفحهٔ بعد"
+                            className="inline-flex h-9 items-center gap-1 rounded-md border bg-background px-3 text-sm font-bold transition-colors hover:bg-muted"
+                          >
+                            بعدی <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </PaginationItem>
                       )}
                     </PaginationContent>
@@ -507,20 +535,39 @@ function Chip({ label, onX }: { label: string; onX: () => void }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2.5 py-1">
       {label}
-      <button onClick={onX} aria-label={`حذف فیلتر ${label}`}><X className="h-3 w-3" /></button>
+      <button onClick={onX} aria-label={`حذف فیلتر ${label}`} className="rounded-full p-2 -m-1.5 transition-colors hover:bg-primary/20">
+        <X className="h-3 w-3" aria-hidden="true" />
+      </button>
     </span>
   );
 }
 
-function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: {
+function FilterPanel({ filters, patch, reset, lookups, lookupsError, onRetryLookups, selectedRegionOptions }: {
   filters: Filters;
   patch: (p: Partial<Filters>) => void;
   reset: () => void;
   lookups?: Lookups;
+  lookupsError?: boolean;
+  onRetryLookups?: () => void;
   selectedRegionOptions: RegionOption[];
 }) {
   const province = lookups?.provinces.find((p) => p.id === filters.provinceId);
   const city = province?.cities.find((c) => c.id === filters.cityId);
+
+  // keyword draft: instant typing, debounced commit — one API request per pause,
+  // not per keystroke (H9 audit fix)
+  const [qDraft, setQDraft] = useState(filters.q);
+  useEffect(() => { setQDraft(filters.q); }, [filters.q]);
+  useEffect(() => {
+    if (qDraft === filters.q) return;
+    const t = setTimeout(() => patch({ q: qDraft }), 350);
+    return () => clearTimeout(t);
+  }, [qDraft, filters.q, patch]);
+
+  // price slider draft: thumb moves instantly, the query commits on release
+  // (Radix onValueCommit) — not per step (H9 audit fix)
+  const [priceDraft, setPriceDraft] = useState<[number, number] | null>(null);
+  const [minShow, maxShow] = priceDraft ?? [filters.minPrice ?? 0, filters.maxPrice ?? PRICE_MAX];
 
   return (
     <div className="space-y-5 text-sm">
@@ -531,19 +578,23 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         </Button>
       </div>
 
+      {lookupsError && !lookups && (
+        <ErrorState compact title="فهرست فیلترها بارگیری نشد" desc="استان، شهر و امکانات در دسترس نیستند. دوباره تلاش کنید." onRetry={onRetryLookups} />
+      )}
+
       {/* keyword */}
       <div className="space-y-1.5">
-        <Label>جستجو</Label>
+        <Label htmlFor="flt-q">جستجو</Label>
         <div className="relative">
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pr-9" placeholder="عنوان، توضیحات، کد آگهی…" value={filters.q} onChange={(e) => patch({ q: e.target.value })} />
+          <Input id="flt-q" className="pr-9" placeholder="عنوان، توضیحات، کد آگهی…" value={qDraft} onChange={(e) => setQDraft(e.target.value)} />
         </div>
       </div>
 
       {/* transaction type */}
       <div className="space-y-2">
-        <Label>نوع معامله</Label>
-        <div className="flex flex-wrap gap-1.5">
+        <Label id="flt-tt-label">نوع معامله</Label>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="flt-tt-label">
           {Object.entries(TRANSACTION_TYPE_LABELS).map(([k, label]) => (
             <button
               key={k}
@@ -559,8 +610,8 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
 
       {/* property type */}
       <div className="space-y-2">
-        <Label>نوع ملک</Label>
-        <div className="flex flex-wrap gap-1.5">
+        <Label id="flt-types-label">نوع ملک</Label>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="flt-types-label">
           {Object.entries(PROPERTY_TYPE_LABELS).map(([k, label]) => (
             <button
               key={k}
@@ -592,8 +643,8 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
             {selectedRegionOptions.map((r) => (
               <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-[11px] px-2 py-1 font-bold">
                 {r.name}
-                <button onClick={() => patch({ regions: filters.regions.filter((x) => x !== r.nameEn && x !== r.id) })} aria-label={`حذف منطقه ${r.name}`}>
-                  <X className="h-3 w-3" />
+                <button onClick={() => patch({ regions: filters.regions.filter((x) => x !== r.nameEn && x !== r.id) })} aria-label={`حذف منطقه ${r.name}`} className="rounded-full p-2 -m-1.5 transition-colors hover:bg-primary/20">
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               </span>
             ))}
@@ -601,9 +652,9 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         )}
       </div>
       <div className="space-y-1.5">
-        <Label>استان</Label>
+        <Label htmlFor="flt-province">استان</Label>
         <Select value={filters.provinceId || "all"} onValueChange={(v) => patch({ provinceId: v === "all" ? "" : v, cityId: "", areaId: "" })}>
-          <SelectTrigger size="sm"><SelectValue placeholder="همه استان‌ها" /></SelectTrigger>
+          <SelectTrigger id="flt-province" size="sm"><SelectValue placeholder="همه استان‌ها" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">همه استان‌ها</SelectItem>
             {lookups?.provinces.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -611,9 +662,9 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         </Select>
       </div>
       <div className="space-y-1.5">
-        <Label>شهر</Label>
+        <Label htmlFor="flt-city">شهر</Label>
         <Select value={filters.cityId || "all"} onValueChange={(v) => patch({ cityId: v === "all" ? "" : v, areaId: "" })} disabled={!filters.provinceId}>
-          <SelectTrigger size="sm"><SelectValue placeholder={filters.provinceId ? "همه شهرها" : "ابتدا استان را انتخاب کنید"} /></SelectTrigger>
+          <SelectTrigger id="flt-city" size="sm"><SelectValue placeholder={filters.provinceId ? "همه شهرها" : "ابتدا استان را انتخاب کنید"} /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">همه شهرها</SelectItem>
             {province?.cities.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -621,9 +672,9 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         </Select>
       </div>
       <div className="space-y-1.5">
-        <Label>منطقه / محله</Label>
+        <Label htmlFor="flt-area">منطقه / محله</Label>
         <Select value={filters.areaId || "all"} onValueChange={(v) => patch({ areaId: v === "all" ? "" : v })} disabled={!filters.cityId}>
-          <SelectTrigger size="sm"><SelectValue placeholder={filters.cityId ? "همه مناطق" : "ابتدا شهر را انتخاب کنید"} /></SelectTrigger>
+          <SelectTrigger id="flt-area" size="sm"><SelectValue placeholder={filters.cityId ? "همه مناطق" : "ابتدا شهر را انتخاب کنید"} /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">همه مناطق</SelectItem>
             {city?.areas?.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
@@ -636,45 +687,51 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
         <Label>محدوده قیمت (تومان)</Label>
         <Slider
           min={0} max={PRICE_MAX} step={100_000_000}
-          value={[filters.minPrice ?? 0, filters.maxPrice ?? PRICE_MAX]}
-          onValueChange={([min, max]) => patch({ minPrice: min > 0 ? min : null, maxPrice: max < PRICE_MAX ? max : null })}
+          value={[minShow, maxShow]}
+          onValueChange={([min, max]) => setPriceDraft([min, max])}
+          onValueCommit={() => {
+            if (!priceDraft) return;
+            const [min, max] = priceDraft;
+            patch({ minPrice: min > 0 ? min : null, maxPrice: max < PRICE_MAX ? max : null });
+            setPriceDraft(null);
+          }}
           aria-label="محدوده قیمت"
         />
         <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span>{filters.minPrice ? shortMoney(filters.minPrice) : "صفر"}</span>
-          <span>{filters.maxPrice ? shortMoney(filters.maxPrice) : "بی‌نهایت"}</span>
+          <span>{minShow > 0 ? shortMoney(minShow) : "صفر"}</span>
+          <span>{maxShow < PRICE_MAX ? shortMoney(maxShow) : "بی‌نهایت"}</span>
         </div>
       </div>
 
       {/* land area */}
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label>متراژ زمین از</Label>
-          <Input inputMode="numeric" dir="ltr" className="text-left" placeholder="مثلاً ۲۰۰" value={filters.minLand ?? ""} onChange={(e) => patch({ minLand: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
+          <Label htmlFor="flt-min-land">متراژ زمین از</Label>
+          <Input id="flt-min-land" inputMode="numeric" dir="ltr" className="text-left" placeholder="مثلاً ۲۰۰" value={filters.minLand ?? ""} onChange={(e) => patch({ minLand: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
         </div>
         <div className="space-y-1.5">
-          <Label>متراژ زمین تا</Label>
-          <Input inputMode="numeric" dir="ltr" className="text-left" placeholder="بدون محدودیت" value={filters.maxLand ?? ""} onChange={(e) => patch({ maxLand: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
+          <Label htmlFor="flt-max-land">متراژ زمین تا</Label>
+          <Input id="flt-max-land" inputMode="numeric" dir="ltr" className="text-left" placeholder="بدون محدودیت" value={filters.maxLand ?? ""} onChange={(e) => patch({ maxLand: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
         </div>
       </div>
 
       {/* build area */}
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label>متراژ بنا از</Label>
-          <Input inputMode="numeric" dir="ltr" className="text-left" placeholder="مثلاً ۱۰۰" value={filters.minBuild ?? ""} onChange={(e) => patch({ minBuild: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
+          <Label htmlFor="flt-min-build">متراژ بنا از</Label>
+          <Input id="flt-min-build" inputMode="numeric" dir="ltr" className="text-left" placeholder="مثلاً ۱۰۰" value={filters.minBuild ?? ""} onChange={(e) => patch({ minBuild: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
         </div>
         <div className="space-y-1.5">
-          <Label>متراژ بنا تا</Label>
-          <Input inputMode="numeric" dir="ltr" className="text-left" placeholder="بدون محدودیت" value={filters.maxBuild ?? ""} onChange={(e) => patch({ maxBuild: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
+          <Label htmlFor="flt-max-build">متراژ بنا تا</Label>
+          <Input id="flt-max-build" inputMode="numeric" dir="ltr" className="text-left" placeholder="بدون محدودیت" value={filters.maxBuild ?? ""} onChange={(e) => patch({ maxBuild: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null })} />
         </div>
       </div>
 
       {/* bedrooms */}
       <div className="space-y-1.5">
-        <Label>حداقل اتاق خواب</Label>
+        <Label htmlFor="flt-bedrooms">حداقل اتاق خواب</Label>
         <Select value={filters.bedrooms?.toString() ?? "all"} onValueChange={(v) => patch({ bedrooms: v === "all" ? null : Number(v) })}>
-          <SelectTrigger size="sm"><SelectValue placeholder="بدون محدودیت" /></SelectTrigger>
+          <SelectTrigger id="flt-bedrooms" size="sm"><SelectValue placeholder="بدون محدودیت" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">بدون محدودیت</SelectItem>
             {[1, 2, 3, 4, 5].map((n) => <SelectItem key={n} value={String(n)}>{faNum(n)}+ خواب</SelectItem>)}
@@ -684,9 +741,9 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
 
       {/* document */}
       <div className="space-y-1.5">
-        <Label>وضعیت سند</Label>
+        <Label htmlFor="flt-doc">وضعیت سند</Label>
         <Select value={filters.doc || "all"} onValueChange={(v) => patch({ doc: v === "all" ? "" : v })}>
-          <SelectTrigger size="sm"><SelectValue placeholder="همه" /></SelectTrigger>
+          <SelectTrigger id="flt-doc" size="sm"><SelectValue placeholder="همه" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">همه</SelectItem>
             {Object.entries(DOCUMENT_STATUS_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
@@ -696,8 +753,8 @@ function FilterPanel({ filters, patch, reset, lookups, selectedRegionOptions }: 
 
       {/* amenities */}
       <div className="space-y-2">
-        <Label>امکانات</Label>
-        <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto scrollbar-thin">
+        <Label id="flt-amenities-label">امکانات</Label>
+        <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto scrollbar-thin" role="group" aria-labelledby="flt-amenities-label">
           {lookups?.amenities.map((a) => (
             <label key={a.key} className="flex items-center gap-1.5 text-xs cursor-pointer rounded-lg border p-2 hover:border-primary/40">
               <Checkbox

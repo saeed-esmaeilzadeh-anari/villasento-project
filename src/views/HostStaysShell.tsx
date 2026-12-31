@@ -17,7 +17,7 @@ export function HostStaysShell() {
       <StaySessionBootstrap />
       <div className="vs-app-atmosphere min-h-screen flex flex-col">
         <Header static />
-        <main className="flex-1">
+        <main id="vs-main" tabIndex={-1} className="flex-1 outline-none">
           <HostStaysView />
         </main>
         <Footer />

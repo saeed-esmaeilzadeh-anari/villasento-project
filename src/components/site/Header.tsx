@@ -7,7 +7,7 @@ import { Palette as PaletteIcon } from "lucide-react";
 import { Link, navigate, useRoute } from "@/lib/router";
 import { usePathname } from "next/navigation";
 import { resolveNotificationRoute } from "@/lib/notificationLinks";
-import { faNum, ROLE_LABELS, BRAND } from "@/lib/fa";
+import { faNum, ROLE_LABELS, BRAND, telHref } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Image from 'next/image';
@@ -119,7 +119,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
     staleTime: 5 * 60 * 1000,
     select: (d) => d.site,
   });
-  const { data: notif, isLoading: notificationsLoading } = useQuery<NotificationResponse>({
+  const { data: notif, isLoading: notificationsLoading, isError: notificationsError, refetch: refetchNotifications } = useQuery<NotificationResponse>({
     queryKey: notificationQueryKey,
     queryFn: () => api.get<NotificationResponse>("/api/notifications"),
     enabled: !!me,
@@ -191,11 +191,19 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
   };
 
   const supportPhone = site?.supportPhone ?? "09356966365";
-  const supportPhoneHref = `tel:${supportPhone.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))}`;
+  const supportPhoneHref = telHref(supportPhone);
   const moreMenuActive = MORE_MENU.some(isMenuItemActive);
 
   return (
     <>
+      {/* Skip-to-content: first focusable element on every page that mounts the
+          header (WCAG 2.4.1 — bypass blocks); target lives next to each view */}
+      <a
+        href="#vs-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:right-4 focus:top-2 focus:z-[70] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-black focus:text-primary-foreground focus:shadow-lg"
+      >
+        پرش به محتوای اصلی
+      </a>
       <header
         dir="rtl"
         className={cn(
@@ -463,7 +471,7 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
             </Button>
 
             {loading ? (
-              <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" aria-label="در حال بارگذاری حساب کاربری" />
+              <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" role="status" aria-label="در حال بارگذاری حساب کاربری" />
             ) : me ? (
               <>
                 <Button
@@ -517,6 +525,17 @@ export function Header({ static: isStatic = false }: { static?: boolean } = {}) 
                     )}
                     {notificationsLoading ? (
                       <div className="py-6 text-center text-sm text-muted-foreground">در حال دریافت اعلان‌ها…</div>
+                    ) : notificationsError && !notif ? (
+                      <div className="px-3 py-4 text-center">
+                        <p className="text-xs font-bold text-foreground">دریافت اعلان‌ها ناموفق بود</p>
+                        <button
+                          type="button"
+                          className="mt-2 rounded-lg border px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                          onClick={() => void refetchNotifications()}
+                        >
+                          تلاش دوباره
+                        </button>
+                      </div>
                     ) : notif?.items?.length ? (
                       notif.items.map((notification) => (
                         <DropdownMenuItem

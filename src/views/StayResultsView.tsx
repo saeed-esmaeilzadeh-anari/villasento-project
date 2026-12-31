@@ -22,7 +22,7 @@ import { parseStayUrl, stayUrlFromState, buildStayApiQuery, type StayQueryState,
 import { StayFilters, StayFiltersPanelButton, activeFilterCount, STAY_FILTERS_EMPTY, type StayFilterState } from "@/components/site/StayFilters";
 import { StayCardGrid, StayCardGridSkeleton } from "@/components/site/StayCard";
 import { StayMap, type MapBBox, type StayMapPin, type CircleSelection } from "@/components/site/StayMap";
-import { EmptyState } from "@/components/site/misc";
+import { EmptyState, ErrorState } from "@/components/site/misc";
 import { STAY_TYPES_FA } from "@/lib/stayConstants";
 import { faNum, nightsBetween, faDate, money, shortMoney } from "@/lib/fa";
 import {
@@ -110,7 +110,7 @@ export function StayResultsView({
     staleTime: 30 * 1000,
   });
 
-  const { data: lookups } = useQuery({
+  const { data: lookups, isError: lookupsError, refetch: refetchLookups } = useQuery({
     queryKey: ["lookups"],
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
@@ -365,6 +365,11 @@ export function StayResultsView({
               </Select>
             </div>
           </div>
+          {lookupsError && !lookups && (
+            <div className="mt-2">
+              <ErrorState compact title="فهرست امکانات و فیلترها بارگیری نشد" desc="فیلترهای امکانات موقتاً در دسترس نیستند." onRetry={() => void refetchLookups()} />
+            </div>
+          )}
           {/* ── چیپ‌های سریع انواع و امکانات (کلیک = فعال/غیرفعال) ── */}
           <div className="flex items-center gap-1.5 mt-2 overflow-x-auto scrollbar-none pb-0.5">
             {Object.entries(STAY_TYPES_FA).map(([k, label]) => {
@@ -479,7 +484,7 @@ export function StayResultsView({
       </div>
 
       {/* ── بدنه: Split View دسکتاپ (لیست راست، نقشه چپ — مثل ججیگا) ── */}
-      <div className="mx-auto w-full max-w-[1400px] px-3 md:px-6 flex-1">
+      <div id="vs-main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] px-3 md:px-6 flex-1 outline-none">
         <div className={cn(
           "gap-5 py-4",
           state.mode === "map" ? "hidden lg:grid lg:grid-cols-[360px_1fr]" : "lg:grid lg:grid-cols-[1fr_500px]"
@@ -493,8 +498,8 @@ export function StayResultsView({
                   {chips.map((c) => (
                     <span key={c.key} className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-[11px] font-bold">
                       {c.label}
-                      <button onClick={() => removeChip(c)} aria-label={`حذف فیلتر ${c.label}`} className="text-muted-foreground hover:text-destructive">
-                        <X className="h-3 w-3" />
+                      <button onClick={() => removeChip(c)} aria-label={`حذف فیلتر ${c.label}`} className="rounded-full p-2 -m-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive">
+                        <X className="h-3 w-3" aria-hidden="true" />
                       </button>
                     </span>
                   ))}

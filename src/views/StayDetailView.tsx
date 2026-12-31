@@ -28,7 +28,7 @@ import { EmptyState } from "@/components/site/misc";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { useAuth } from "@/lib/store";
-import { faNum, faDateTime, money, nightsBetween, addDaysStr, compactFaPrice, isoToJalaliStr } from "@/lib/fa";
+import { faNum, faDateTime, money, nightsBetween, addDaysStr, compactFaPrice, isoToJalaliStr, faDigitsToEn } from "@/lib/fa";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -251,10 +251,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       toast.error(`لطفاً تاریخ معتبر با حداقل ${faNum(minNights)} شب انتخاب کنید`);
       return;
     }
-    const normalizedPhone = guestPhone
-      .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
-      .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-      .replace(/[^+0-9]/g, "");
+    const normalizedPhone = faDigitsToEn(guestPhone).replace(/[^+0-9]/g, "");
     if (guestName.trim().length < 2) {
       toast.error("نام و نام خانوادگی مهمان را وارد کنید");
       return;
@@ -368,7 +365,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
   return (
     <div className="vs-stay-detail-page min-h-screen flex flex-col">
       <Header static />
-      <div className="mx-auto max-w-7xl w-full px-3 md:px-6 pb-28 lg:pb-12 flex-1">
+      <div id="vs-main" tabIndex={-1} className="mx-auto max-w-7xl w-full px-3 md:px-6 pb-28 lg:pb-12 flex-1 outline-none">
 
         {/* ── breadcrumb (سبک ججیگا: اجاره روزانه ویلا / استان / منطقه) ── */}
         <nav className="pt-4 text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap" aria-label="مسیر">
@@ -1494,11 +1491,12 @@ function BookingCard({
   );
 }
 
-/** نمایش شمسی کوتاه تاریخ (تاریخ ورود/خروج کارت رزرو) */
+/** نمایش شمسی کوتاه تاریخ (تاریخ ورود/خروج کارت رزرو) — isoToJalaliStr is dash-separated (L2 audit fix) */
 function faDateFa(iso: string): string {
   const j = isoToJalaliStr(iso);
   if (!j) return "—";
-  return j.replace(/\//g, " / ");
+  const [y, m, d] = j.split("-");
+  return `${faNum(Number(y))}/${faNum(Number(m))}/${faNum(Number(d))}`;
 }
 
 export function StayDetailViewFallback({ message }: { message: string }) {

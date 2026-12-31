@@ -106,7 +106,7 @@ function AppShell() {
   return (
     <div className="vs-app-atmosphere min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-1">{view}</main>
+      <main id="vs-main" tabIndex={-1} className="flex-1 outline-none">{view}</main>
       <AssistantWidget />
       <Footer />
       {!isPanel && <DemoHint />}

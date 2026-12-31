@@ -6,9 +6,10 @@ import { api } from "@/lib/api";
 import type { PropertyCardT } from "@/lib/api";
 import { SearchBox } from "@/components/site/SearchBox";
 import { PropertyCard } from "@/components/site/PropertyCard";
+import { ErrorState } from "@/components/site/misc";
 import VilasentoFreeAdBanner from "@/components/site/VilasentoFreeAdBanner";
 import { useSeo, organizationJsonLd, faqJsonLd } from "@/lib/seo";
-import { faNum, BRAND, TRANSACTION_TYPE_LABELS } from "@/lib/fa";
+import { faNum, BRAND, TRANSACTION_TYPE_LABELS, telHref } from "@/lib/fa";
 import { cityNameToSlug } from "@/lib/placeSlug";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -63,11 +64,14 @@ const HOME_CATEGORIES = [
 ];
 
 export function HomeView() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["home"],
     queryFn: () => api.get<HomeData>("/api/home"),
     staleTime: 5 * 60 * 1000,
   });
+  // keep cached content visible on a failed background refetch — the error
+  // banner only replaces the page when there is no data at all
+  const homeFailed = isError && !data;
 
   useSeo({
     title: "ویلاسنتو | خرید ویلا، اجاره روزانه و رهن و اجاره ماهانه",
@@ -109,7 +113,8 @@ export function HomeView() {
               برای انتخابی که به آن دل می‌بندید
             </span>
 
-            <h1 className="mt-5 max-w-2xl text-balance text-[30px] font-black leading-[1.55] text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)] md:text-5xl md:leading-[1.45]">
+            {/* size/leading come from .vs-home-hero-copy h1 clamp in globals.css — single source (D8 audit fix) */}
+            <h1 className="mt-5 max-w-2xl text-balance font-black text-white [text-shadow:0_2px_18px_rgb(10_40_22/0.55)]">
               اقامت رویایی شما، <span className="text-gold-bright">از اینجا آغاز می‌شود</span>
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-8 text-white/90 [text-shadow:0_1px_10px_rgb(10_40_22/0.5)] md:text-lg">
@@ -220,6 +225,15 @@ export function HomeView() {
       )}
 
       <div className="vs-home-sections mx-auto max-w-7xl px-4 py-10 space-y-14">
+        {/* ── error state: /api/home failed and nothing is cached (C1 audit fix) ── */}
+        {homeFailed && (
+          <ErrorState
+            title="محتوای صفحه بارگیری نشد"
+            desc="در دریافت آگهی‌ها و بخش‌های صفحهٔ اصلی مشکلی پیش آمد. اتصال خود را بررسی کنید و دوباره تلاش کنید."
+            onRetry={() => void refetch()}
+          />
+        )}
+
         {/* ── main regions (جاده سنتو / رضویه / ناظریه / چهارفصل) — real DB data ── */}
         {!!data?.mainRegions?.length && (
           <section>
@@ -262,7 +276,7 @@ export function HomeView() {
           icon={<Star className="h-5 w-5 text-gold" />}
           link="/search?featured=1"
           items={data?.featured}
-          isLoading={isLoading}
+          isLoading={isLoading && !homeFailed}
         />
 
         {/* ── Latest ── */}
@@ -271,7 +285,7 @@ export function HomeView() {
           icon={<Newspaper className="h-5 w-5 text-primary" />}
           link="/search"
           items={data?.latest}
-          isLoading={isLoading}
+          isLoading={isLoading && !homeFailed}
         />
 
         {/* ── mid banner (CMS-managed — unchanged) ── */}
@@ -287,7 +301,7 @@ export function HomeView() {
           icon={<BadgeCheck className="h-5 w-5 text-primary" />}
           link="/search?sort=MOST_VIEWED"
           items={data?.mostViewed}
-          isLoading={isLoading}
+          isLoading={isLoading && !homeFailed}
         />
 
         {/* ── cities (internal linking + local SEO) ── */}
@@ -330,7 +344,7 @@ export function HomeView() {
         <section>
           <SectionTitle title="مقالات و راهنمای خرید و اجاره" icon={<Newspaper className="h-5 w-5 text-primary" />} link="/articles" />
           <div className="grid gap-4 md:grid-cols-3 mt-5">
-            {isLoading
+            {isLoading && !homeFailed
               ? [1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)
               : (data?.articles ?? []).map((a) => (
                   <Link key={a.id} to={`/article/${a.slug}`} className="group rounded-2xl border bg-card overflow-hidden hover:border-gold/50 hover:shadow-md transition-all">
@@ -405,7 +419,7 @@ export function HomeView() {
           <div className="flex gap-2">
             {data?.site.supportPhone && (
               <Button size="lg" asChild>
-                <a href={`tel:${data.site.supportPhone.replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))}`}>
+                <a href={telHref(data.site.supportPhone)}>
                   <Phone className="h-4 w-4" /> {faNum(data.site.supportPhone)}
                 </a>
               </Button>
@@ -474,10 +488,22 @@ function ListingRow({ title, icon, link, items, isLoading }: {
 }
 
 function AgentsSection() {
-  const { data } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["agents-home"],
     queryFn: () => api.get<{ items: { id: string; name: string; agencyName: string | null; bio: string | null; photoUrl: string | null; verified: boolean; listingsCount: number }[] }>("/api/agents"),
   });
+  // secondary section: quiet degradation on error, skeleton while loading (no CLS)
+  if (isError) return null;
+  if (isLoading) {
+    return (
+      <section role="status" aria-label="در حال بارگیری مشاوران املاک">
+        <SectionTitle title="مشاوران املاک ویلاسنتو" desc="اطلاعات و آگهی‌های مشاوران حاضر در ویلاسنتو" icon={<Users className="h-5 w-5 text-primary" />} />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-5">
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}
+        </div>
+      </section>
+    );
+  }
   if (!data?.items.length) return null;
   return (
     <section>

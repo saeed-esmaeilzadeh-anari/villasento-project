@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { setSupportContext, clearSupportContext } from "@/lib/support-context";
-import { api, type PropertyDetailT, type Lookups } from "@/lib/api";
+import { api, ApiClientError, type PropertyDetailT } from "@/lib/api";
 import { Link, navigate } from "@/lib/router";
 import { useAuth, useCompare, useHistory } from "@/lib/store";
 import { useSeo, listingJsonLd } from "@/lib/seo";
 import { listingSeoTitle, listingSeoDescription } from "@/lib/seoTitles";
 import { faNum, faDateTime, priceLine, shortMoney, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, REPORT_REASONS, BRAND } from "@/lib/fa";
-import { ImageGallery, PropertyStatusBadge } from "@/components/site/misc";
+import { ImageGallery, PropertyStatusBadge, ErrorState } from "@/components/site/misc";
 import { SmartImage } from "@/components/site/SmartImage";
 import { TrustPanel } from "@/components/site/TrustPanel";
 import { PriceInsightCard } from "@/components/site/PriceInsightCard";
@@ -44,17 +44,11 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
   const [msgOpen, setMsgOpen] = useState(false);
   const [phoneRevealed, setPhoneRevealed] = useState(false);
 
-  const { data: p, isLoading, error } = useQuery({
+  const { data: p, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["property", id],
     queryFn: () => api.get<PropertyDetailT>(`/api/properties/${id}`),
     enabled: !!id,
     initialData,
-  });
-
-  const { data: lookups } = useQuery({
-    queryKey: ["lookups"],
-    queryFn: () => api.get<Lookups>("/api/lookups"),
-    staleTime: 10 * 60 * 1000,
   });
 
   // A saved boundary can be displayed even when the listing has no separate pin.
@@ -81,14 +75,17 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     return () => clearSupportContext();
   }, [p?.id, p?.title, p?.slug, p?.images?.[0]]);
 
-  // track view (deduped server-side per viewer+day)
+  // track view (deduped server-side per viewer+day) — ref-guarded so a status
+  // flip on refetch never double-tracks, but a listing that becomes PUBLISHED
+  // after first render still gets tracked (P6 audit fix)
+  const trackedIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (p?.id && p.status === "PUBLISHED") {
+    if (p?.id && p.status === "PUBLISHED" && trackedIdRef.current !== p.id) {
+      trackedIdRef.current = p.id;
       api.post("/api/track", { propertyId: p.id }).catch(() => {});
       pushHistory(p.id);
     }
-     
-  }, [p?.id]);
+  }, [p?.id, p?.status, pushHistory]);
 
   const isOwnerOrAgent = !!me && (me.id === p?.hostId || me.id === p?.agentId);
 
@@ -129,6 +126,20 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
   }
 
   if (error || !p) {
+    // 404 → genuinely unavailable listing; any other failure (network/5xx) is
+    // transient and must not read as «listing deleted» (H4 audit fix)
+    const status = error instanceof ApiClientError ? error.status : undefined;
+    if (status !== undefined && status !== 404) {
+      return (
+        <div className="mx-auto max-w-md px-4 py-24 text-center">
+          <ErrorState
+            title="مشکلی در نمایش این آگهی پیش آمد"
+            desc="ارتباط با سرور برقرار نشد. دوباره تلاش کنید."
+            onRetry={() => void refetch()}
+          />
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <Landmark className="h-12 w-12 mx-auto text-muted-foreground/50" />
@@ -188,7 +199,8 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
           <Button
             variant={p.favorited ? "default" : "outline"}
             size="icon"
-            aria-label="افزودن به علاقه‌مندی‌ها"
+            aria-label={p.favorited ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
+            aria-pressed={p.favorited}
             onClick={() => favoriteMutation.mutate()}
             disabled={favoriteMutation.isPending}
           >

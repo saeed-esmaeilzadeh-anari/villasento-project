@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -26,12 +26,12 @@ const TYPE_ICONS: Record<string, typeof Home> = {
   LAND: Landmark,
 };
 
-export function PropertyCard({ p, className }: { p: PropertyCardT; className?: string }) {
+function PropertyCardBase({ p, className }: { p: PropertyCardT; className?: string }) {
   const TypeIcon = TYPE_ICONS[p.type] ?? Home;
   const { me, openAuth } = useAuth();
-  const compareIds = useCompare((s) => s.ids);
+  // boolean selector — only the toggled card re-renders, not the whole grid (P2 audit fix)
+  const isCompared = useCompare((s) => s.ids.includes(p.id));
   const toggleCompareItem = useCompare((s) => s.toggle);
-  const isCompared = compareIds.includes(p.id);
   const qc = useQueryClient();
   const favoritesQuery = useFavoriteItems();
   const [fav, setFav] = useState<boolean | null>(null);
@@ -199,3 +199,7 @@ export function PropertyCard({ p, className }: { p: PropertyCardT; className?: s
     </article>
   );
 }
+
+// memo: the grid unit for Search/Home/Favorites — parent renders with an
+// unchanged card payload skip re-render entirely (P2 audit fix)
+export const PropertyCard = memo(PropertyCardBase);

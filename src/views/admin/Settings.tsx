@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -360,16 +361,19 @@ export function SettingsSection() {
                           onChange={(e) => updateValue(k.key, e.target.value)}
                         />
                       ) : k.type === "select" ? (
-                        <select
-                          id={`st-${k.key}`}
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        <Select
                           value={current[k.key] ?? ""}
-                          onChange={(e) => updateValue(k.key, e.target.value)}
+                          onValueChange={(v) => updateValue(k.key, v)}
                         >
-                          {k.options?.map((o) => (
-                            <option key={o.value} value={o.value}>{o.label}</option>
-                          ))}
-                        </select>
+                          <SelectTrigger id={`st-${k.key}`} className="text-xs w-full">
+                            <SelectValue placeholder={k.label} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {k.options?.map((o) => (
+                              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       ) : (
                         <Input
                           id={`st-${k.key}`} className="text-xs"

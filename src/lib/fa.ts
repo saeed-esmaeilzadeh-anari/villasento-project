@@ -6,6 +6,18 @@ export function faNum(input: string | number): string {
   return String(input).replace(/\d/g, (d) => FA_DIGITS[Number(d)]);
 }
 
+/** Persian (۰-۹) and Arabic (٠-٩) digits → Latin digits (L3 audit fix — single source) */
+export function faDigitsToEn(s: string): string {
+  return String(s ?? "")
+    .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
+    .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
+}
+
+/** tel: href from a support-phone string that may contain Persian digits */
+export function telHref(phone: string): string {
+  return `tel:${faDigitsToEn(phone)}`;
+}
+
 export function money(n: number): string {
   return faNum(Math.round(n).toLocaleString("en-US").replace(/,/g, "٬"));
 }
@@ -209,11 +221,11 @@ export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
 };
 
 export const TRANSACTION_TYPE_COLORS: Record<string, string> = {
-  SALE: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  RAHN: "bg-amber-100 text-amber-800 border-amber-200",
-  RAHN_RENT: "bg-teal-100 text-teal-800 border-teal-200",
-  RENT: "bg-stone-100 text-stone-700 border-stone-200",
-  STAY: "bg-sky-100 text-sky-800 border-sky-200",
+  SALE: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900",
+  RAHN: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
+  RAHN_RENT: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-900",
+  RENT: "bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800/60 dark:text-stone-300 dark:border-stone-700",
+  STAY: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-900",
 };
 
 export const PROPERTY_TYPE_LABELS: Record<string, string> = {
@@ -245,13 +257,13 @@ export const LISTING_STATUS_LABELS: Record<string, string> = {
 };
 
 export const LISTING_STATUS_COLORS: Record<string, string> = {
-  DRAFT: "bg-stone-100 text-stone-700 border-stone-200",
-  PENDING: "bg-amber-100 text-amber-800 border-amber-200",
-  APPROVED: "bg-teal-100 text-teal-800 border-teal-200",
-  PUBLISHED: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  REJECTED: "bg-red-100 text-red-700 border-red-200",
-  EXPIRED: "bg-orange-100 text-orange-800 border-orange-200",
-  ARCHIVED: "bg-stone-100 text-stone-500 border-stone-200",
+  DRAFT: "bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800/60 dark:text-stone-300 dark:border-stone-700",
+  PENDING: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
+  APPROVED: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-900",
+  PUBLISHED: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900",
+  REJECTED: "bg-red-100 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900",
+  EXPIRED: "bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-900",
+  ARCHIVED: "bg-stone-100 text-stone-500 border-stone-200 dark:bg-stone-800/60 dark:text-stone-400 dark:border-stone-700",
 };
 
 export const VISIT_STATUS_LABELS: Record<string, string> = {
@@ -262,10 +274,10 @@ export const VISIT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const VISIT_STATUS_COLORS: Record<string, string> = {
-  NEW: "bg-amber-100 text-amber-800 border-amber-200",
-  IN_PROGRESS: "bg-teal-100 text-teal-800 border-teal-200",
-  DONE: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  CANCELLED: "bg-stone-100 text-stone-500 border-stone-200",
+  NEW: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
+  IN_PROGRESS: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-900",
+  DONE: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900",
+  CANCELLED: "bg-stone-100 text-stone-500 border-stone-200 dark:bg-stone-800/60 dark:text-stone-400 dark:border-stone-700",
 };
 
 export const MSG_STATUS_LABELS: Record<string, string> = VISIT_STATUS_LABELS;
@@ -291,7 +303,7 @@ export const REPORT_REASONS = [
   "تصاویر با ملک مطابقت ندارد",
   "اطلاعات تماس اشتباه است",
   "آگهی تکراری است",
-  "مشتبه دیگر",
+  "مشکل دیگر",
 ];
 
 export function pluralRooms(n: number): string {

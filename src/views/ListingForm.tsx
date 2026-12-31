@@ -1075,7 +1075,7 @@ export function ListingForm({ editId }: { editId?: string }) {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); }}
               role="button" tabIndex={0}
-              onKeyDown={(e) => { if (e.key === "Enter") fileRef.current?.click(); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
               aria-label="بارگذاری تصاویر"
             >
               <ImagePlus className="h-10 w-10 mx-auto text-primary/60" />

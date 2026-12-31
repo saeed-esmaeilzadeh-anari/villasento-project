@@ -25,6 +25,7 @@ const VERTEX_CLASS = "vs-boundary-vertex";
 const MAX_UNDO_STEPS = 30;
 
 type VertexEntry = { marker: any; el: HTMLDivElement; index: number };
+type BoundaryHistoryEntry = { points: LatLng[]; appendOrder: boolean };
 
 function samePoints(a: LatLng[], b: LatLng[]): boolean {
   return a.length === b.length && a.every((point, index) =>
@@ -51,12 +52,14 @@ function validatePoints(points: LatLng[]) {
  * When adding a vertex to an existing polygon, insert it after the screen-space
  * nearest edge instead of blindly appending it to the end of the ring.
  */
-function nearestInsertionIndex(map: MLMap, point: LatLng, vertices: LatLng[]): number {
+const MAX_EDGE_INSERT_DISTANCE_PX = 28;
+
+function nearestInsertionIndex(map: MLMap, point: LatLng, vertices: LatLng[]): number | null {
   if (vertices.length < 3) return vertices.length;
 
   const p = map.project([point.lng, point.lat]);
-  let bestDistance = Number.POSITIVE_INFINITY;
-  let bestIndex = vertices.length;
+  let bestDistanceSquared = Number.POSITIVE_INFINITY;
+  let bestIndex: number | null = null;
 
   for (let index = 0; index < vertices.length; index += 1) {
     const a = map.project([vertices[index].lng, vertices[index].lat]);
@@ -70,15 +73,15 @@ function nearestInsertionIndex(map: MLMap, point: LatLng, vertices: LatLng[]): n
       : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared));
     const closestX = a.x + t * dx;
     const closestY = a.y + t * dy;
-    const distance = (p.x - closestX) ** 2 + (p.y - closestY) ** 2;
+    const distanceSquared = (p.x - closestX) ** 2 + (p.y - closestY) ** 2;
 
-    if (distance < bestDistance) {
-      bestDistance = distance;
+    if (distanceSquared < bestDistanceSquared) {
+      bestDistanceSquared = distanceSquared;
       bestIndex = index + 1;
     }
   }
 
-  return bestIndex;
+  return bestDistanceSquared <= MAX_EDGE_INSERT_DISTANCE_PX ** 2 ? bestIndex : null;
 }
 
 export function MapBoundaryEditor({
@@ -101,9 +104,11 @@ export function MapBoundaryEditor({
   const apiRef = useRef<MapLibreApi | null>(null);
   const pointsRef = useRef<LatLng[]>(initialPoints);
   const verticesRef = useRef<Map<number, VertexEntry>>(new Map());
-  const historyRef = useRef<LatLng[][]>([]);
+  const historyRef = useRef<BoundaryHistoryEntry[]>([]);
   const onChangeRef = useRef(onChange);
   const drawingRef = useRef(initialDrawing);
+  // Preserve click order for a new polygon; insert edits into the nearest edge.
+  const appendOrderRef = useRef(initialDrawing);
 
   const [pointCount, setPointCount] = useState(initialPoints.length);
   const [historyCount, setHistoryCount] = useState(0);

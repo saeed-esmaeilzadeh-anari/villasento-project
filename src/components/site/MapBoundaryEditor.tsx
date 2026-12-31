@@ -120,6 +120,18 @@ export function MapBoundaryEditor({
   );
   const [drawing, setDrawing] = useState(initialDrawing);
   const [ready, setReady] = useState(false);
+  const [mapLoadTimedOut, setMapLoadTimedOut] = useState(false);
+
+  // A failed style/provider chain used to leave this editor looking interactive
+  // while its click handler had never been attached. Make the failure visible.
+  useEffect(() => {
+    if (ready) {
+      setMapLoadTimedOut(false);
+      return;
+    }
+    const timeoutId = window.setTimeout(() => setMapLoadTimedOut(true), 12000);
+    return () => window.clearTimeout(timeoutId);
+  }, [ready]);
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
@@ -402,9 +414,24 @@ export function MapBoundaryEditor({
         onReady={handleReady}
         zoom={15}
         center={center}
+        interactive={true}
+        showControls={false}
         className="absolute inset-0"
         ariaLabel="ترسیم حدود تقریبی زمین روی نقشه"
       />
+
+      {!ready && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute inset-x-3 top-1/2 z-[350] -translate-y-1/2 rounded-xl bg-background/95 px-4 py-3 text-center text-xs font-semibold text-foreground shadow-lg"
+          dir="rtl"
+        >
+          {mapLoadTimedOut
+            ? "نقشه بارگذاری نشد؛ اتصال اینترنت و دسترسی مرورگر به سرویس نقشه را بررسی کنید و صفحه را دوباره بارگذاری کنید."
+            : "در حال آماده‌سازی نقشه برای ترسیم محدوده…"}
+        </div>
+      )}
 
       <div className="absolute left-2 top-2 z-[500] flex max-w-[calc(100%-3.5rem)] flex-wrap items-center gap-1.5" dir="rtl">
         {drawing ? (

@@ -79,6 +79,7 @@ assert.match(propertyView, /const propertyCoordinates: \[number, number\] \| nul
 assert.match(propertyView, /p\?\.lat != null && p\?\.lng != null && Number\.isFinite\(p\.lat\) && Number\.isFinite\(p\.lng\)/);
 assert.match(propertyView, /const boundaryCenter: \[number, number\] \| null/);
 assert.match(propertyView, /center=\{mapCenter\}/);
+assert.match(propertyView, /const mapCenter = propertyCoordinates \?\? boundaryCenter/);
 assert.match(stayDetailView, /d\.lat != null && d\.lng != null/);
 assert.match(stayDetailMap, /center=\{\[lat, lng\]\}/);
 assert.match(stayDetailMap, /setLngLat\(\[lng, lat\]\)/);

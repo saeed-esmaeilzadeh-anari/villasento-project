@@ -58,7 +58,7 @@ assert.deepEqual(Object.values(OPENFREEMAP_STYLE_URLS).sort(), [
   "https://tiles.openfreemap.org/styles/liberty",
   "https://tiles.openfreemap.org/styles/positron",
 ]);
-assert.equal(MAP_DEFAULT_LIGHT_STYLE, OPENFREEMAP_STYLE_URLS.positron);
+assert.equal(MAP_DEFAULT_LIGHT_STYLE, OPENFREEMAP_STYLE_URLS.bright);
 assert.equal(MAP_DEFAULT_DARK_STYLE, OPENFREEMAP_STYLE_URLS.dark);
 
 assert.equal(resolveStyleForTheme("light"), MAP_DEFAULT_LIGHT_STYLE);
@@ -116,9 +116,11 @@ class FakeSatelliteMap {
   layers = [{ id: "background", type: "background" }, { id: "vs-stays-pin", type: "symbol" }];
   images = new Map();
   glyphs = null;
+  failSourceId = null;
   getSource(id) { return this.sources.get(id); }
   addSource(id, source) {
     assert.equal(this.sources.has(id), false, `duplicate source: ${id}`);
+    if (id === this.failSourceId) throw new Error("simulated optional vector source failure");
     this.sources.set(id, source);
   }
   getLayer(id) { return this.layers.find((layer) => layer.id === id); }
@@ -191,6 +193,22 @@ try {
   for (const id of expectedSatelliteLayers) {
     assert.equal(concurrentMap.getLayer(id).layout.visibility, "visible");
   }
+
+  // Satellite imagery must still turn on when decorative images or optional
+  // vector-label sources fail (for example because a remote asset is blocked).
+  class BrokenImage {
+    async decode() { throw new Error("simulated blocked data URI"); }
+  }
+  globalThis.Image = BrokenImage;
+  const iconFailureMap = new FakeSatelliteMap();
+  await assert.doesNotReject(() => setSatellite(iconFailureMap, true));
+  assert.equal(iconFailureMap.getLayer("vs-sat").layout.visibility, "visible", "imagery remains visible when decorative icons fail");
+
+  const labelsFailureMap = new FakeSatelliteMap();
+  labelsFailureMap.failSourceId = "vs-sat-omt";
+  await assert.doesNotReject(() => setSatellite(labelsFailureMap, true));
+  assert.ok(labelsFailureMap.getSource("vs-sat"), "critical satellite imagery source is created");
+  assert.equal(labelsFailureMap.getLayer("vs-sat").layout.visibility, "visible", "imagery remains visible when optional labels fail");
 } finally {
   if (originalImage === undefined) delete globalThis.Image;
   else globalThis.Image = originalImage;
@@ -292,7 +310,8 @@ assert.match(engine, /setRTLTextPlugin/);
 assert.ok(!engine.includes("chain.unshift(chain.pop()!)"), "the OSM raster fallback must not be promoted ahead of OpenFreeMap");
 assert.ok(mapControls.includes("await applySatellite(map, next)"), "satellite state changes only after successful layer application");
 assert.ok(mapControls.includes("disabled={!map || satelliteLoading}"), "prevent overlapping satellite toggle requests");
-assert.ok(satelliteSource.includes("await loadIcons(map)"), "satellite POI icons are restored whenever satellite mode is enabled");
+assert.ok(satelliteSource.includes("await loadIcons(map)"), "satellite POI icons are restored whenever labels are available");
+assert.ok(satelliteSource.includes('map.setLayoutProperty("vs-sat", "visibility", "visible")'), "satellite imagery is activated before optional labels");
 assert.ok(satelliteSource.includes("map.moveLayer(id, before)"), "satellite labels remain below VillaSento overlays");
 assert.match(engine, /map=\{mapInstance\}/, "controls must receive a state-backed map instance");
 assert.doesNotMatch(engine, /map=\{mapRef\.current\}/, "render must not read the mutable map ref");

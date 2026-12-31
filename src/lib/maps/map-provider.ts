@@ -25,7 +25,8 @@ export const OPENFREEMAP_STYLE_URLS = {
 
 export type OpenFreeMapStyleId = keyof typeof OPENFREEMAP_STYLE_URLS;
 
-export const MAP_DEFAULT_LIGHT_STYLE: string = OPENFREEMAP_STYLE_URLS.positron;
+/** Bright is the full-color street basemap; Positron is intentionally monochrome. */
+export const MAP_DEFAULT_LIGHT_STYLE: string = OPENFREEMAP_STYLE_URLS.bright;
 export const MAP_DEFAULT_DARK_STYLE: string = OPENFREEMAP_STYLE_URLS.dark;
 
 /**

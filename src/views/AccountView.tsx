@@ -12,7 +12,7 @@ import {
 } from "@/lib/fa";
 import { PropertyCard } from "@/components/site/PropertyCard";
 import { useFavoriteItems } from "@/lib/favorites";
-import { PropertyStatusBadge, EmptyState, StatCard } from "@/components/site/misc";
+import { PropertyStatusBadge, EmptyState, ErrorState, StatCard } from "@/components/site/misc";
 import { BookingsTab } from "@/views/BookingsTab";
 import { WalletTab } from "@/views/WalletTab";
 import { Button } from "@/components/ui/button";
@@ -148,16 +148,21 @@ export function AccountView({ tab: tabProp }: { tab?: string }) {
 
 // ───────────────── Overview ─────────────────
 function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => void }) {
-  const { data: listings } = useQuery({
+  // loading/error states kept explicit — fake «۰» stats during load or after
+  // an API failure would read as «my listings were deleted» (C2 audit fix)
+  const listingsQ = useQuery({
     queryKey: ["my-listings"],
     queryFn: () => api.get<{ items: MyListing[] }>("/api/me/listings"),
   });
-  const { data: notif } = useQuery({
+  const notifQ = useQuery({
     queryKey: ["notifications", me.id],
     queryFn: () => api.get<{ items: { id: string; title: string; body: string; createdAt: string; link?: string | null }[]; unread: number }>("/api/notifications"),
   });
+  const { data: listings } = listingsQ;
+  const { data: notif } = notifQ;
 
   const items = listings?.items ?? [];
+  const statsKnown = listingsQ.isSuccess;
   const totalViews = items.reduce((a, b) => a + b.viewCount, 0);
   const totalClicks = items.reduce((a, b) => a + (b.contactClicks ?? 0), 0);
   const avgScore = items.length ? Math.round(items.reduce((a, b) => a + (b.score?.score ?? 0), 0) / items.length) : 0;
@@ -166,14 +171,26 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
 
   return (
     <div className="vs-account-overview space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        <StatCard title="آگهی‌های من" value={items.length} icon={<ListChecks className="h-5 w-5" />} tone="primary" />
-        <StatCard title="منتشرشده" value={published} icon={<Eye className="h-5 w-5" />} />
-        <StatCard title="در انتظار تأیید" value={pending} icon={<Clock3 className="h-5 w-5" />} tone="warning" />
-        <StatCard title="مجموع بازدید" value={totalViews} icon={<Eye className="h-5 w-5" />} />
-        <StatCard title="کلیک تماس" value={totalClicks} icon={<PhoneCall className="h-5 w-5" />} hint="از شماره‌ها و پیام‌ها" />
-        <StatCard title="میانگین تکمیل آگهی" value={`${faNum(avgScore)}٪`} icon={<ShieldCheck className="h-5 w-5" />} hint={avgScore < 80 ? "آگهی‌های کامل‌تر بیشتر دیده می‌شوند" : "عالی"} />
-      </div>
+      {listingsQ.isError && !listings ? (
+        <ErrorState
+          title="آمار آگهی‌های شما بارگیری نشد"
+          desc="در دریافت فهرست آگهی‌ها مشکلی پیش آمد. دوباره تلاش کنید."
+          onRetry={() => void listingsQ.refetch()}
+        />
+      ) : !statsKnown ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3" role="status" aria-label="در حال دریافت آمار آگهی‌ها">
+          {[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <StatCard title="آگهی‌های من" value={items.length} icon={<ListChecks className="h-5 w-5" />} tone="primary" />
+          <StatCard title="منتشرشده" value={published} icon={<Eye className="h-5 w-5" />} />
+          <StatCard title="در انتظار تأیید" value={pending} icon={<Clock3 className="h-5 w-5" />} tone="warning" />
+          <StatCard title="مجموع بازدید" value={totalViews} icon={<Eye className="h-5 w-5" />} />
+          <StatCard title="کلیک تماس" value={totalClicks} icon={<PhoneCall className="h-5 w-5" />} hint="از شماره‌ها و پیام‌ها" />
+          <StatCard title="میانگین تکمیل آگهی" value={`${faNum(avgScore)}٪`} icon={<ShieldCheck className="h-5 w-5" />} hint={avgScore < 80 ? "آگهی‌های کامل‌تر بیشتر دیده می‌شوند" : "عالی"} />
+        </div>
+      )}
 
       <RecentlyViewed />
 
@@ -183,7 +200,11 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
             <h3 className="font-black text-sm">آخرین آگهی‌ها</h3>
             <button className="text-xs text-primary hover:underline" onClick={() => onGo("listings")}>مشاهده همه</button>
           </div>
-          {items.length === 0 ? (
+          {listingsQ.isError && !listings ? (
+            <ErrorState compact title="دریافت آگهی‌ها ناموفق بود" onRetry={() => void listingsQ.refetch()} />
+          ) : listingsQ.isLoading ? (
+            <div className="space-y-2.5">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
+          ) : items.length === 0 ? (
             <EmptyState icon={<ListChecks className="h-8 w-8" />} title="هنوز آگهی ندارید" action={<Button size="sm" asChild><Link to="/new-listing">ثبت اولین آگهی</Link></Button>} />
           ) : (
             <div className="space-y-2.5">
@@ -205,7 +226,11 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
 
         <div className="rounded-2xl border bg-card p-5">
           <div className="font-black text-sm mb-3">اعلان‌های اخیر</div>
-          {(notif?.items ?? []).length === 0 ? (
+          {notifQ.isError && !notif ? (
+            <ErrorState compact title="دریافت اعلان‌ها ناموفق بود" onRetry={() => void notifQ.refetch()} />
+          ) : notifQ.isLoading ? (
+            <div className="space-y-2.5">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 rounded-xl" />)}</div>
+          ) : (notif?.items ?? []).length === 0 ? (
             <EmptyState icon={<Bell className="h-8 w-8" />} title="اعلانی ندارید" />
           ) : (
             <div className="space-y-2.5">
@@ -499,6 +524,44 @@ function VerificationRequestDialog({ target, onClose }: { target: { id: string; 
 }
 
 // ───────────────── Visits ─────────────────
+/** Module-scope card (was defined inside VisitsTab's render → full remount on
+ *  every parent state change, losing keyboard focus — P5 audit fix). */
+function VisitCard({ v, isIncoming, onDetail, onStatus, statusPending }: {
+  v: VisitT; isIncoming?: boolean;
+  onDetail: (v: VisitT) => void;
+  onStatus: (p: { id: string; status: string }) => void;
+  statusPending: boolean;
+}) {
+  return (
+    <div className="rounded-2xl border bg-card p-4 flex items-center gap-3">
+      <span className="w-16 h-14 rounded-lg bg-muted overflow-hidden shrink-0">
+        {v.property.image && <img src={v.property.image} alt={v.property.title} className="h-full w-full object-cover" />}
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Badge className={cn("border text-[10px]", VISIT_STATUS_COLORS[v.status])}>{VISIT_STATUS_LABELS[v.status] ?? v.statusLabel}</Badge>
+          <span className="text-[10px] text-muted-foreground">کد: {v.code}</span>
+        </div>
+        <Link to={`/property/${v.property.id}`} className="text-xs font-bold line-clamp-1 mt-1 block hover:text-primary">{v.property.title}</Link>
+        <div className="text-[11px] text-muted-foreground mt-1 flex flex-wrap gap-x-3">
+          <span>{isIncoming ? `متقاضی: ${v.name} · ${faNum(v.phone)}` : `کد رهگیری: ${v.code}`}</span>
+          {v.preferredAt && <span className="flex items-center gap-1"><CalendarClock className="h-3 w-3" /> {faDateTime(v.preferredAt)}</span>}
+          <span>ثبت: {faDateTime(v.createdAt)}</span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5 shrink-0">
+        <Button size="sm" variant="ghost" onClick={() => onDetail(v)}>جزئیات</Button>
+        {isIncoming && v.status === "NEW" && (
+          <Button size="sm" variant="secondary" disabled={statusPending} onClick={() => onStatus({ id: v.id, status: "IN_PROGRESS" })}>شروع پیگیری</Button>
+        )}
+        {isIncoming && v.status === "IN_PROGRESS" && (
+          <Button size="sm" disabled={statusPending} onClick={() => onStatus({ id: v.id, status: "DONE" })}>انجام شد</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function VisitsTab() {
   const qc = useQueryClient();
   const [detail, setDetail] = useState<VisitT | null>(null);
@@ -521,56 +584,37 @@ function VisitsTab() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const VisitCard = ({ v, isIncoming }: { v: VisitT; isIncoming?: boolean }) => (
-    <div className="rounded-2xl border bg-card p-4 flex items-center gap-3">
-      <span className="w-16 h-14 rounded-lg bg-muted overflow-hidden shrink-0">
-        {v.property.image && <img src={v.property.image} alt={v.property.title} className="h-full w-full object-cover" />}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Badge className={cn("border text-[10px]", VISIT_STATUS_COLORS[v.status])}>{VISIT_STATUS_LABELS[v.status] ?? v.statusLabel}</Badge>
-          <span className="text-[10px] text-muted-foreground">کد: {v.code}</span>
-        </div>
-        <Link to={`/property/${v.property.id}`} className="text-xs font-bold line-clamp-1 mt-1 block hover:text-primary">{v.property.title}</Link>
-        <div className="text-[11px] text-muted-foreground mt-1 flex flex-wrap gap-x-3">
-          <span>{isIncoming ? `متقاضی: ${v.name} · ${faNum(v.phone)}` : `کد رهگیری: ${v.code}`}</span>
-          {v.preferredAt && <span className="flex items-center gap-1"><CalendarClock className="h-3 w-3" /> {faDateTime(v.preferredAt)}</span>}
-          <span>ثبت: {faDateTime(v.createdAt)}</span>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1.5 shrink-0">
-        <Button size="sm" variant="ghost" onClick={() => setDetail(v)}>جزئیات</Button>
-        {isIncoming && v.status === "NEW" && (
-          <Button size="sm" variant="secondary" disabled={statusM.isPending} onClick={() => statusM.mutate({ id: v.id, status: "IN_PROGRESS" })}>شروع پیگیری</Button>
-        )}
-        {isIncoming && v.status === "IN_PROGRESS" && (
-          <Button size="sm" disabled={statusM.isPending} onClick={() => statusM.mutate({ id: v.id, status: "DONE" })}>انجام شد</Button>
-        )}
-      </div>
-    </div>
-  );
-
   const hasIncoming = (incoming.data?.items.length ?? 0) > 0;
 
   return (
     <div className="space-y-6">
-      {hasIncoming && (
+      {(hasIncoming || incoming.isError) && (
         <section>
           <h3 className="font-black text-sm mb-3">درخواست‌های دریافتی برای املاک من</h3>
-          <div className="space-y-3">
-            {incoming.data!.items.map((v) => <VisitCard key={v.id} v={v} isIncoming />)}
-          </div>
+          {incoming.isError && !incoming.data ? (
+            <ErrorState compact title="دریافت درخواست‌های دریافتی ناموفق بود" onRetry={() => void incoming.refetch()} />
+          ) : (
+            <div className="space-y-3">
+              {incoming.data!.items.map((v) => (
+                <VisitCard key={v.id} v={v} isIncoming onDetail={setDetail} onStatus={(p) => statusM.mutate(p)} statusPending={statusM.isPending} />
+              ))}
+            </div>
+          )}
         </section>
       )}
       <section>
         <h3 className="font-black text-sm mb-3">درخواست‌های من</h3>
-        {mine.isLoading ? (
+        {mine.isError && !mine.data ? (
+          <ErrorState title="درخواست‌های بازدید شما بارگیری نشد" onRetry={() => void mine.refetch()} />
+        ) : mine.isLoading ? (
           <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
         ) : (mine.data?.items.length ?? 0) === 0 ? (
           <EmptyState icon={<CalendarClock className="h-10 w-10" />} title="درخواست بازدیدی ثبت نکرده‌اید" desc="در صفحه هر ملک دکمه «درخواست بازدید» را بزنید." />
         ) : (
           <div className="space-y-3">
-            {mine.data!.items.map((v) => <VisitCard key={v.id} v={v} />)}
+            {mine.data!.items.map((v) => (
+              <VisitCard key={v.id} v={v} onDetail={setDetail} onStatus={(p) => statusM.mutate(p)} statusPending={statusM.isPending} />
+            ))}
           </div>
         )}
       </section>
@@ -614,10 +658,11 @@ function VisitsTab() {
 
 // ───────────────── Messages ─────────────────
 function MessagesTab() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["conversations"],
     queryFn: () => api.get<{ items: { id: string; property: { id: string; title: string; image: string | null }; other: { id: string; name: string; phone: string }; lastMessage: { text: string; createdAt: string; senderId: string } | null; lastMessageAt: string }[] }>("/api/messages"),
   });
+  if (isError && !data) return <ErrorState title="گفت‌وگوها بارگیری نشدند" onRetry={() => void refetch()} />;
   if (isLoading) return <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>;
   const items = data?.items ?? [];
   if (!items.length) {
@@ -648,7 +693,7 @@ function MessagesTab() {
 export function ConversationView({ id }: { id: string }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["conversation", id],
     queryFn: () => api.get<{ conversation: { id: string; propertyId: string }; messages: { id: string; text: string; senderId: string; createdAt: string }[] }>(`/api/messages/${id}`),
     refetchInterval: 8000,
@@ -662,6 +707,7 @@ export function ConversationView({ id }: { id: string }) {
 
   useSeo({ title: "گفت‌وگو | ویلاسنتو", noIndex: true });
 
+  if (isError && !data) return <div className="max-w-2xl mx-auto px-4 py-10"><ErrorState title="گفت‌وگو بارگیری نشد" onRetry={() => void refetch()} /></div>;
   if (isLoading) return <div className="max-w-2xl mx-auto px-4 py-10"><Skeleton className="h-64 rounded-2xl" /></div>;
 
   return (
@@ -721,7 +767,7 @@ function FavoritesTab() { navigate("/favorites"); return null; }
 
 // ───────────────── Activity ─────────────────
 function ActivityTab() {
-  const { data } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["my-activity"],
     queryFn: () => api.get<{ items: { id: string; action: string; entity: string; entityId: string | null; createdAt: string; meta: string | null }[] }>("/api/me/activity"),
   });
@@ -737,7 +783,11 @@ function ActivityTab() {
   };
   return (
     <div className="rounded-2xl border bg-card divide-y">
-      {(data?.items ?? []).length === 0 ? (
+      {isError && !data ? (
+        <ErrorState title="فعالیت‌های اخیر بارگیری نشد" onRetry={() => void refetch()} />
+      ) : isLoading ? (
+        <div role="status" aria-label="در حال دریافت فعالیت‌ها" className="space-y-1">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
+      ) : (data?.items ?? []).length === 0 ? (
         <EmptyState icon={<History className="h-10 w-10" />} title="فعالیتی ثبت نشده" />
       ) : (
         data!.items.map((a) => (

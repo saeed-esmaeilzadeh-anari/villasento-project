@@ -214,7 +214,10 @@ export function MapBoundaryEditor({
   }, [syncSource]);
 
   const remember = useCallback(() => {
-    historyRef.current.push(pointsRef.current.map((point) => ({ ...point })));
+    historyRef.current.push({
+      points: pointsRef.current.map((point) => ({ ...point })),
+      appendOrder: appendOrderRef.current,
+    });
     if (historyRef.current.length > MAX_UNDO_STEPS) historyRef.current.shift();
     setHistoryCount(historyRef.current.length);
   }, []);
@@ -301,9 +304,17 @@ export function MapBoundaryEditor({
       if (!drawingRef.current) return;
       if (pointsRef.current.length >= BOUNDARY_LIMITS.maxRingPositions - 1) return;
 
-      remember();
       const point = { lat: event.lngLat.lat, lng: event.lngLat.lng };
-      const insertionIndex = nearestInsertionIndex(map, point, pointsRef.current);
+      const insertionIndex = appendOrderRef.current
+        ? pointsRef.current.length
+        : nearestInsertionIndex(map, point, pointsRef.current);
+
+      if (insertionIndex == null) {
+        setValidationError("برای افزودن گوشه، نزدیک یکی از ضلع‌های زمین کلیک کنید.");
+        return;
+      }
+
+      remember();
       pointsRef.current.splice(insertionIndex, 0, point);
       commit();
       rebuildVertices(api);
@@ -321,6 +332,7 @@ export function MapBoundaryEditor({
     if (samePoints(pointsRef.current, incoming)) return;
 
     pointsRef.current = incoming;
+    appendOrderRef.current = incoming.length < 3;
     historyRef.current = [];
     setHistoryCount(0);
     setPointCount(incoming.length);
@@ -348,6 +360,7 @@ export function MapBoundaryEditor({
       return;
     }
     setValidationError(null);
+    appendOrderRef.current = false;
     setDrawingMode(false);
   };
 
@@ -359,7 +372,8 @@ export function MapBoundaryEditor({
   const undoLastChange = () => {
     const previous = historyRef.current.pop();
     if (!previous) return;
-    pointsRef.current = previous.map((point) => ({ ...point }));
+    pointsRef.current = previous.points.map((point) => ({ ...point }));
+    appendOrderRef.current = previous.appendOrder;
     setHistoryCount(historyRef.current.length);
     commit();
     const api = apiRef.current;
@@ -370,6 +384,7 @@ export function MapBoundaryEditor({
     if (pointsRef.current.length === 0) return;
     remember();
     pointsRef.current = [];
+    appendOrderRef.current = true;
     commit();
     const api = apiRef.current;
     if (api) rebuildVertices(api);

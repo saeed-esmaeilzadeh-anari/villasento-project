@@ -26,11 +26,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   LayoutDashboard, ListChecks, Heart, CalendarClock, MessagesSquare, Bell, Building2, Target, BookmarkPlus, Trash2 as TrashIcon, Handshake as HandshakeIcon, Gift, Mail,
   History, UserRound, PlusCircle, Eye, Trash2, Send, RefreshCcw, Pencil,
-  KeyRound, Loader2, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
+  KeyRound, ShieldAlert, Clock3, MapPin, ChevronLeft, Smartphone, Receipt,
   ShieldCheck, PhoneCall, FileDown, BadgeCheck, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type MyListing = {
   id: string; code: string; title: string; typeLabel: string; ttLabel: string; transactionType: string;
@@ -203,7 +204,7 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
           {listingsQ.isError && !listings ? (
             <ErrorState compact title="دریافت آگهی‌ها ناموفق بود" onRetry={() => void listingsQ.refetch()} />
           ) : listingsQ.isLoading ? (
-            <div className="space-y-2.5">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
+            <SkeletonList count={3} className="space-y-2.5" itemClassName="h-14 rounded-xl" />
           ) : items.length === 0 ? (
             <EmptyState icon={<ListChecks className="h-8 w-8" />} title="هنوز آگهی ندارید" action={<Button size="sm" asChild><Link to="/new-listing">ثبت اولین آگهی</Link></Button>} />
           ) : (
@@ -229,7 +230,7 @@ function OverviewTab({ me, onGo }: { me: NonNullable<Me>; onGo: (t: string) => v
           {notifQ.isError && !notif ? (
             <ErrorState compact title="دریافت اعلان‌ها ناموفق بود" onRetry={() => void notifQ.refetch()} />
           ) : notifQ.isLoading ? (
-            <div className="space-y-2.5">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 rounded-xl" />)}</div>
+            <SkeletonList count={3} className="space-y-2.5" itemClassName="h-10 rounded-xl" />
           ) : (notif?.items ?? []).length === 0 ? (
             <EmptyState icon={<Bell className="h-8 w-8" />} title="اعلانی ندارید" />
           ) : (
@@ -269,7 +270,7 @@ function RecentlyViewed() {
         <button className="text-xs text-muted-foreground hover:text-red-500 transition-colors" onClick={() => clear()}>پاک کردن</button>
       </div>
       {isLoading ? (
-        <div className="space-y-2">{[1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
+        <SkeletonList count={2} className="space-y-2" itemClassName="h-14 rounded-xl" />
       ) : (data?.items ?? []).length === 0 ? (
         <p className="text-xs text-muted-foreground py-4 text-center">آگهی‌های بازدیدشده دیگر در دسترس نیستند</p>
       ) : (
@@ -322,7 +323,7 @@ function ListingsTab() {
   });
 
   if (isLoading) {
-    return <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>;
+    return <SkeletonList count={3} className="space-y-3" itemClassName="h-28 rounded-2xl" />;
   }
 
   const items = data?.items ?? [];
@@ -511,8 +512,8 @@ function VerificationRequestDialog({ target, onClose }: { target: { id: string; 
             اعتبارسنجی توسط کارشناسان ویلاسنتو انجام می‌شود و صرفاً نشان‌دهنده بررسی واقعی است؛ به‌معنای ضمانت قانونی نیست.
           </p>
           <div className="flex gap-2">
-            <Button disabled={m.isPending} onClick={() => m.mutate()}>
-              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            <Button loading={m.isPending} disabled={m.isPending} onClick={() => m.mutate()}>
+              <Send className="h-4 w-4" />
               ثبت درخواست
             </Button>
             <Button variant="outline" onClick={onClose}>انصراف</Button>
@@ -607,7 +608,7 @@ function VisitsTab() {
         {mine.isError && !mine.data ? (
           <ErrorState title="درخواست‌های بازدید شما بارگیری نشد" onRetry={() => void mine.refetch()} />
         ) : mine.isLoading ? (
-          <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
+          <SkeletonList count={2} className="space-y-3" itemClassName="h-20 rounded-2xl" />
         ) : (mine.data?.items.length ?? 0) === 0 ? (
           <EmptyState icon={<CalendarClock className="h-10 w-10" />} title="درخواست بازدیدی ثبت نکرده‌اید" desc="در صفحه هر ملک دکمه «درخواست بازدید» را بزنید." />
         ) : (
@@ -663,7 +664,7 @@ function MessagesTab() {
     queryFn: () => api.get<{ items: { id: string; property: { id: string; title: string; image: string | null }; other: { id: string; name: string; phone: string }; lastMessage: { text: string; createdAt: string; senderId: string } | null; lastMessageAt: string }[] }>("/api/messages"),
   });
   if (isError && !data) return <ErrorState title="گفت‌وگوها بارگیری نشدند" onRetry={() => void refetch()} />;
-  if (isLoading) return <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>;
+  if (isLoading) return <SkeletonList count={2} className="space-y-3" itemClassName="h-20 rounded-2xl" />;
   const items = data?.items ?? [];
   if (!items.length) {
     return <EmptyState icon={<MessagesSquare className="h-10 w-10" />} title="گفت‌وگویی ندارید" desc="با دکمه «ارسال پیام» در صفحه هر ملک، گفت‌وگو را شروع کنید." />;
@@ -708,7 +709,7 @@ export function ConversationView({ id }: { id: string }) {
   useSeo({ title: "گفت‌وگو | ویلاسنتو", noIndex: true });
 
   if (isError && !data) return <div className="max-w-2xl mx-auto px-4 py-10"><ErrorState title="گفت‌وگو بارگیری نشد" onRetry={() => void refetch()} /></div>;
-  if (isLoading) return <div className="max-w-2xl mx-auto px-4 py-10"><Skeleton className="h-64 rounded-2xl" /></div>;
+  if (isLoading) return <SkeletonList className="max-w-2xl mx-auto px-4 py-10" itemClassName="h-64 rounded-2xl" />;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
@@ -786,7 +787,7 @@ function ActivityTab() {
       {isError && !data ? (
         <ErrorState title="فعالیت‌های اخیر بارگیری نشد" onRetry={() => void refetch()} />
       ) : isLoading ? (
-        <div role="status" aria-label="در حال دریافت فعالیت‌ها" className="space-y-1">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
+        <SkeletonList count={3} className="space-y-1" itemClassName="h-12 rounded-xl" label="در حال دریافت فعالیت‌ها…" />
       ) : (data?.items ?? []).length === 0 ? (
         <EmptyState icon={<History className="h-10 w-10" />} title="فعالیتی ثبت نشده" />
       ) : (
@@ -853,8 +854,8 @@ function ProfileTab({ me }: { me: NonNullable<Me> }) {
           <Label htmlFor="pf-nid">کد ملی</Label>
           <Input id="pf-nid" inputMode="numeric" dir="ltr" className="text-left" value={nationalId} onChange={(e) => setNationalId(e.target.value.replace(/\D/g, "").slice(0, 10))} />
         </div>
-        <Button disabled={profileM.isPending} onClick={() => profileM.mutate()}>
-          {profileM.isPending && <Loader2 className="h-4 w-4 animate-spin" />} ذخیره تغییرات
+        <Button loading={profileM.isPending} disabled={profileM.isPending} onClick={() => profileM.mutate()}>
+ذخیره تغییرات
         </Button>
       </div>
 
@@ -874,11 +875,11 @@ function ProfileTab({ me }: { me: NonNullable<Me> }) {
               <Label htmlFor="new-pw2">تکرار رمز جدید</Label>
               <Input id="new-pw2" type="password" dir="ltr" className="text-left" value={pw2} onChange={(e) => setPw2(e.target.value)} />
             </div>
-            <Button
+            <Button loading={changePwM.isPending}
               disabled={changePwM.isPending || !currentPw || newPw.length < 6 || newPw !== pw2}
               onClick={() => changePwM.mutate()}
             >
-              {changePwM.isPending && <Loader2 className="h-4 w-4 animate-spin" />} تغییر رمز عبور
+تغییر رمز عبور
             </Button>
             {newPw !== pw2 && <p className="text-xs text-red-600">تکرار رمز با رمز جدید یکسان نیست</p>}
           </>
@@ -891,8 +892,8 @@ function ProfileTab({ me }: { me: NonNullable<Me> }) {
               <Label htmlFor="set-pw">رمز عبور جدید (حداقل ۶ نویسه)</Label>
               <Input id="set-pw" type="password" dir="ltr" className="text-left" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
             </div>
-            <Button disabled={setPwM.isPending || newPw.length < 6} onClick={() => setPwM.mutate(newPw)}>
-              {setPwM.isPending && <Loader2 className="h-4 w-4 animate-spin" />} تنظیم رمز عبور
+            <Button loading={setPwM.isPending} disabled={setPwM.isPending || newPw.length < 6} onClick={() => setPwM.mutate(newPw)}>
+تنظیم رمز عبور
             </Button>
           </>
         )}

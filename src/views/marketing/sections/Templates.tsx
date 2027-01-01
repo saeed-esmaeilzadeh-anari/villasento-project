@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { EmptyState } from "@/components/site/misc";
 import { LayoutTemplate, Plus, Pencil } from "lucide-react";
 import type { TemplateRow } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 export function TemplatesSection() {
   const qc = useQueryClient();
@@ -56,7 +56,7 @@ export function TemplatesSection() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>
+        <SkeletonList count={3} className="space-y-2" itemClassName="h-24" />
       ) : !data || data.length === 0 ? (
         <EmptyState icon={<LayoutTemplate className="h-6 w-6" />} title="قالبی وجود ندارد" />
       ) : (

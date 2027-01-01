@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonList } from "@/components/loading/skeletons";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCcw, Wallet, Receipt, CheckCircle2, RotateCcw, Ban, Unlock, FlaskConical, Globe2 } from "lucide-react";
@@ -116,7 +117,7 @@ export function FinanceSection() {
       </div>}
 
       {/* E: چهار وضعیت مستقل — خطا با دکمه تلاش مجدد، هرگز به «خالی» تبدیل نمی‌شود */}
-      {query.isLoading ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/40" /> :
+      {query.isLoading ? <SkeletonList itemClassName="h-40 rounded-2xl" /> :
        query.isError ? (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
           <div className="flex items-start gap-2.5">

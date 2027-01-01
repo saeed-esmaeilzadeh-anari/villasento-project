@@ -36,7 +36,7 @@ import {
 import { EmptyState, ErrorState } from "@/components/site/misc";
 import { toast } from "sonner";
 import {
-  ChevronLeft, ChevronRight, Check, Save, Send, Loader2, ImagePlus,
+  ChevronLeft, ChevronRight, Check, Save, Send, ImagePlus,
   Star, Trash2, ArrowUp, ArrowDown, MapPin, CheckCircle2, LandPlot,
   Film, UploadCloud, RotateCcw,
 } from "lucide-react";
@@ -1289,8 +1289,8 @@ export function ListingForm({ editId }: { editId?: string }) {
 
             {editId && editStatus === "PUBLISHED" ? (
               <div className="space-y-2 pt-2">
-                <Button className="w-full sm:w-auto" disabled={busy} onClick={() => persist(false)}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                <Button loading={busy} className="w-full sm:w-auto" disabled={busy} onClick={() => persist(false)}>
+                  <Save className="h-4 w-4" />
                   ذخیره تغییرات آگهی منتشرشده
                 </Button>
                 <p className="text-[11px] text-muted-foreground">با ذخیره، تغییرات روی همین آگهی اعمال می‌شود و وضعیت انتشار آن حفظ خواهد شد.</p>
@@ -1300,8 +1300,8 @@ export function ListingForm({ editId }: { editId?: string }) {
                 <Button variant="outline" disabled={busy} onClick={() => persist(false)}>
                   <Save className="h-4 w-4" /> ذخیره پیش‌نویس / تغییرات
                 </Button>
-                <Button disabled={busy} onClick={() => persist(true)}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                <Button loading={busy} disabled={busy} onClick={() => persist(true)}>
+                  <Send className="h-4 w-4" />
                   ثبت و ارسال برای تأیید
                 </Button>
               </div>

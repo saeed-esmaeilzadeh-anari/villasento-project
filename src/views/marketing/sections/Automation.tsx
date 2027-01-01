@@ -10,17 +10,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/site/misc";
 import { Activity, Save, Zap, MoonStar } from "lucide-react";
 import type { AutomationSettings } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
+import { ErrorState } from "@/components/site/misc";
 
 export function AutomationSection({ isSuper }: { isSuper: boolean }) {
   const qc = useQueryClient();
   const [confirmRealSend, setConfirmRealSend] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["marketing-automation"],
     queryFn: () => api.get<AutomationSettings>("/api/admin/marketing?view=automation"),
   });
@@ -45,7 +46,9 @@ export function AutomationSection({ isSuper }: { isSuper: boolean }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (isLoading || !data) return <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20" />)}</div>;
+  if (!data) return isError
+    ? <ErrorState title="دریافت تنظیمات اتوماسیون ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList count={3} className="space-y-3" itemClassName="h-20" />;
 
   return (
     <div className="space-y-4">

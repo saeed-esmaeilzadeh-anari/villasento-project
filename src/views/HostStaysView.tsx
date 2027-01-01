@@ -963,8 +963,8 @@ export function HostStaysView() {
                     <Switch checked={calendarBlocked} onCheckedChange={setCalendarBlocked} />
                   </div>
                 </div>
-                <Button className="mt-4" disabled={calendarSaving || !calendarDate} onClick={() => void saveCalendarDay()}>
-                  {calendarSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} ذخیره تاریخ و قیمت
+                <Button loading={calendarSaving} className="mt-4" disabled={calendarSaving || !calendarDate} onClick={() => void saveCalendarDay()}>
+                  <Save className="h-4 w-4" /> ذخیره تاریخ و قیمت
                 </Button>
               </div>
               <div className="rounded-2xl border bg-card p-4">
@@ -1290,13 +1290,13 @@ export function HostStaysView() {
                   <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
                   {stayStep < 5
                     ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
-                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
+                    : <Button loading={saving} type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}><Save className="h-4 w-4" />{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
                 <div className="hidden sm:flex sm:w-auto sm:items-center sm:gap-2">
                   <Button type="button" variant="outline" className="min-h-11" disabled={saving || uploading} onClick={() => stayStep > 0 ? (setStayStep(stayStep - 1), setStayStepError("")) : closeStayForm()}>{stayStep > 0 ? "مرحله قبل" : "انصراف"}</Button>
                   {stayStep < 5
                     ? <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={goNextStayStep}>مرحله بعد</Button>
-                    : <Button type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
+                    : <Button loading={saving} type="button" className="min-h-11" disabled={saving || uploading} onClick={() => void saveStay()}><Save className="h-4 w-4" />{editingId ? "ذخیره تغییرات" : "ثبت اقامتگاه"}</Button>}
                 </div>
               </div>
             </div>

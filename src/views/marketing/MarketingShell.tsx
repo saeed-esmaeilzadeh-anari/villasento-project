@@ -18,7 +18,6 @@ import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import { navigate } from "@/lib/router";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, LayoutDashboard, Send, MessageSquareText, Webhook, ShieldCheck,
   Activity, ScrollText, DatabaseZap, BarChart3, ArrowRight,
@@ -33,6 +32,7 @@ import { ConsentSection } from "./sections/Consent";
 import { DeliverySection } from "./sections/Delivery";
 import { AutomationSection } from "./sections/Automation";
 import { AuditLogsSection } from "./sections/AuditLogs";
+import { BrandLoader } from "@/components/loading/BrandLoader";
 
 const SECTIONS = [
   { key: "overview", label: "نمای کلی", icon: LayoutDashboard, desc: "شاخص‌های جذب سرنخ و ارسال" },
@@ -72,7 +72,7 @@ export function MarketingDashboard({ initialSection }: { initialSection?: string
   }, [loading, me, isFullAdmin]);
 
   if (loading) {
-    return <div className="mx-auto max-w-lg px-4 py-24"><Skeleton className="h-40 rounded-2xl" /></div>;
+    return <BrandLoader label="در حال بررسی دسترسی…" />;
   }
   if (!me || !isFullAdmin) return null;
 

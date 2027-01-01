@@ -5,9 +5,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/site/misc";
 import { Webhook, KeyRound, ShieldAlert, CheckCircle2, XCircle } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type ProviderRow = { channel: string; provider: string; configured: boolean; label: string; hint: string };
 
@@ -24,7 +24,7 @@ export function ProvidersSection() {
     queryFn: () => api.get<ProviderRow[]>("/api/admin/marketing?view=providers"),
   });
 
-  if (isLoading) return <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>;
+  if (isLoading) return <SkeletonList count={4} className="grid gap-3 sm:grid-cols-2" itemClassName="h-28 rounded-2xl" />;
   if (!data || data.length === 0) return <EmptyState icon={<Webhook className="h-6 w-6" />} title="ارائه‌دهنده‌ای یافت نشد" />;
 
   return (

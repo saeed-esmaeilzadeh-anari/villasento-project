@@ -8,9 +8,9 @@ import { api } from "@/lib/api";
 import { faNum, faDateTime } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/site/misc";
 import { ChevronRight, ChevronLeft, ScrollText } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type AuditRow = { id: string; actorId: string | null; actorPhone: string | null; action: string; entity: string; entityId: string | null; meta: string | null; createdAt: string };
 
@@ -49,7 +49,7 @@ export function AuditLogsSection() {
     queryFn: () => api.get<{ items: AuditRow[]; total: number; page: number }>(`/api/admin/marketing?view=audit&page=${page}`),
   });
 
-  if (isLoading) return <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>;
+  if (isLoading) return <SkeletonList count={6} className="space-y-2" itemClassName="h-12" />;
   if (!data || data.items.length === 0) return <EmptyState icon={<ScrollText className="h-6 w-6" />} title="لاگی ثبت نشده" />;
 
   return (

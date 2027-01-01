@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/site/misc";
 import { toast } from "sonner";
-import { MapPin, PlusCircle, Search, Loader2, Pencil, Trash2, AlertTriangle, ShieldCheck, Star, ChevronLeft, ChevronRight } from "lucide-react";
+import { MapPin, PlusCircle, Search, Pencil, Trash2, AlertTriangle, ShieldCheck, Star, ChevronLeft, ChevronRight } from "lucide-react";
 
 // Load MapLibre/Neshan only after an administrator opens the location picker.
 const RegionMapPicker = dynamic(
@@ -421,8 +421,8 @@ function RegionEditDialog({ open, region, flat, onClose, onSaved }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => { setMapPickerOpen(false); setParentQuery(""); onClose(); }} disabled={busy}>انصراف</Button>
-          <Button onClick={save} disabled={busy || !form.name.trim()}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} ذخیره
+          <Button loading={busy} onClick={save} disabled={busy || !form.name.trim()}>
+ذخیره
           </Button>
         </DialogFooter>
       </DialogContent>

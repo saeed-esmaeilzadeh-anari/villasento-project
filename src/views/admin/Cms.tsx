@@ -12,11 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Plus, Pencil, Trash2, ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyStateInline } from "./Listings";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 export function CmsSection() {
   return (
@@ -73,7 +73,7 @@ function ArticlesAdmin() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
+        <SkeletonList count={2} className="space-y-3" itemClassName="h-20 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="مقاله‌ای ثبت نشده" />
       ) : (
@@ -261,7 +261,7 @@ function BannersAdmin() {
         <Button size="sm" onClick={() => setEdit({ position: "HOME_MID", isActive: true, sort: 0 })}><Plus className="h-4 w-4" /> بنر جدید</Button>
       </div>
       {isLoading ? (
-        <Skeleton className="h-24 rounded-2xl" />
+        <SkeletonList className="" itemClassName="h-24 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="بنری ثبت نشده" />
       ) : (
@@ -387,7 +387,7 @@ function FaqsAdmin() {
         <Button size="sm" onClick={() => setEdit({ isActive: true, sort: (data?.items.length ?? 0) + 1 })}><Plus className="h-4 w-4" /> سؤال جدید</Button>
       </div>
       {isLoading ? (
-        <Skeleton className="h-24 rounded-2xl" />
+        <SkeletonList className="" itemClassName="h-24 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="سؤالی ثبت نشده" />
       ) : (
@@ -474,7 +474,7 @@ function PagesAdmin() {
         <Button size="sm" onClick={() => setEdit({ isPublished: true, category: "GENERAL" })}><Plus className="h-4 w-4" /> صفحه جدید</Button>
       </div>
       {isLoading ? (
-        <Skeleton className="h-24 rounded-2xl" />
+        <SkeletonList className="" itemClassName="h-24 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="صفحه‌ای ثبت نشده" />
       ) : (

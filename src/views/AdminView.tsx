@@ -8,7 +8,6 @@ import { useAuth } from "@/lib/store";
 import { useSeo } from "@/lib/seo";
 import { faNum, faDateTime } from "@/lib/fa";
 import { StatCard, EmptyState } from "@/components/site/misc";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   LayoutDashboard, ListChecks, Users, Briefcase, CalendarClock, MessagesSquare, Headset,
@@ -38,6 +37,8 @@ import { TrustSection } from "./admin/Trust";
 import { SeoAutopilotSection } from "./admin/SeoAutopilot";
 import { GrowthEngineSection } from "./admin/GrowthEngine";
 import { FinanceSection } from "./admin/Finance";
+import { SkeletonList } from "@/components/loading/skeletons";
+import { BrandLoader } from "@/components/loading/BrandLoader";
 
 const SECTIONS = [
   { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -88,7 +89,7 @@ export function AdminView({ section }: { section?: string }) {
   }, [loading, me]);
 
   if (!me || !["ADMIN", "SUPER_ADMIN", "AGENT"].includes(me.role)) {
-    return <div className="mx-auto max-w-lg px-4 py-24"><Skeleton className="h-40 rounded-2xl" /></div>;
+    return <BrandLoader label="در حال بررسی دسترسی…" />;
   }
 
   return (
@@ -324,7 +325,7 @@ function Dashboard() {
     <div className="vs-admin-overview space-y-6">
       {/* KPI cards — چهار وضعیت مستقل: Loading / Success / Empty / Error */}
       {overview.isLoading ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>
+        <SkeletonList count={8} className="grid grid-cols-2 md:grid-cols-4 gap-3" itemClassName="h-24 rounded-2xl" />
       ) : overview.isError ? (
         <DashboardSectionError title="آمار کلی داشبورد" message={overviewError} onRetry={() => overview.refetch()} retrying={overview.isRefetching} />
       ) : (
@@ -351,7 +352,7 @@ function Dashboard() {
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 rounded-2xl border bg-card p-4">
           <h3 className="font-black text-sm mb-3">بازدید املاک، کلیک تماس، ثبت آگهی و کاربران جدید (۳۰ روز)</h3>
-          {charts.isLoading ? <Skeleton className="h-64 rounded-xl" /> : charts.isError ? (
+          {charts.isLoading ? <SkeletonList className="" itemClassName="h-64 rounded-xl" /> : charts.isError ? (
             <DashboardSectionError
               title="نمودار ۳۰ روز"
               message={charts.error instanceof Error ? charts.error.message : "خطای نامشخص"}
@@ -391,7 +392,7 @@ function Dashboard() {
 
         <div className="rounded-2xl border bg-card p-4">
           <h3 className="font-black text-sm mb-3">توزیع وضعیت آگهی‌ها</h3>
-          {charts.isLoading ? <Skeleton className="h-64 rounded-xl" /> : charts.isError ? (
+          {charts.isLoading ? <SkeletonList className="" itemClassName="h-64 rounded-xl" /> : charts.isError ? (
             <DashboardSectionError
               title="توزیع وضعیت آگهی‌ها"
               message={charts.error instanceof Error ? charts.error.message : "خطای نامشخص"}
@@ -446,7 +447,7 @@ function Dashboard() {
                   <span className="text-[10px] rounded-full bg-muted px-2 py-1 shrink-0">{l.status === "PENDING" ? "در انتظار" : l.status === "PUBLISHED" ? "منتشرشده" : l.status}</span>
                 </div>
               ))}
-              {recents.isLoading && <Skeleton className="h-32 rounded-xl" />}
+              {recents.isLoading && <SkeletonList className="" itemClassName="h-32 rounded-xl" />}
             </div>
           )}
         </div>
@@ -481,7 +482,7 @@ function Dashboard() {
                   <div className="text-muted-foreground line-clamp-1 mt-0.5">{m.body}</div>
                 </div>
               ))}
-              {recents.isLoading && <Skeleton className="h-28 rounded-xl" />}
+              {recents.isLoading && <SkeletonList className="" itemClassName="h-28 rounded-xl" />}
             </div>
           )}
         </div>
@@ -507,7 +508,7 @@ function Dashboard() {
                 <span className="text-muted-foreground">{a.actor?.fullName ?? a.actorPhone ?? "سیستم"} · {faDateTime(a.createdAt)}</span>
               </div>
             ))}
-            {recents.isLoading && <Skeleton className="h-24 rounded-xl md:col-span-2" />}
+            {recents.isLoading && <SkeletonList className="md:col-span-2" itemClassName="h-24 rounded-xl" />}
           </div>
         )}
       </div>

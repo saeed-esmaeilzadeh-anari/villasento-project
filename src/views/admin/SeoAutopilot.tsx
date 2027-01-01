@@ -11,8 +11,8 @@ import { api } from "@/lib/api";
 import { faDateTime, faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type SeoRun = {
   id: string;
@@ -240,7 +240,7 @@ export function SeoAutopilotSection() {
     onError: (error) => toast.error((error as Error).message),
   });
 
-  if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
+  if (isLoading) return <SkeletonList className="" itemClassName="h-96 rounded-2xl" />;
   if (isError || !data) {
     return (
       <div className="rounded-2xl border bg-card p-6 text-center space-y-3">
@@ -305,16 +305,16 @@ export function SeoAutopilotSection() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">
-          <Button
+          <Button loading={configure.isPending}
             disabled={configure.isPending}
             variant={data.enabled ? "outline" : "default"}
             onClick={() => configure.mutate({ enabled: !data.enabled })}
           >
-            {configure.isPending ? <Loader2 className="h-4 w-4 animate-spin ml-1" /> : <Power className="h-4 w-4 ml-1" />}
+            <Power className="h-4 w-4 ml-1" />
             {data.enabled ? "توقف موقت دستیار" : "فعال‌سازی دستیار"}
           </Button>
-          <Button disabled={run.isPending || data.latestRun?.status === "RUNNING"} onClick={() => run.mutate()}>
-            {run.isPending ? <Loader2 className="h-4 w-4 animate-spin ml-1" /> : <Play className="h-4 w-4 ml-1" />}
+          <Button loading={run.isPending} disabled={run.isPending || data.latestRun?.status === "RUNNING"} onClick={() => run.mutate()}>
+            <Play className="h-4 w-4 ml-1" />
             اجرای دستی (عیب‌یابی)
           </Button>
           <Button variant="ghost" onClick={() => refetch()}><RefreshCw className="h-4 w-4 ml-1" /> تازه‌سازی</Button>

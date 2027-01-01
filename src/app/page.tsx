@@ -12,18 +12,9 @@ import { toast } from "sonner";
 import { Header, DemoHint } from "@/components/site/Header";
 import { AssistantWidget } from "@/components/site/AssistantWidget";
 import { Footer } from "@/components/site/Footer";
+import { RouteLoading } from "@/components/loading/RouteLoading";
 // Split route views into separate client chunks. The public home page remains
 // server-renderable, while less frequently used flows are downloaded on demand.
-function RouteLoading() {
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-8" role="status" aria-live="polite">
-      <div className="h-7 w-44 animate-pulse rounded-lg bg-muted" />
-      <div className="mt-4 h-40 animate-pulse rounded-2xl bg-muted" />
-      <span className="sr-only">در حال بارگذاری صفحه...</span>
-    </div>
-  );
-}
-
 const HomeView = dynamic(() => import("@/views/HomeView").then((m) => m.HomeView), { loading: RouteLoading });
 const SearchView = dynamic(() => import("@/views/SearchView").then((m) => m.SearchView), { loading: RouteLoading });
 const PropertyView = dynamic(() => import("@/views/PropertyView").then((m) => m.PropertyView), { loading: RouteLoading });

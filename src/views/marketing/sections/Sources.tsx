@@ -13,7 +13,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,6 +22,7 @@ import {
   DatabaseZap, Plus, ExternalLink, Eye, XCircle, ShieldCheck, Globe, ListChecks,
 } from "lucide-react";
 import type { Overview, OpportunityRow } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 const OPPORTUNITY_CATEGORIES = [
   "اجاره باغ ویلا در مشهد",
@@ -126,7 +126,7 @@ export function SourcesSection() {
         </div>
 
         {opps.isLoading ? (
-          <div className="mt-3 space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
+          <SkeletonList count={3} className="mt-3 space-y-2" itemClassName="h-14" />
         ) : !opps.data || opps.data.items.length === 0 ? (
           <EmptyState icon={<Globe className="h-6 w-6" />} title="فرصتی ثبت نشده" desc="لینک آگهی‌های مرتبط را برای بررسی انسانی اضافه کنید" />
         ) : (

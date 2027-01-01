@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Loader2, Download, Copy, Share2, Send } from "lucide-react";
+import { Download, Copy, Share2, Send } from "lucide-react";
 import { toast } from "sonner";
+import { BrandLoader } from "@/components/loading/BrandLoader";
 
 /**
  * Share page (Ashtrak-gozaresh) for a published listing:
@@ -165,7 +166,7 @@ export default function PropertySharePage() {
     );
   }
   if (!data) {
-    return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    return <BrandLoader label="در حال آماده‌سازی کارت آگهی…" />;
   }
 
   const telegram = `https://t.me/share/url?url=${encodeURIComponent(data.url)}&text=${encodeURIComponent(data.title)}`;

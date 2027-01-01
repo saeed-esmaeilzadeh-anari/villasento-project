@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
+import { Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -40,19 +41,47 @@ function Button({
   variant,
   size,
   asChild = false,
+  loading = false,
+  disabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /** اسپینر روی دکمه، بدون تغییر عرض؛ دکمه تا پایان کار غیرفعال است */
+    loading?: boolean
   }) {
   const Comp = asChild ? Slot : "button"
+  const busy = loading && !asChild
 
   return (
     <Comp
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        // محتوا نامرئی می‌شود ولی جا و نام دسترس‌پذیر خود را نگه می‌دارد
+        busy && "relative !text-transparent [&>:not([data-spinner])]:opacity-0"
+      )}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
       {...props}
-    />
+    >
+      {busy ? (
+        <>
+          {children}
+          <span
+            data-spinner
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-0 grid place-items-center",
+              !variant || variant === "default" ? "text-primary-foreground" : variant === "destructive" ? "text-white" : "text-foreground"
+            )}
+          >
+            <Loader2 className="animate-spin" />
+          </span>
+        </>
+      ) : children}
+    </Comp>
   )
 }
 

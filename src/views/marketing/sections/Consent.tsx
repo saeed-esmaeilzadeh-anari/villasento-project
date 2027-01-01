@@ -9,10 +9,10 @@ import { faNum, faDateTime } from "@/lib/fa";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/site/misc";
 import { ShieldCheck, ShieldBan, Trash2, ChevronRight, ChevronLeft } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type SuppressionRow = { id: string; phoneE164: string; leadId: string | null; reason: string; channel: string; source: string; createdAt: string };
 type ConsentsResponse = { items: SuppressionRow[]; total: number; page: number; pageSize: number };
@@ -51,7 +51,7 @@ export function ConsentSection() {
         </p>
 
         {isLoading ? (
-          <div className="mt-3 space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+          <SkeletonList count={4} className="mt-3 space-y-2" itemClassName="h-12" />
         ) : !data || data.items.length === 0 ? (
           <EmptyState icon={<ShieldCheck className="h-6 w-6" />} title="انسدادی ثبت نشده" desc="لیست انسداد خالی است" />
         ) : (

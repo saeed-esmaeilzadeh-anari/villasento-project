@@ -18,11 +18,11 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
 import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
 import { Search, Star, Trash2, Eye, Send, Archive, Ban, UserCheck, Pencil, AlertTriangle, RefreshCcw, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type AdminListing = {
   id: string; code: string; title: string; transactionType: string;
@@ -146,7 +146,7 @@ export function ListingsSection() {
 
       {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
-        <div className="space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+        <SkeletonList count={4} className="space-y-3" itemClassName="h-28 rounded-2xl" />
       ) : query.isError ? (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
           <div className="flex items-start gap-2.5">

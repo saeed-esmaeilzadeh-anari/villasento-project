@@ -264,7 +264,7 @@ function CampaignsTab() {
                       <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act.mutate({ action: "schedule", id: c.id, data: { scheduledAt: new Date(Date.now() + 86_400_000).toISOString() } })}>
                         زمان‌بندی +۲۴س
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-[11px] text-destructive" onClick={() => act.mutate({ action: "delete", id: c.id })}>
+                      <Button aria-label="حذف" size="sm" variant="ghost" className="h-7 text-[11px] text-destructive" onClick={() => act.mutate({ action: "delete", id: c.id })}>
                         <Trash2 className="size-3" />
                       </Button>
                     </>

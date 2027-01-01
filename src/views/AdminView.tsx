@@ -74,6 +74,7 @@ export function AdminView({ section }: { section?: string }) {
   const { me, loading } = useAuth();
   const active = section ?? "dashboard";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false); // منوی موبایل
   // AGENT accounts are limited to the support workspace.
   const isFullAdmin = !!me && ["ADMIN", "SUPER_ADMIN"].includes(me.role);
   const visibleSections = isFullAdmin ? SECTIONS : SECTIONS.filter((item) => item.key === "support");
@@ -135,7 +136,18 @@ export function AdminView({ section }: { section?: string }) {
             </button>
           </div>
 
-          <nav className="vs-admin-nav flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
+          <button
+            type="button"
+            className="mb-2 flex min-h-11 w-full items-center justify-between rounded-xl border bg-card px-4 text-sm font-bold lg:hidden"
+            aria-expanded={menuOpen}
+            aria-controls="admin-nav"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <span>{visibleSections.find((item) => item.key === renderActive)?.label ?? "بخش‌های مدیریت"}</span>
+            <span className="text-xs text-muted-foreground">{menuOpen ? "بستن منو" : "تغییر بخش"}</span>
+          </button>
+
+          <nav id="admin-nav" data-open={menuOpen} className="vs-admin-nav flex gap-1.5 overflow-x-auto pb-2 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:rounded-2xl lg:p-2 lg:pb-2" aria-label="بخش‌های مدیریت">
             {NAV_GROUPS.map((group) => {
               const groupSections = visibleSections.filter((item) => group.keys.includes(item.key));
               if (!groupSections.length) return null;
@@ -147,7 +159,7 @@ export function AdminView({ section }: { section?: string }) {
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => navigate(("href" in item && item.href) ? item.href : `/admin/${item.key}`)}
+                        onClick={() => { setMenuOpen(false); navigate(("href" in item && item.href) ? item.href : `/admin/${item.key}`); }}
                         className={cn(
                           "vs-admin-nav-item flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold whitespace-nowrap transition-colors",
                           renderActive === item.key && "vs-admin-nav-item-active"

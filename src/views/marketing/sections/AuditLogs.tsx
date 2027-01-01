@@ -73,8 +73,8 @@ export function AuditLogsSection() {
       <div className="flex items-center justify-between p-3 text-xs text-muted-foreground">
         <span>مجموع: {faNum(data.total)}</span>
         <div className="flex gap-1.5">
-          <Button size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronRight className="h-4 w-4" /></Button>
-          <Button size="sm" variant="outline" disabled={data.page * 50 >= data.total} onClick={() => setPage((p) => p + 1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <Button aria-label="صفحه قبل" size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronRight className="h-4 w-4" /></Button>
+          <Button aria-label="صفحه بعد" size="sm" variant="outline" disabled={data.page * 50 >= data.total} onClick={() => setPage((p) => p + 1)}><ChevronLeft className="h-4 w-4" /></Button>
         </div>
       </div>
     </div>

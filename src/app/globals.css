@@ -709,6 +709,15 @@ input[type="number"] {
   min-width: 0;
 }
 
+/* منوی مدیریت در موبایل: فهرست بازشونده به‌جای نوار افقی */
+@media (max-width: 1023px) {
+  .vs-admin-nav[data-open="false"] { display: none; }
+  .vs-admin-nav[data-open="true"] { flex-direction: column; max-height: 65vh; overflow-x: hidden; overflow-y: auto; }
+  .vs-admin-nav[data-open="true"] .vs-admin-nav-group,
+  .vs-admin-nav[data-open="true"] .vs-admin-nav-group-items { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+  .vs-admin-nav[data-open="true"] .vs-admin-nav-group-title { display: block; }
+  .vs-admin-nav[data-open="true"] .vs-admin-nav-item { width: 100%; justify-content: flex-start; min-height: 2.75rem; }
+}
 .vs-admin-nav-brand {
   display: flex;
   align-items: center;

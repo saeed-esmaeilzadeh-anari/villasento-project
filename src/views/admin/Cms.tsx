@@ -94,8 +94,8 @@ function ArticlesAdmin() {
                 <div className="text-[10px] text-muted-foreground mt-0.5" dir="ltr">/{a.slug}</div>
               </div>
               <div className="flex gap-1.5 shrink-0">
-                <Button size="sm" variant="outline" onClick={() => setEdit(a)}><Pencil className="h-3.5 w-3.5" /></Button>
-                <Button size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("مقاله حذف شود؟")) act.mutate({ action: "delete", id: a.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                <Button aria-label="ویرایش" size="sm" variant="outline" onClick={() => setEdit(a)}><Pencil className="h-3.5 w-3.5" /></Button>
+                <Button aria-label="حذف" size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("مقاله حذف شود؟")) act.mutate({ action: "delete", id: a.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
               </div>
             </div>
           ))}
@@ -277,8 +277,8 @@ function BannersAdmin() {
                 </div>
                 <div className="text-xs font-bold mt-1.5">{b.title}</div>
                 <div className="flex gap-1.5 mt-2">
-                  <Button size="sm" variant="outline" onClick={() => setEdit(b)}><Pencil className="h-3.5 w-3.5" /></Button>
-                  <Button size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("بنر حذف شود؟")) act.mutate({ action: "delete", id: b.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="ویرایش" size="sm" variant="outline" onClick={() => setEdit(b)}><Pencil className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="حذف" size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("بنر حذف شود؟")) act.mutate({ action: "delete", id: b.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
               </div>
             </div>
@@ -401,8 +401,8 @@ function FaqsAdmin() {
                 </div>
                 <div className="flex gap-1.5 shrink-0">
                   <Badge className={f.isActive ? "bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]" : "bg-stone-100 text-stone-600 border-stone-200 text-[10px]"}>{f.isActive ? "فعال" : "غیرفعال"}</Badge>
-                  <Button size="sm" variant="outline" onClick={() => setEdit(f)}><Pencil className="h-3.5 w-3.5" /></Button>
-                  <Button size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("حذف شود؟")) act.mutate({ action: "delete", id: f.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="ویرایش" size="sm" variant="outline" onClick={() => setEdit(f)}><Pencil className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="حذف" size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("حذف شود؟")) act.mutate({ action: "delete", id: f.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
               </div>
             </div>
@@ -490,8 +490,8 @@ function PagesAdmin() {
                 <div className="text-[10px] text-muted-foreground mt-0.5" dir="ltr">/page/{p.slug} · {faDateTime(p.updatedAt)}</div>
               </div>
               <div className="flex gap-1.5 shrink-0">
-                <Button size="sm" variant="outline" onClick={() => setEdit(p)}><Pencil className="h-3.5 w-3.5" /></Button>
-                <Button size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("صفحه حذف شود؟")) act.mutate({ action: "delete", id: p.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                <Button aria-label="ویرایش" size="sm" variant="outline" onClick={() => setEdit(p)}><Pencil className="h-3.5 w-3.5" /></Button>
+                <Button aria-label="حذف" size="sm" variant="ghost" className="text-red-600" onClick={() => { if (window.confirm("صفحه حذف شود؟")) act.mutate({ action: "delete", id: p.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
               </div>
             </div>
           ))}

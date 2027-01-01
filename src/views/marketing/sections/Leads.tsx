@@ -197,7 +197,7 @@ export function LeadsSection() {
                       </td>
                       <td className="p-3 text-xs text-muted-foreground">{faDateTime(l.createdAt.slice(0, 10))}</td>
                       <td className="p-3">
-                        <Button size="sm" variant="ghost" onClick={() => setDetailId(l.id)}><Eye className="h-4 w-4" /></Button>
+                        <Button aria-label="مشاهده" size="sm" variant="ghost" onClick={() => setDetailId(l.id)}><Eye className="h-4 w-4" /></Button>
                       </td>
                     </tr>
                   ))}
@@ -208,8 +208,8 @@ export function LeadsSection() {
             <div className="flex items-center justify-between p-3 text-xs text-muted-foreground">
               <span>مجموع: {faNum(data.total)} — صفحه {faNum(data.page)} از {faNum(Math.max(1, Math.ceil(data.total / data.pageSize)))}</span>
               <div className="flex gap-1.5">
-                <Button size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}><ChevronRight className="h-4 w-4" /></Button>
-                <Button size="sm" variant="outline" disabled={data.page >= Math.ceil(data.total / data.pageSize)} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}><ChevronLeft className="h-4 w-4" /></Button>
+                <Button aria-label="صفحه قبل" size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}><ChevronRight className="h-4 w-4" /></Button>
+                <Button aria-label="صفحه بعد" size="sm" variant="outline" disabled={data.page >= Math.ceil(data.total / data.pageSize)} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}><ChevronLeft className="h-4 w-4" /></Button>
               </div>
             </div>
           </>

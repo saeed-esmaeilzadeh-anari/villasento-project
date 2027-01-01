@@ -265,7 +265,7 @@ function ProviderTab({ config, provider }: { config: BotsConfig; provider: Provi
             <div className="text-xs font-bold flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-emerald-500" /> کد یک‌بارمصرف اتصال (اعتبار: ۱۰ دقیقه)</div>
             <div className="flex items-center gap-2">
               <code dir="ltr" className="text-lg font-black tracking-widest">{connectCode.code}</code>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { navigator.clipboard.writeText(connectCode.code).then(() => toast.success("کد کپی شد")); }}>
+              <Button aria-label="کپی" size="icon" variant="ghost" className="h-7 w-7" onClick={() => { navigator.clipboard.writeText(connectCode.code).then(() => toast.success("کد کپی شد")); }}>
                 <Copy className="h-3.5 w-3.5" />
               </Button>
             </div>

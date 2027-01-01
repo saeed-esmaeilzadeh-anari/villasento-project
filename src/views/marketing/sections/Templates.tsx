@@ -74,7 +74,7 @@ export function TemplatesSection() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Switch checked={t.enabled} onCheckedChange={(v) => toggle.mutate({ id: t.id, enabled: v })} aria-label="فعال/غیرفعال قالب" />
-                  <Button size="sm" variant="outline" onClick={() => setEdit({ id: t.id, name: t.name, body: t.body, footer: t.unsubscribeFooter })}><Pencil className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="ویرایش" size="sm" variant="outline" onClick={() => setEdit({ id: t.id, name: t.name, body: t.body, footer: t.unsubscribeFooter })}><Pencil className="h-3.5 w-3.5" /></Button>
                 </div>
               </div>
               <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-muted/50 p-3 text-xs leading-6">{t.body}</pre>

@@ -70,7 +70,7 @@ export function ConsentSection() {
                       <td className="p-2.5 text-muted-foreground">{s.source}</td>
                       <td className="p-2.5 text-muted-foreground">{faDateTime(s.createdAt.slice(0, 16).replace("T", " "))}</td>
                       <td className="p-2.5">
-                        <Button size="sm" variant="ghost" className="text-rose-600" onClick={() => setRemoveId(s.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <Button aria-label="حذف" size="sm" variant="ghost" className="text-rose-600" onClick={() => setRemoveId(s.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                       </td>
                     </tr>
                   ))}
@@ -80,8 +80,8 @@ export function ConsentSection() {
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
               <span>مجموع: {faNum(data.total)}</span>
               <div className="flex gap-1.5">
-                <Button size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronRight className="h-4 w-4" /></Button>
-                <Button size="sm" variant="outline" disabled={data.page * data.pageSize >= data.total} onClick={() => setPage((p) => p + 1)}><ChevronLeft className="h-4 w-4" /></Button>
+                <Button aria-label="صفحه قبل" size="sm" variant="outline" disabled={data.page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronRight className="h-4 w-4" /></Button>
+                <Button aria-label="صفحه بعد" size="sm" variant="outline" disabled={data.page * data.pageSize >= data.total} onClick={() => setPage((p) => p + 1)}><ChevronLeft className="h-4 w-4" /></Button>
               </div>
             </div>
           </>

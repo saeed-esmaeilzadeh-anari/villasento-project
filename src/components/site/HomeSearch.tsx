@@ -20,9 +20,9 @@ export function HomeSearch() {
 
   return (
     <div>
-      <div role="tablist" aria-label="نوع جست‌وجو" className="mb-2 inline-flex gap-1 rounded-full border bg-card p-1 shadow-sm">
+      <div role="group" aria-label="نوع جست‌وجو" className="mb-2 inline-flex gap-1 rounded-full border bg-card p-1 shadow-sm">
         {([["stay", "اجاره روزانه"], ["property", "خرید و رهن"]] as const).map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+          <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
             className={cn("min-h-11 rounded-full px-5 text-sm font-bold", tab === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
             {label}
           </button>

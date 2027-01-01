@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { buildMonth, monthAdd, nowJalali, faDate, faNum, J_WEEKDAYS, addDaysStr, todayStr, nightsBetween, compactFaPrice, type JMonthInfo } from "@/lib/fa";
+import { buildMonth, monthAdd, nowJalali, faDate, faDayOfMonth, faNum, J_WEEKDAYS, addDaysStr, todayStr, nightsBetween, compactFaPrice, type JMonthInfo } from "@/lib/fa";
 import { cn } from "@/lib/utils";
 import { ChevronRight, ChevronLeft } from "lucide-react";
 
@@ -196,7 +196,7 @@ export function JalaliRangeCalendar({
                     aria-label={`${faDate(d)}${info.price != null ? ` — ${compactFaPrice(info.price)} تومان` : ""}${info.disabled ? " — غیرفعال" : ""}`}
                     aria-pressed={isCheckIn || isCheckOut}
                   >
-                    <span className="text-[13px] leading-4">{faNum(Number(d.split("-")[2]))}</span>
+                    <span className="text-[13px] leading-4">{faDayOfMonth(d)}</span>
                     {nights && !info.disabled && info.price != null && (
                       <span className={cn("text-[9px] leading-3", isCheckIn || isCheckOut ? "opacity-80" : "text-muted-foreground")}>
                         {compactFaPrice(info.price)}

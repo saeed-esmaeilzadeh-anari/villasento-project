@@ -8,15 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Save, Loader2, CreditCard, ShieldCheck, FlaskConical, Globe2, RefreshCw, AlertTriangle, RefreshCcw } from "lucide-react";
+import { Save, CreditCard, ShieldCheck, FlaskConical, Globe2, RefreshCw, AlertTriangle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type SettingsMap = Record<string, string>;
 
@@ -197,7 +197,7 @@ function PaymentGatewaySettingsCard() {
         </div>
         <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${mode === "sandbox" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{mode === "sandbox" ? "محیط آزمایشی" : "محیط واقعی"}</span>
       </div>
-      {isLoading ? <div className="p-5"><Skeleton className="h-36 rounded-2xl" /></div> : (
+      {isLoading ? <SkeletonList className="p-5" itemClassName="h-36 rounded-2xl" /> : (
         <div className="space-y-5 p-5">
           <div className="grid gap-3 md:grid-cols-2">
             <button type="button" onClick={() => { setMode("sandbox"); setTested(null); }} className={`rounded-2xl border p-4 text-right transition ${mode === "sandbox" ? "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500/30" : "hover:bg-muted/50"}`}>
@@ -330,7 +330,7 @@ export function SettingsSection() {
           </div>
         </div>
       ) : isLoading ? (
-        <div className="space-y-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}</div>
+        <SkeletonList count={3} className="space-y-4" itemClassName="h-48 rounded-2xl" />
       ) : (
         GROUPS.map((g) => (
           <div key={g.title} className="rounded-2xl border bg-card p-5">
@@ -395,8 +395,8 @@ export function SettingsSection() {
 
       {/* D2: وضعیت دکمه مستقیماً از save.isPending — بدون setTimeout */}
       <div className="flex items-center gap-3 sticky bottom-4 rounded-2xl border bg-card/95 backdrop-blur p-3 shadow-lg">
-        <Button disabled={save.isPending || Object.keys(dirty).length === 0} onClick={() => save.mutate(dirty)}>
-          {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+        <Button loading={save.isPending} disabled={save.isPending || Object.keys(dirty).length === 0} onClick={() => save.mutate(dirty)}>
+          <Save className="h-4 w-4" />
           {save.isPending ? "در حال ذخیره…" : `ذخیره ${Object.keys(dirty).length > 0 ? `(${Object.keys(dirty).length} تغییر)` : ""}`}
         </Button>
         {save.isError && (

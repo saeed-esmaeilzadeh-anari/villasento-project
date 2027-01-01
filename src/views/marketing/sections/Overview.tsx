@@ -7,7 +7,6 @@ import { api } from "@/lib/api";
 import { faNum, faDate } from "@/lib/fa";
 import { StatCard, EmptyState } from "@/components/site/misc";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
   Users, ShieldCheck, Send, MessageSquareText, TrendingUp, UserCheck, UserX, Ban, Inbox,
@@ -16,6 +15,7 @@ import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, Legend,
 } from "recharts";
 import type { Overview } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 const STATUS_COLORS: Record<string, string> = {
   NEW: "#3b82f6", PENDING_REVIEW: "#a855f7", CONSENT_REQUIRED: "#f59e0b",
@@ -32,7 +32,7 @@ export function OverviewSection({ isSuper }: { isSuper: boolean }) {
   });
 
   if (isLoading) {
-    return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>;
+    return <SkeletonList count={8} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" itemClassName="h-24 rounded-2xl" />;
   }
   if (error || !data) {
     return <EmptyState icon={<Inbox className="h-6 w-6" />} title="خطا در دریافت آمار" desc="دوباره تلاش کنید" />;

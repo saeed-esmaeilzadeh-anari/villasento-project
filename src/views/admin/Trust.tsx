@@ -11,11 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/site/misc";
 import { ShieldCheck, ShieldAlert, FileWarning, TriangleAlert, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 /**
  * Admin workspace (Phase 1): verification requests + anti-fraud risk signals.
@@ -130,7 +130,7 @@ function VerificationsPanel() {
         ))}
       </div>
 
-      {query.isLoading && <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div>}
+      {query.isLoading && <SkeletonList count={3} className="space-y-2" itemClassName="h-20 rounded-xl" />}
 
       {!query.isLoading && items.length === 0 && (
         <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="درخواستی با این وضعیت وجود ندارد" />
@@ -234,7 +234,7 @@ function RiskPanel() {
         این فهرست صرفاً «سیگنال بازبینی» است؛ تصمیم نهایی با بررسی انسانی مدیر است.
       </p>
 
-      {query.isLoading && <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>}
+      {query.isLoading && <SkeletonList count={3} className="space-y-2" itemClassName="h-16 rounded-xl" />}
 
       {!query.isLoading && items.length === 0 && (
         <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="نشانه‌ی پرخطری یافت نشد" desc="الگوهای تکرار/قیمت مشکوک/گزارش باز در آگهی‌های فعلی دیده نشد." />

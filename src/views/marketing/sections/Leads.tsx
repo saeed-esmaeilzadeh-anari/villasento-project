@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +21,7 @@ import {
   ShieldCheck, ShieldX, History, MessageSquare, Eye,
 } from "lucide-react";
 import type { LeadRow, LeadsResponse, LeadDetail } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 const STATUS_LABELS: Record<string, string> = {
   NEW: "جدید", PENDING_REVIEW: "در انتظار بررسی", CONSENT_REQUIRED: "نیازمند رضایت",
@@ -157,7 +157,7 @@ export function LeadsSection() {
       {/* table */}
       <div className="overflow-hidden rounded-2xl border bg-card">
         {isLoading ? (
-          <div className="space-y-2 p-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+          <SkeletonList count={6} className="space-y-2 p-4" itemClassName="h-12" />
         ) : error || !data ? (
           <EmptyState icon={<Users className="h-6 w-6" />} title="خطا در دریافت سرنخ‌ها" />
         ) : data.items.length === 0 ? (
@@ -262,7 +262,7 @@ export function LeadsSection() {
       <Dialog open={!!detailId} onOpenChange={(o) => !o && setDetailId(null)}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           {detail.isLoading || !detail.data ? (
-            <div className="space-y-3 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
+            <SkeletonList count={4} className="space-y-3 p-4" itemClassName="h-16" />
           ) : (
             <LeadDetailPanel detail={detail.data} onAction={(action, data) => leadAction.mutate({ action, id: detail.data.lead.id, data })} onUpdate={(patch) => leadAction.mutate({ action: "lead.update", id: detail.data.lead.id, data: patch })} pending={leadAction.isPending} />
           )}

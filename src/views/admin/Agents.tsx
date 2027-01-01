@@ -10,11 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { UserPlus, Pencil, Power, Phone, Briefcase, AlertTriangle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { EmptyStateInline } from "./Listings";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type AgentRow = {
   id: string; fullName: string | null; phone: string; isBlocked: boolean;
@@ -48,7 +48,7 @@ export function AgentsSection() {
 
       {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
-        <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+        <SkeletonList count={3} className="space-y-3" itemClassName="h-28 rounded-2xl" />
       ) : query.isError ? (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
           <div className="flex items-start gap-2.5">

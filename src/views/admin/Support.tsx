@@ -15,11 +15,11 @@ import { toast } from "sonner";
 import { faNum, faDateTime } from "@/lib/fa";
 import { cn } from "@/lib/utils";
 import { StatCard, EmptyState } from "@/components/site/misc";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Headset, MessagesSquare, Users, Clock3, Eye, CircleDot, Search, ChevronLeft,
   UserCheck, Lock, ExternalLink, Send, Loader2, RefreshCw, CheckCheck, XCircle, AlertTriangle, CheckCircle2,
 } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type SupportHealthT = {
   ok: boolean;
@@ -188,7 +188,7 @@ function SupportDashboard({ onOpen }: { onOpen: (id: string) => void }) {
   }, [qc]);
 
   const s = stats.data;
-  if (stats.isLoading) return <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>;
+  if (stats.isLoading) return <SkeletonList count={8} className="grid grid-cols-2 md:grid-cols-4 gap-3" itemClassName="h-24 rounded-2xl" />;
 
   const avg = s?.avgFirstResponseSec != null
     ? s.avgFirstResponseSec < 60 ? `${faNum(s.avgFirstResponseSec)} ثانیه` : `${faNum(Math.round(s.avgFirstResponseSec / 60))} دقیقه`
@@ -348,7 +348,7 @@ function ConversationsManager({ selectedId, onSelect }: { selectedId: string | n
         </div>
 
         {list.isLoading ? (
-          <Skeleton className="h-64 rounded-2xl" />
+          <SkeletonList className="" itemClassName="h-64 rounded-2xl" />
         ) : (list.data?.items.length ?? 0) === 0 ? (
           <EmptyState icon={<MessagesSquare className="h-8 w-8" />} title="گفتگویی یافت نشد" />
         ) : (
@@ -571,7 +571,7 @@ function AgentThreadPanel({ conversation, onChanged }: { conversation: ConvT; on
       {/* messages */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-2">
         {thread.isLoading ? (
-          <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
+          <SkeletonList count={3} className="space-y-2" itemClassName="h-12 rounded-xl" />
         ) : (thread.data?.messages ?? []).length === 0 ? (
           <p className="text-center text-xs text-muted-foreground py-6">هنوز پیامی رد و بدل نشده است.</p>
         ) : (

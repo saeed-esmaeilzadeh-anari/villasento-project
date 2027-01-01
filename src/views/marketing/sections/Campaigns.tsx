@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -28,6 +27,7 @@ import {
   MoreHorizontal, AlertTriangle, RefreshCcw,
 } from "lucide-react";
 import type { CampaignRow, TemplateRow, Eligibility, CampaignReport } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 const CAMP_STATUS: Record<string, { label: string; cls: string }> = {
   DRAFT: { label: "پیش‌نویس", cls: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
@@ -121,7 +121,7 @@ export function CampaignsSection({ isSuper = false }: { isSuper?: boolean }) {
 
       {/* چهار وضعیت مستقل: Loading / Error / Empty (فقط روی موفقیت) / Success */}
       {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20" />)}</div>
+        <SkeletonList count={4} className="space-y-2" itemClassName="h-20" />
       ) : query.isError ? (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
           <div className="flex items-start gap-2.5">
@@ -274,7 +274,7 @@ export function CampaignsSection({ isSuper = false }: { isSuper?: boolean }) {
             <DialogDescription>نتایج زنده از قواعد رضایت/انسداد/سقف ارسال — قبل از ساخت صف</DialogDescription>
           </DialogHeader>
           {eligibility.isLoading || !eligibility.data ? (
-            <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
+            <SkeletonList count={3} className="space-y-2" itemClassName="h-14" />
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
@@ -314,7 +314,7 @@ export function CampaignsSection({ isSuper = false }: { isSuper?: boolean }) {
             <DialogDescription>وضعیت داخلی صف از تحویل واقعی ارائه‌دهنده تفکیک شده است — «در صف» هرگز «تحویل‌شده» شمرده نمی‌شود.</DialogDescription>
           </DialogHeader>
           {report.isLoading || !report.data ? (
-            <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
+            <SkeletonList count={3} className="space-y-2" itemClassName="h-14" />
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

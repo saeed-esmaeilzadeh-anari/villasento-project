@@ -6,10 +6,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { faNum } from "@/lib/fa";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, StatCard } from "@/components/site/misc";
 import { BarChart3, CheckCircle2, XCircle, Inbox, Ban } from "lucide-react";
 import type { CampaignReport } from "../types";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type ReportsList = Awaited<ReturnType<typeof fetchReports>>;
 
@@ -31,7 +31,7 @@ export function DeliverySection() {
     refetchInterval: 30_000,
   });
 
-  if (isLoading) return <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>;
+  if (isLoading) return <SkeletonList count={4} className="space-y-2" itemClassName="h-16" />;
   if (!data || data.length === 0) return <EmptyState icon={<BarChart3 className="h-6 w-6" />} title="کمپینی برای گزارش وجود ندارد" />;
 
   const totals = data.reduce((acc, c) => ({

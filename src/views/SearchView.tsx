@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { toast } from "sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useAuth } from "@/lib/store";
-import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw, BookmarkPlus, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, SlidersHorizontal, Map as MapIcon, List, X, RotateCcw, BookmarkPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
@@ -514,8 +514,8 @@ export function SearchView() {
             </DialogDescription>
           </DialogHeader>
           <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="مثلاً: ویلا زیر ۵ میلیارد رضویه" />
-          <Button disabled={saveSearch.isPending || !saveName.trim()} onClick={() => saveSearch.mutate(saveName.trim())}>
-            {saveSearch.isPending && <Loader2 className="ml-1 h-4 w-4 animate-spin" />} ذخیره
+          <Button loading={saveSearch.isPending} disabled={saveSearch.isPending || !saveName.trim()} onClick={() => saveSearch.mutate(saveName.trim())}>
+ذخیره
           </Button>
         </DialogContent>
       </Dialog>

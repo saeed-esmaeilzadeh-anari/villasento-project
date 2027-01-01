@@ -30,6 +30,7 @@ import {
   BedDouble, Bath, Building2, TreePine, CalendarDays, Eye, BadgeCheck,
   FileCheck2, Landmark, Star, GitCompareArrows, ChevronLeft, Handshake, UserRound,
 } from "lucide-react";
+import { PageSkeleton } from "@/components/loading/skeletons";
 
 export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOverride?: string; initialData?: PropertyDetailT; suppressJsonLd?: boolean }) {
   const id = idOverride ?? (typeof window !== "undefined" ? window.location.hash.split("/")[2]?.split("?")[0] : "");
@@ -111,19 +112,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
     onError: (e) => { if ((e as Error).message !== "login") toast.error((e as Error).message); },
   });
 
-  if (isLoading) {
-    return (
-    <div className="mx-auto max-w-7xl px-4 py-6 pb-28 lg:pb-6">
-
-        <div className="h-72 rounded-2xl bg-muted animate-pulse" />
-        <div className="mt-4 space-y-3">
-          <div className="h-6 w-2/3 rounded bg-muted animate-pulse" />
-          <div className="h-4 w-1/3 rounded bg-muted animate-pulse" />
-          <div className="h-40 rounded-2xl bg-muted animate-pulse" />
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <PageSkeleton variant="detail" />;
 
   if (error || !p) {
     // 404 → genuinely unavailable listing; any other failure (network/5xx) is

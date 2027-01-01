@@ -8,7 +8,6 @@ import { isIndexableArticle } from "@/lib/seoText";
 import { faNum, faDate } from "@/lib/fa";
 import { parseArticle, readingMinutes } from "@/lib/articleText";
 import { EmptyState } from "@/components/site/misc";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +17,8 @@ import { ShareRow } from "@/components/blog/ShareRow";
 import { SuggestedStays } from "@/components/blog/SuggestedStays";
 import { Search, Newspaper, ChevronLeft, ChevronRight, Eye, CalendarDays, Clock3, UserRound } from "lucide-react";
 import { useState } from "react";
+import { SkeletonList } from "@/components/loading/skeletons";
+import { PageSkeleton } from "@/components/loading/skeletons";
 
 type ArticleListItem = {
   id: string; title: string; slug: string; excerpt: string; coverUrl: string | null;
@@ -87,7 +88,7 @@ export function ArticlesView() {
       </div>
 
       {isLoading ? (
-        <div className="grid gap-5 md:grid-cols-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-72 rounded-2xl" />)}</div>
+        <SkeletonList count={3} className="grid gap-5 md:grid-cols-3" itemClassName="h-72 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyState icon={<Newspaper className="h-12 w-12" />} title="مقاله‌ای یافت نشد" />
       ) : (
@@ -161,7 +162,7 @@ export function ArticleView({ slug, initialData, suppressJsonLd }: { slug: strin
   });
 
   if (isLoading) {
-    return <div className="mx-auto max-w-3xl px-4 py-10"><Skeleton className="h-64 rounded-2xl" /></div>;
+    return <PageSkeleton variant="article" />;
   }
   if (error || !a) {
     return (

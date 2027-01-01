@@ -5,9 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { faNum, faDateTime } from "@/lib/fa";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Search } from "lucide-react";
 import { EmptyStateInline } from "./Listings";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type AuditRow = {
   id: string; action: string; entity: string; entityId: string | null; meta: string | null;
@@ -47,7 +47,7 @@ export function AuditSection() {
       </div>
       <div className="rounded-2xl border bg-card divide-y">
         {isLoading ? (
-          <div className="p-4"><Skeleton className="h-40 rounded-xl" /></div>
+          <SkeletonList className="p-4" itemClassName="h-40 rounded-xl" />
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyStateInline title="لاگی یافت نشد" />
         ) : (

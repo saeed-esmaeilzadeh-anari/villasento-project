@@ -14,8 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState } from "@/components/site/misc";
-import { PlusCircle, RotateCcw, Inbox, Handshake, Loader2, Clock3 } from "lucide-react";
+import { PlusCircle, RotateCcw, Inbox, Handshake, Clock3 } from "lucide-react";
 import { toast } from "sonner";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 /**
  * بازار معکوس (Reverse market) — customers publish what they are looking for;
@@ -281,8 +282,8 @@ function CreateRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Label htmlFor="rq-desc">توضیحات</Label>
             <Textarea id="rq-desc" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="مثلاً: دسترسی خوب، سند تک‌برگ، حیاط دار…" />
           </div>
-          <Button disabled={create.isPending || !form.name || !form.phone} onClick={() => create.mutate()}>
-            {create.isPending ? <Loader2 className="ml-1 h-4 w-4 animate-spin" /> : <PlusCircle className="ml-1 h-4 w-4" />}
+          <Button loading={create.isPending} disabled={create.isPending || !form.name || !form.phone} onClick={() => create.mutate()}>
+            <PlusCircle className="ml-1 h-4 w-4" />
             ثبت درخواست
           </Button>
           <p className="text-xs text-muted-foreground">
@@ -312,7 +313,7 @@ function MyRequestsDialog(props: {
         {props.failed ? (
           <ErrorState title="دریافت درخواست‌های شما ناموفق بود" onRetry={props.onRetry} compact />
         ) : loading ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">در حال بارگذاری…</div>
+          <SkeletonList count={3} itemClassName="h-16 rounded-xl" />
         ) : items.length === 0 ? (
           <EmptyState icon={<Inbox />} title="درخواستی ثبت نکرده‌اید" desc="از صفحهٔ بازار معکوس می‌توانید درخواست ملک ثبت کنید." />
         ) : (

@@ -15,6 +15,7 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useState } from "react";
 import { Mail, Send } from "lucide-react";
+import { PageSkeleton } from "@/components/loading/skeletons";
 
 export type CmsPageT = { slug: string; title: string; content: string; category: string; updatedAt: string | Date };
 
@@ -36,7 +37,7 @@ export function CmsPageView({ slugOverride, initialData }: { slugOverride?: stri
     noIndex: !page || !isIndexableCmsPage(page.content),
   });
 
-  if (isLoading) return <div className="py-32 text-center text-muted-foreground">در حال بارگذاری…</div>;
+  if (isLoading) return <PageSkeleton variant="article" />;
 
   if (!page) {
     return (

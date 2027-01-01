@@ -56,6 +56,11 @@ function toRootHashHref(to: string): string {
   return resolved?.kind === "page" ? resolved.href : "/" + toHashTarget(to);
 }
 
+/** NavigationProgress را از بارگذاری کامل صفحه (بدون کلیک روی لینک) باخبر می‌کند. */
+function announceNavigation(href: string) {
+  window.dispatchEvent(new CustomEvent("vs:navigation-start", { detail: href }));
+}
+
 export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: boolean }) {
   const resolved = resolveInternalRoute(to);
 
@@ -64,6 +69,7 @@ export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: bo
     const current = window.location.pathname + window.location.search;
     if (current === resolved.href && !window.location.hash) return;
     const destination = window.location.origin + resolved.href;
+    announceNavigation(destination);
     if (opts?.replace) window.location.replace(destination);
     else window.location.assign(destination);
     return;
@@ -74,6 +80,7 @@ export function navigate(to: string, opts?: { replace?: boolean; keepScroll?: bo
 
   if (window.location.pathname !== "/") {
     const destination = window.location.origin + rootHref;
+    announceNavigation(destination);
     if (opts?.replace) window.location.replace(destination);
     else window.location.assign(destination);
     return;

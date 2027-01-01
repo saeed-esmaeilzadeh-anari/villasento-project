@@ -230,6 +230,73 @@ html[data-radius="l"] { --radius: 1.1rem; }
   }
 }
 
+/* ── Loading system: skeleton, navigation progress, brand loader ── */
+@layer components {
+  /* تا ۲۰۰ms دیده نمی‌شود (جلوگیری از چشمک)، ولی جایش از اول رزرو است (بدون CLS) */
+  .vs-skeleton,
+  .vs-delayed {
+    animation: vs-appear 0.2s ease 0.2s both;
+  }
+  .vs-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: color-mix(in oklab, var(--foreground) 9%, var(--card));
+  }
+  .vs-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--card) 80%, transparent), transparent);
+    transform: translateX(100%);
+    animation: vs-shimmer 1.6s ease-in-out infinite; /* از راست به چپ */
+  }
+  .dark .vs-skeleton::after {
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 7%, transparent), transparent);
+  }
+  .vs-nav-progress {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 100;
+    height: 3px;
+    pointer-events: none;
+    animation: vs-appear 0.1s ease 0.15s both;
+  }
+  .vs-nav-progress > span {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+    transform-origin: right;
+    animation: vs-progress 12s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+  }
+  .vs-brand-mark {
+    animation: vs-breathe 1.8s ease-in-out infinite;
+  }
+  .vs-brand-track {
+    width: 5rem;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--muted);
+  }
+  .vs-brand-track > span {
+    display: block;
+    width: 45%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    animation: vs-slide 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes vs-appear { from { opacity: 0; } }
+@keyframes vs-shimmer { to { transform: translateX(-100%); } }
+@keyframes vs-progress { from { transform: scaleX(0.05); } to { transform: scaleX(0.92); } }
+@keyframes vs-breathe { 50% { transform: scale(0.93); opacity: 0.8; } }
+@keyframes vs-slide { from { transform: translateX(0); } to { transform: translateX(-122%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-skeleton::after { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

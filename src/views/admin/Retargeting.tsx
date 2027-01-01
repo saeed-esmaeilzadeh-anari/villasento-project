@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { JalaliDateTimePicker } from "@/components/site/JalaliDateTimePicker";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -29,6 +28,8 @@ import {
   LayoutTemplate, History, ShieldCheck, Activity, RefreshCw, Play, Square,
   Trash2, Send, Sparkles,
 } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
+import { ErrorState } from "@/components/site/misc";
 
 // ───────────────────────── Server contract types ─────────────────────────
 
@@ -135,7 +136,7 @@ function CampaignsTab() {
   const [scheduledAt, setScheduledAt] = useState("");
   const [channels, setChannels] = useState<string[]>(["PUSH", "IN_APP"]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-campaigns"],
     queryFn: () => api.get<{ campaigns: CampaignRow[]; audiences: AudienceRow[]; templates: TemplateRow[] }>("/api/admin/retargeting?view=campaigns"),
   });
@@ -167,7 +168,9 @@ function CampaignsTab() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const toggleChannel = (c: string) =>
     setChannels((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
 
@@ -282,11 +285,13 @@ function CampaignsTab() {
 // ───────────────────────── 2) مخاطبان ─────────────────────────
 
 function AudiencesTab() {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-campaigns"],
     queryFn: () => api.get<{ audiences: AudienceRow[] }>("/api/admin/retargeting?view=campaigns"),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
@@ -315,11 +320,13 @@ function AudiencesTab() {
 // ───────────────────────── 3) تحلیل رویدادها ─────────────────────────
 
 function EventsTab() {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-events"],
     queryFn: () => api.get<{ stats: { day: string; name: string; count: number }[]; recent: { id: string; name: string; channel: string; createdAt: string }[]; catalog: EventCatalogRow[] }>("/api/admin/retargeting?view=events&days=14"),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const byName = new Map<string, number>();
   for (const row of data.stats) byName.set(row.name, (byName.get(row.name) ?? 0) + row.count);
   const total14d = [...byName.values()].reduce((a, b) => a + b, 0);
@@ -358,7 +365,7 @@ function EventsTab() {
 
 function PushProviderTab() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-overview"],
     queryFn: () => api.get<Overview>("/api/admin/retargeting"),
   });
@@ -372,7 +379,9 @@ function PushProviderTab() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const s = data.settings;
 
   return (
@@ -423,11 +432,13 @@ function PushProviderTab() {
 }
 
 function FcmTab() {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-overview"],
     queryFn: () => api.get<Overview>("/api/admin/retargeting"),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const provider = data.providers.find((p) => p.id === "fcm");
   const cfg = data.clientConfig.fcm;
   return (
@@ -447,11 +458,13 @@ function FcmTab() {
 }
 
 function OneSignalTab() {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-overview"],
     queryFn: () => api.get<Overview>("/api/admin/retargeting"),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const provider = data.providers.find((p) => p.id === "onesignal");
   const notes = data.onesignalFreePlanNotes;
   return (
@@ -472,11 +485,13 @@ function OneSignalTab() {
 }
 
 function Ga4Tab() {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-events"],
     queryFn: () => api.get<{ catalog: EventCatalogRow[] }>("/api/admin/retargeting?view=events&days=14"),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-3 text-xs">
       <div className="rounded-2xl border border-border/60 bg-card p-4 space-y-2">
@@ -507,7 +522,7 @@ function Ga4Tab() {
 
 function MessengerTab({ provider }: { provider: "telegram" | "bale" }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-overview"],
     queryFn: () => api.get<Overview>("/api/admin/retargeting"),
   });
@@ -525,7 +540,9 @@ function MessengerTab({ provider }: { provider: "telegram" | "bale" }) {
     onSuccess: (res) => toast[res.results[provider]?.ok ? "success" : "error"](res.results[provider]?.detail ?? ""),
     onError: (e) => toast.error((e as Error).message),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   const p = data.providers.find((x) => x.id === provider)!;
   const key = provider === "telegram" ? "retargeting.telegramEnabled" : "retargeting.baleEnabled";
   return (
@@ -550,7 +567,7 @@ function MessengerTab({ provider }: { provider: "telegram" | "bale" }) {
 
 function TemplatesTab() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-campaigns"],
     queryFn: () => api.get<{ templates: TemplateRow[] }>("/api/admin/retargeting?view=campaigns"),
   });
@@ -569,7 +586,9 @@ function TemplatesTab() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-2 text-xs">
       <p className="text-muted-foreground">
@@ -612,7 +631,7 @@ function TemplatesTab() {
 
 function DeliveriesTab() {
   const [status, setStatus] = useState("ALL");
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-deliveries", status],
     queryFn: () => api.get<{
       items: {
@@ -622,7 +641,9 @@ function DeliveriesTab() {
       }[]; total: number; page: number;
     }>(`/api/admin/retargeting?view=deliveries&status=${status}&page=1`),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-3 text-xs">
       <div className="flex flex-wrap gap-1.5">
@@ -667,7 +688,7 @@ function DeliveriesTab() {
 
 function ConsentsTab() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-consents"],
     queryFn: () => api.get<{
       items: {
@@ -685,7 +706,9 @@ function ConsentsTab() {
     },
     onError: (e) => toast.error((e as Error).message),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-3 text-xs">
       <p className="text-muted-foreground">مجموع رکوردهای رضایت: {faNum(data.total)} — بدون رضایت صریح هیچ اعلانی ارسال نمی‌شود.</p>
@@ -721,7 +744,7 @@ function ConsentsTab() {
 
 function HealthTab() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["admin-retargeting-overview"],
     queryFn: () => api.get<Overview>("/api/admin/retargeting"),
   });
@@ -744,7 +767,9 @@ function HealthTab() {
     onSuccess: () => toast.success("پاک‌سازی اشتراک‌های بی‌اعتبار انجام شد"),
     onError: (e) => toast.error((e as Error).message),
   });
-  if (isLoading || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data) return isError
+    ? <ErrorState title="دریافت اطلاعات بازاریابی مجدد ناموفق بود" onRetry={() => void refetch()} compact />
+    : <SkeletonList className="" itemClassName="h-64 rounded-2xl" />;
   return (
     <div className="space-y-3 text-xs">
       <div className="grid gap-2 sm:grid-cols-2">

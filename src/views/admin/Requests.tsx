@@ -9,13 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
 import { JalaliDateRange } from "@/components/site/JalaliDatePicker";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Phone } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { EmptyStateInline } from "./Listings";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 type AgentOption = { id: string; fullName: string | null };
 
@@ -72,7 +72,7 @@ function VisitsAdmin() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>
+        <SkeletonList count={3} className="space-y-3" itemClassName="h-24 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="درخواستی یافت نشد" />
       ) : (
@@ -187,7 +187,7 @@ function MessagesAdmin() {
         </Select>
       </div>
       {isLoading ? (
-        <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
+        <SkeletonList count={2} className="space-y-3" itemClassName="h-20 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="پیامی یافت نشد" />
       ) : (
@@ -269,7 +269,7 @@ function ReportsAdmin() {
         </Select>
       </div>
       {isLoading ? (
-        <div className="space-y-3">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
+        <SkeletonList count={2} className="space-y-3" itemClassName="h-20 rounded-2xl" />
       ) : (data?.items.length ?? 0) === 0 ? (
         <EmptyStateInline title="گزارشی یافت نشد" />
       ) : (

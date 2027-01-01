@@ -11,6 +11,7 @@ import { GrowthFunnelTracker } from "@/components/analytics/GrowthFunnelTracker"
 import { RetargetingEventTracker } from "@/components/analytics/RetargetingEventTracker";
 import { PushOptInCard } from "@/components/retargeting/PushOptInCard";
 import { SupportMount } from "@/components/site/support/SupportMount";
+import { NavigationProgress } from "@/components/loading/NavigationProgress";
 import { getAllSettings } from "@/server/settings";
 import { organizationJsonLd, serializeJsonLd, siteUrl, websiteJsonLd } from "@/lib/seoJson";
 
@@ -173,6 +174,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <QueryProvider>
           <AtmosphereSync />
+          <NavigationProgress />
           {HAS_VALID_GOOGLE_ANALYTICS_ID ? <GoogleAnalyticsTracker /> : null}
           <GrowthFunnelTracker />
           <RetargetingEventTracker />

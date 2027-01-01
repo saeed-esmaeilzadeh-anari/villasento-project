@@ -17,6 +17,7 @@ import {
   Send, ShieldCheck, KeyRound, Link2, RefreshCw, Trash2, Search,
   MessageSquare, Inbox, History, BellRing, Bot, Copy, CircleCheck, CircleAlert, Repeat,
 } from "lucide-react";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 // ───────────────────────── Types (server contract) ─────────────────────────
 
@@ -105,7 +106,7 @@ export function CommsSection() {
     </div>;
   }
   if (isLoading || !data) {
-    return <div className="space-y-3"><Skeleton className="h-12 rounded-xl" /><Skeleton className="h-64 rounded-2xl" /></div>;
+    return <div className="space-y-3" role="status" aria-busy="true"><span className="sr-only">در حال بارگذاری…</span><Skeleton className="h-12 rounded-xl" /><Skeleton className="h-64 rounded-2xl" /></div>;
   }
 
   const bale = data.providers.find((p) => p.provider === "BALE")!;
@@ -401,7 +402,7 @@ function InboundTab() {
       </div>
       <div className="rounded-2xl border bg-card divide-y">
         {isLoading ? (
-          <div className="p-4"><Skeleton className="h-40 rounded-xl" /></div>
+          <SkeletonList className="p-4" itemClassName="h-40 rounded-xl" />
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyStateInline title="پیام دریافتی‌ای یافت نشد" />
         ) : data!.items.map((m) => (
@@ -471,7 +472,7 @@ function HistoryTab() {
       </div>
       <div className="rounded-2xl border bg-card divide-y">
         {isLoading ? (
-          <div className="p-4"><Skeleton className="h-40 rounded-xl" /></div>
+          <SkeletonList className="p-4" itemClassName="h-40 rounded-xl" />
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyStateInline title="سابقه‌ای یافت نشد" />
         ) : data!.items.map((m) => {

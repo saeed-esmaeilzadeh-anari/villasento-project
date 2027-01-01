@@ -13,9 +13,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SkeletonList } from "@/components/loading/skeletons";
 
 // ─────────────────────── types (mirror server payloads) ───────────────────────
 
@@ -844,13 +844,13 @@ export function LeadCrawlerSection() {
                   className="h-9 w-44 font-mono text-xs"
                   dir="ltr"
                 />
-                <Button
+                <Button loading={diagM.isPending}
                   size="sm"
                   variant="outline"
                   disabled={diagCode.trim().length < 4 || diagM.isPending}
                   onClick={() => diagM.mutate()}
                 >
-                  {diagM.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="ml-1 h-3.5 w-3.5" />}
+                  <Stethoscope className="ml-1 h-3.5 w-3.5" />
                   تشخیص وضعیت تماس
                 </Button>
               </div>
@@ -921,13 +921,13 @@ export function LeadCrawlerSection() {
                   className="h-9 min-w-56 flex-1 font-mono text-xs"
                   dir="ltr"
                 />
-                <Button
+                <Button loading={sheypoorDiagM.isPending}
                   size="sm"
                   variant="outline"
                   disabled={sheypoorDiagInput.trim().length < 3 || sheypoorDiagM.isPending}
                   onClick={() => sheypoorDiagM.mutate()}
                 >
-                  {sheypoorDiagM.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="ml-1 h-3.5 w-3.5" />}
+                  <Stethoscope className="ml-1 h-3.5 w-3.5" />
                   خواندن شماره از مرورگر
                 </Button>
               </div>
@@ -988,8 +988,8 @@ export function LeadCrawlerSection() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button disabled={!canRun} onClick={() => runM.mutate()} className="gap-2">
-            {runM.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+          <Button loading={runM.isPending} disabled={!canRun} onClick={() => runM.mutate()} className="gap-2">
+            <Play className="h-4 w-4" />
             شروع خزش
           </Button>
           {anyRunning && activeRun && (
@@ -1040,7 +1040,7 @@ export function LeadCrawlerSection() {
       {/* runs list */}
       <div className="space-y-3">
         <h3 className="font-black text-sm">اجراهای اخیر</h3>
-        {runsQ.isLoading && <Skeleton className="h-40 rounded-2xl" />}
+        {runsQ.isLoading && <SkeletonList className="" itemClassName="h-40 rounded-2xl" />}
         {!runsQ.isLoading && runs.length === 0 && (
           <div className="rounded-2xl border border-dashed p-8 text-center text-xs text-muted-foreground">
             هنوز اجرایی ثبت نشده است. فرم بالا را کامل کنید و «شروع خزش» را بزنید.
@@ -1146,14 +1146,14 @@ function RunCard({
             {expanded ? "بستن جزئیات" : "مشاهده آگهی‌ها"}
           </Button>
           {run.status !== "running" && res && res.leads > res.phonesOk && (
-            <Button
+            <Button loading={repairing}
               size="sm"
               variant="outline"
               className="gap-1.5 h-8 text-xs"
               disabled={repairDisabled || repairing}
               onClick={onRepair}
             >
-              {repairing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Stethoscope className="h-3.5 w-3.5" />}
+              <Stethoscope className="h-3.5 w-3.5" />
               {repairing
                 ? (repairingLeft != null ? `در حال دریافت شماره‌ها… ${faNum(repairingLeft)} باقی‌مانده` : "در حال دریافت شماره‌ها…")
                 : "دریافت شماره‌های ناقص از مرورگر"}
@@ -1175,7 +1175,7 @@ function RunCard({
 
       {expanded && (
         <div className="border-t bg-muted/30 p-4">
-          {detailLoading && <Skeleton className="h-32 rounded-xl" />}
+          {detailLoading && <SkeletonList className="" itemClassName="h-32 rounded-xl" />}
           {!detailLoading && detailError && (
             <div className="rounded-xl bg-red-500/5 border border-red-500/30 p-2.5 text-[11px] text-red-600 text-center">
               خطا در دریافت جزئیات اجرا: {detailError}

@@ -8,7 +8,7 @@ import { Link, navigate } from "@/lib/router";
 import { useAuth, useCompare, useHistory } from "@/lib/store";
 import { useSeo, listingJsonLd } from "@/lib/seo";
 import { listingSeoTitle, listingSeoDescription } from "@/lib/seoTitles";
-import { faNum, faDateTime, priceLine, shortMoney, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, REPORT_REASONS, BRAND } from "@/lib/fa";
+import { faNum, faDateTime, todayStr, priceLine, shortMoney, TRANSACTION_TYPE_LABELS, PROPERTY_TYPE_LABELS, DOCUMENT_STATUS_LABELS, CONTACT_PREF_LABELS, REPORT_REASONS, BRAND } from "@/lib/fa";
 import { ImageGallery, PropertyStatusBadge, ErrorState } from "@/components/site/misc";
 import { SmartImage } from "@/components/site/SmartImage";
 import { TrustPanel } from "@/components/site/TrustPanel";
@@ -585,7 +585,7 @@ function VisitDialog({ open, onOpenChange, property }: {
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
               <Label htmlFor="v-date">تاریخ پیشنهادی</Label>
-              <JalaliDatePicker id="v-date" value={date} onChange={setDate} min={new Date().toISOString().slice(0, 10)} />
+              <JalaliDatePicker id="v-date" value={date} onChange={setDate} min={todayStr()} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="v-time">ساعت</Label>

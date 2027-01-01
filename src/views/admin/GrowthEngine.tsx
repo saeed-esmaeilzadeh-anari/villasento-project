@@ -8,7 +8,7 @@ import {
   RefreshCw, Search, Send, ShieldCheck, Sparkles, TrendingUp, XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { faDateTime, faNum } from "@/lib/fa";
+import { faDate, faDateTime, faNum } from "@/lib/fa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -239,8 +239,8 @@ type ActionMutation = ReturnType<typeof useMutation<{ onSuccess?: unknown }, Err
 
 function OverviewTab({ d, action }: { d: GrowthDashboard; action: ActionMutation }) {
   const funnel = d.funnel;
-  const funnelSeries = (funnel?.series ?? []).map((s) => ({ ...s, day: s.day.slice(5) }));
-  const gscSeries = d.searchConsole.daily.map((row) => ({ day: row.day.slice(5), impressions: row.impressions, clicks: row.clicks }));
+  const funnelSeries = (funnel?.series ?? []).map((s) => ({ ...s, day: faDate(s.day, { withYear: false }) }));
+  const gscSeries = d.searchConsole.daily.map((row) => ({ day: faDate(row.day, { withYear: false }), impressions: row.impressions, clicks: row.clicks }));
 
   return (
     <div className="space-y-5">
@@ -778,7 +778,7 @@ function CampaignsTab({ d, action }: { d: GrowthDashboard; action: ActionMutatio
     }
   }, [generatedText, propertyId, lastPostProperty]);
 
-  const daily = (d.shares?.daily ?? []).map((row) => ({ ...row, day: row.day.slice(5) }));
+  const daily = (d.shares?.daily ?? []).map((row) => ({ ...row, day: faDate(row.day, { withYear: false }) }));
 
   return (
     <div className="space-y-4">
@@ -1017,7 +1017,7 @@ function IndexingTab({ d, action }: { d: GrowthDashboard; action: ActionMutation
             <div>robotsTxtState: {String(inspection.robotsTxtState ?? "—")}</div>
             <div>userCanonical: {String(inspection.userCanonical ?? "—")}</div>
             <div>googleCanonical: {String(inspection.googleCanonical ?? "—")}</div>
-            <div>lastCrawlTime: {String(inspection.lastCrawlTime ?? "—")}</div>
+            <div>lastCrawlTime: {faDateTime(inspection.lastCrawlTime ? String(inspection.lastCrawlTime) : null)}</div>
           </div>
         )}
       </div>

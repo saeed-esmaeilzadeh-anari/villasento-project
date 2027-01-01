@@ -50,7 +50,9 @@ export function JalaliDatePicker({
         max={max}
         placeholder={placeholder}
         weekDays={J_WEEKDAYS}
-        className={cn(buttonClassName)}
+        // buttonClassName فقط برای دکمه است؛ دادن آن به VsDatePicker روی پنجره تقویم
+        // اعمال می‌شود (مثلاً h-10 تقویم را به ارتفاع ۴۰ پیکسل می‌برید).
+        containerClassName="w-full"
         renderTrigger={(_display, openCalendar) => (
           <span className="relative inline-flex w-full">
             <button
@@ -59,6 +61,7 @@ export function JalaliDatePicker({
               className={cn(
                 "inline-flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 text-sm font-normal transition-colors hover:border-primary/40",
                 !value && "text-muted-foreground",
+                clearable && value && "pl-9", // جای دکمه پاک‌کردن تا روی سال نیفتد
                 buttonClassName,
               )}
               aria-haspopup="dialog"

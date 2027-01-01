@@ -63,7 +63,7 @@
     "test:stay-jajiga": "node scripts/test-stay-results-jajiga.mjs",
     "test:stay-detail-jajiga": "node scripts/test-stay-detail-jajiga.mjs",
     "test:financial": "node scripts/test-financial-integration.mjs",
-    "test:jalali-dates": "node scripts/test-jalali-date-inputs.mjs",
+    "test:jalali-dates": "node --experimental-strip-types scripts/test-jalali-date-inputs.mjs",
     "test:dashboard-ui": "node scripts/test-premium-dashboard-ui.mjs",
     "test:marketing-bootstrap": "node scripts/test-marketing-bootstrap.mjs",
     "test:marketing-qa": "npx -y esbuild scripts/test-marketing-qa.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:next/server=./scripts/_stubs/next-server-stub.mjs --outfile=.test-bundle/marketing-qa.mjs --external:@prisma/client --external:.prisma --external:next --external:next/* --loader:.ts=ts --loader:.tsx=tsx && node .test-bundle/marketing-qa.mjs",

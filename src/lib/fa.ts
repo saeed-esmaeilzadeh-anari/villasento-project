@@ -106,6 +106,12 @@ export function faDateTime(iso: string | Date | null | undefined): string {
   return `${faDate(s)} ساعت ${faNum(hh)}:${faNum(mm)}`;
 }
 
+/** روز ماه شمسی (با ارقام فارسی) برای یک تاریخ میلادی ISO: "2026-12-22" → "۱" */
+export function faDayOfMonth(s: string): string {
+  const [y, m, d] = s.split("-").map(Number);
+  return faNum(toJalaali(y, m, d).jd);
+}
+
 /** Persian weekday index with Saturday=0 */
 export function jalaliWeekday(dateStr: string): number {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -118,7 +124,7 @@ export type JMonthInfo = { jy: number; jm: number; weeks: (string | null)[][]; m
 /** Build a month grid (Saturday-first) of dateStr cells */
 export function buildMonth(jy: number, jm: number, minDate?: string, maxDate?: string): JMonthInfo {
   const g = toGregorian(jy, jm, 1);
-  const first = `${g.gy}-${String(g.gm).padStart(2, "0")}-01`;
+  const first = `${g.gy}-${String(g.gm).padStart(2, "0")}-${String(g.gd).padStart(2, "0")}`;
   const len = jalaaliMonthLength(jy, jm);
   const startWd = jalaliWeekday(first);
   const cells: (string | null)[] = Array(startWd).fill(null);

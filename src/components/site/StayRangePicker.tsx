@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { buildMonth, monthAdd, nowJalali, faDate, faNum, J_WEEKDAYS, addDaysStr } from "@/lib/fa";
+import { buildMonth, monthAdd, nowJalali, faDate, faDayOfMonth, faNum, J_WEEKDAYS, addDaysStr } from "@/lib/fa";
 import { nightsBetween } from "@/lib/staySearch";
 import { toJalaali } from "jalaali-js";
 import { cn } from "@/lib/utils";
@@ -105,7 +105,7 @@ export function StayRangePicker({
         aria-pressed={isIn}
         aria-label={faDate(d, { withYear: false })}
       >
-        {faNum(Number(d.split("-")[2]))}
+        {faDayOfMonth(d)}
         {d === checkIn && <span className="absolute -bottom-0.5 inset-x-2 h-0.5 rounded bg-primary-foreground/80" />}
       </button>
     );

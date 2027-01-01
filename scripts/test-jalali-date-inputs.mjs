@@ -66,6 +66,23 @@ assert.match(adminRequests, /JalaliDateRange/);
 assert.match(staySearch, /JalaliRangeCalendar/);
 assert.match(stayCalendar, /buildMonth|J_MONTHS|J_WEEKDAYS/);
 
+// The trigger's classes (e.g. h-10) must never reach the calendar popup.
+assert.doesNotMatch(datePicker, /className=\{cn\(buttonClassName\)\}/);
+
+// Range calendars: Jalali day labels, and day 1 sits under its real weekday.
+assert.match(stayCalendar, /faDayOfMonth\(d\)/);
+assert.match(read("src/components/site/StayRangePicker.tsx"), /faDayOfMonth\(d\)/);
+const { buildMonth, faDayOfMonth } = await import("../src/lib/fa.ts");
+for (let jy = 1405; jy <= 1408; jy++) {
+  for (let jm = 1; jm <= 12; jm++) {
+    const cells = buildMonth(jy, jm).weeks.flat();
+    const column = cells.findIndex(Boolean);
+    const [y, m, d] = cells[column].split("-").map(Number);
+    assert.equal(column, (new Date(y, m - 1, d).getDay() + 1) % 7, `weekday column of ${jy}/${jm}/1`);
+    assert.equal(faDayOfMonth(cells[column]), "۱", `day label of ${jy}/${jm}/1`);
+  }
+}
+
 // Persian date arithmetic must round-trip to the Gregorian database/API key.
 const known = toGregorian(1405, 10, 1);
 assert.deepEqual(

@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { EmptyState } from "@/components/site/misc";
+import { EmptyState, ErrorState } from "@/components/site/misc";
 import { PlusCircle, RotateCcw, Inbox, Handshake, Loader2, Clock3 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -66,7 +66,7 @@ export function RequestsView() {
   });
 
   const queryKey = useMemo(() => ["requests", page, tt, type], [page, tt, type]);
-  const { data, isLoading } = useQuery<RequestsResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<RequestsResponse>({
     queryKey,
     queryFn: () =>
       api.get<RequestsResponse>(
@@ -141,7 +141,9 @@ export function RequestsView() {
         </span>
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState title="دریافت درخواست‌ها ناموفق بود" onRetry={() => refetch()} />
+      ) : isLoading ? (
         <div className="mt-6 space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />)}</div>
       ) : !data || data.items.length === 0 ? (
         <EmptyState
@@ -186,6 +188,8 @@ export function RequestsView() {
         onOpenChange={setMineOpen}
         items={myRequests.data?.items ?? []}
         loading={myRequests.isLoading}
+        failed={myRequests.isError}
+        onRetry={() => myRequests.refetch()}
         onRespond={(offerId, action, requestId) => respond.mutate({ requestId, offerId, action })}
         responding={respond.isPending}
       />
@@ -295,6 +299,8 @@ function MyRequestsDialog(props: {
   items: MyRequest[]; loading: boolean;
   onRespond: (offerId: string, action: "ACCEPT" | "REJECT", requestId: string) => void;
   responding: boolean;
+  failed: boolean;
+  onRetry: () => void;
 }) {
   const { open, onOpenChange, items, loading } = props;
   return (
@@ -303,7 +309,9 @@ function MyRequestsDialog(props: {
         <DialogHeader>
           <DialogTitle>درخواست‌های من و پیشنهادهای دریافتی</DialogTitle>
         </DialogHeader>
-        {loading ? (
+        {props.failed ? (
+          <ErrorState title="دریافت درخواست‌های شما ناموفق بود" onRetry={props.onRetry} compact />
+        ) : loading ? (
           <div className="py-8 text-center text-sm text-muted-foreground">در حال بارگذاری…</div>
         ) : items.length === 0 ? (
           <EmptyState icon={<Inbox />} title="درخواستی ثبت نکرده‌اید" desc="از صفحهٔ بازار معکوس می‌توانید درخواست ملک ثبت کنید." />

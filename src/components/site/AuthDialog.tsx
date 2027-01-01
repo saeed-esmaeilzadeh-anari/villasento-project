@@ -175,12 +175,12 @@ export function AuthDialog() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="fc-pw">رمز عبور جدید</Label>
-              <Input id="fc-pw" type="password" dir="ltr" className="text-left" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              <Input id="fc-pw" autoComplete="new-password" type="password" dir="ltr" className="text-left" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
               <p className="text-[10px] text-muted-foreground">حداقل ۶ نویسه</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="fc-pw2">تکرار رمز عبور جدید</Label>
-              <Input id="fc-pw2" type="password" dir="ltr" className="text-left" value={newPassword2} onChange={(e) => setNewPassword2(e.target.value)} />
+              <Input id="fc-pw2" autoComplete="new-password" type="password" dir="ltr" className="text-left" value={newPassword2} onChange={(e) => setNewPassword2(e.target.value)} />
             </div>
             <Button className="w-full" disabled={busy || newPassword.length < 6 || newPassword !== newPassword2} onClick={doForcedChange}>
               {busy && <Loader2 className="h-4 w-4 animate-spin ml-1" />} ثبت رمز و ادامه
@@ -220,7 +220,7 @@ export function AuthDialog() {
             <div className="space-y-1.5">
               <Label htmlFor="auth-phone">شماره موبایل</Label>
               <Input
-                id="auth-phone" inputMode="tel" dir="ltr" className="text-left"
+                id="auth-phone" autoComplete="tel" inputMode="tel" dir="ltr" className="text-left"
                 placeholder="۰۹۱۲۳۴۵۶۷۸۹" value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
@@ -231,7 +231,7 @@ export function AuthDialog() {
                 <Label htmlFor="auth-pw">رمز عبور</Label>
                 <div className="relative">
                   <Input
-                    id="auth-pw" type={showPw ? "text" : "password"} dir="ltr" className="text-left pl-10"
+                    id="auth-pw" autoComplete="current-password" type={showPw ? "text" : "password"} dir="ltr" className="text-left pl-10"
                     value={password} onChange={(e) => setPassword(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && phone && password) loginPassword(); }}
                   />
@@ -252,11 +252,11 @@ export function AuthDialog() {
               <div className="space-y-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="reg-name">نام و نام خانوادگی</Label>
-                  <Input id="reg-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثلاً علی رضایی" />
+                  <Input id="reg-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثلاً علی رضایی" />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="reg-pw">رمز عبور</Label>
-                  <Input id="reg-pw" type={showPw ? "text" : "password"} dir="ltr" className="text-left" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <Input id="reg-pw" autoComplete="new-password" type={showPw ? "text" : "password"} dir="ltr" className="text-left" value={password} onChange={(e) => setPassword(e.target.value)} />
                   <p className="text-[10px] text-muted-foreground">حداقل ۶ نویسه</p>
                 </div>
                 <div className="space-y-1.5">

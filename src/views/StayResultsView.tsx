@@ -412,7 +412,7 @@ export function StayResultsView({
 
       {/* ── نان‌مسیر + تیتر ججیگا + شمارنده ── */}
       <div className="mx-auto w-full max-w-[1400px] px-3 md:px-6 pt-4">
-        <nav className="text-[11px] text-muted-foreground flex items-center gap-1 mb-2 flex-wrap" aria-label="مسیر">
+        <nav className="text-xs text-muted-foreground flex items-center gap-1 mb-2 flex-wrap" aria-label="مسیر">
           <a href="/" className="hover:text-primary">منو اصلی</a>
           <span>/</span>
           <a href="/stay" className="hover:text-primary">اجاره روزانه ویلا</a>
@@ -441,8 +441,8 @@ export function StayResultsView({
                 : null}
           </p>
         </div>
-        {bboxActive && <p className="text-[11px] mt-1 text-primary font-bold">فیلتر ناحیه نقشه فعال است — نتایج به محدوده فعلی نقشه محدود شده‌اند.</p>}
-        {circleSelection && <p className="text-[11px] mt-1 text-blue-700 font-bold">فیلتر دایره‌ای نقشه فعال است — فقط اقامتگاه‌های داخل شعاع انتخابی نمایش داده می‌شوند.</p>}
+        {bboxActive && <p className="text-xs mt-1 text-primary font-bold">فیلتر ناحیه نقشه فعال است — نتایج به محدوده فعلی نقشه محدود شده‌اند.</p>}
+        {circleSelection && <p className="text-xs mt-1 text-blue-700 font-bold">فیلتر دایره‌ای نقشه فعال است — فقط اقامتگاه‌های داخل شعاع انتخابی نمایش داده می‌شوند.</p>}
       </div>
 
       <div className="mx-auto w-full max-w-[1400px] px-3 md:px-6 pb-2">
@@ -496,7 +496,7 @@ export function StayResultsView({
               {!isLoading && chips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 mb-3">
                   {chips.map((c) => (
-                    <span key={c.key} className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-[11px] font-bold">
+                    <span key={c.key} className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-bold">
                       {c.label}
                       <button onClick={() => removeChip(c)} aria-label={`حذف فیلتر ${c.label}`} className="rounded-full p-2 -m-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive">
                         <X className="h-3 w-3" aria-hidden="true" />
@@ -539,7 +539,7 @@ export function StayResultsView({
               >
                 <span className="truncate">{r.label}</span>
                 {r.count != null && r.count > 0 && (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-black text-muted-foreground">
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-black text-muted-foreground">
                     ({faNum(r.count)})
                   </span>
                 )}

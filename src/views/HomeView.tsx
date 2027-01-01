@@ -25,6 +25,7 @@ import {
   PlusCircle, Sparkles, CalendarDays,
 } from "lucide-react";
 import { Link } from "@/lib/router";
+import { MobileBottomNav } from "@/components/site/MobileBottomNav";
 
 type HomeData = {
   latest: PropertyCardT[];
@@ -88,6 +89,7 @@ export function HomeView() {
 
   return (
     <div className="vs-home-page min-h-0">
+      <MobileBottomNav />
       {/* ═══════════ Hero — cinematic garden villa ═══════════ */}
       <section className="vs-home-hero relative isolate min-h-[30rem] overflow-hidden bg-[var(--forest-deep)] md:min-h-[37rem]">
         {/* background photo (decorative, fixed asset in /public) */}
@@ -255,7 +257,7 @@ export function HomeView() {
                   <div className="relative z-10 flex h-full min-h-36 flex-col justify-end">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-black text-base">املاک {r.name}</h3>
-                      <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-[10px] font-bold text-white/90 backdrop-blur">{r.typeLabel}</span>
+                      <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-xs font-bold text-white/90 backdrop-blur">{r.typeLabel}</span>
                     </div>
                     <p className="mt-1.5 text-xs text-white/80">
                       {r.count > 0 ? `${faNum(r.count)} آگهی فعال در این محدوده` : "مشاهده محدوده و آگهی‌ها"}
@@ -522,7 +524,7 @@ function AgentsSection() {
                 </div>
                 {a.agencyName && <div className="text-xs text-muted-foreground mt-0.5">{a.agencyName}</div>}
                 {a.bio && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2 leading-5">{a.bio}</p>}
-                <div className="text-[11px] text-primary font-bold mt-1.5 flex items-center gap-1">
+                <div className="text-xs text-primary font-bold mt-1.5 flex items-center gap-1">
                   <ChevronLeft className="h-3 w-3" /> {faNum(a.listingsCount)} آگهی فعال
                 </div>
               </div>

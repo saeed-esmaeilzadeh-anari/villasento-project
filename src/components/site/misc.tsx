@@ -197,9 +197,24 @@ function GalleryStage({ list, title, idx, setIdx, onExpand, alts }: {
   alts?: string[];
 }) {
   const many = list.length > 1;
+  // سوایپ روی عکس اصلی (هم‌جهت با نمای تمام‌صفحه)؛ اسکرول عمودی نادیده گرفته می‌شود
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touch.current;
+    const end = e.changedTouches[0];
+    touch.current = null;
+    if (!start || !end || !many) return;
+    const dx = end.clientX - start.x;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(end.clientY - start.y)) {
+      setIdx((idx + (dx < 0 ? 1 : -1) + list.length) % list.length);
+    }
+  };
   const stageAlt = (alts?.[idx] ?? "").trim() || `${title} — تصویر ${faNum(idx + 1)}`;
   return (
-    <div className="relative aspect-[16/10] md:aspect-[16/9] rounded-2xl overflow-hidden bg-muted group/stage">
+    <div className="relative aspect-[16/10] md:aspect-[16/9] rounded-2xl overflow-hidden bg-muted group/stage touch-pan-y"
+      onTouchStart={(e) => { const t = e.touches[0]; touch.current = t ? { x: t.clientX, y: t.clientY } : null; }}
+      onTouchEnd={onTouchEnd}
+    >
       <SmartImage key={idx} src={list[idx]} alt={stageAlt} eager={idx === 0} />
 
       {many && (
@@ -210,7 +225,7 @@ function GalleryStage({ list, title, idx, setIdx, onExpand, alts }: {
       )}
 
       {/* counter */}
-      <span className="absolute bottom-3 right-3 rounded-full bg-black/60 backdrop-blur text-white text-[11px] px-3 py-1 pointer-events-none">
+      <span className="absolute bottom-3 right-3 rounded-full bg-black/60 backdrop-blur text-white text-xs px-3 py-1 pointer-events-none">
         {faNum(idx + 1)} / {faNum(list.length)}
       </span>
 
@@ -218,7 +233,7 @@ function GalleryStage({ list, title, idx, setIdx, onExpand, alts }: {
       <button
         onClick={onExpand}
         aria-label="نمایش تمام‌صفحه تصاویر"
-        className="absolute top-3 left-3 rounded-full bg-black/55 backdrop-blur text-white p-2 opacity-0 group-hover/stage:opacity-100 focus-visible:opacity-100 transition-opacity"
+        className="absolute top-3 left-3 rounded-full bg-black/55 backdrop-blur text-white p-2.5 opacity-0 [@media(hover:none)]:opacity-100 group-hover/stage:opacity-100 focus-visible:opacity-100 transition-opacity"
       >
         <Maximize2 className="h-4 w-4" />
       </button>
@@ -235,7 +250,7 @@ function NavBtn({ side, onClick }: { side: "next" | "prev"; onClick: () => void 
       aria-label={isNext ? "تصویر بعدی" : "تصویر قبلی"}
       className={cn(
         "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/55 backdrop-blur text-white p-2.5",
-        "opacity-0 group-hover/stage:opacity-100 focus-visible:opacity-100 transition-all hover:bg-black/75 active:scale-95",
+        "opacity-0 [@media(hover:none)]:opacity-100 group-hover/stage:opacity-100 focus-visible:opacity-100 transition-all hover:bg-black/75 active:scale-95",
         isNext ? "left-3" : "right-3"
       )}
     >

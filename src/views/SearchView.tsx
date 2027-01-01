@@ -641,7 +641,7 @@ function FilterPanel({ filters, patch, reset, lookups, lookupsError, onRetryLook
         {selectedRegionOptions.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {selectedRegionOptions.map((r) => (
-              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-[11px] px-2 py-1 font-bold">
+              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2 py-1 font-bold">
                 {r.name}
                 <button onClick={() => patch({ regions: filters.regions.filter((x) => x !== r.nameEn && x !== r.id) })} aria-label={`حذف منطقه ${r.name}`} className="rounded-full p-2 -m-1.5 transition-colors hover:bg-primary/20">
                   <X className="h-3 w-3" aria-hidden="true" />
@@ -697,7 +697,7 @@ function FilterPanel({ filters, patch, reset, lookups, lookupsError, onRetryLook
           }}
           aria-label="محدوده قیمت"
         />
-        <div className="flex justify-between text-[11px] text-muted-foreground">
+        <div className="flex justify-between text-xs text-muted-foreground">
           <span>{minShow > 0 ? shortMoney(minShow) : "صفر"}</span>
           <span>{maxShow < PRICE_MAX ? shortMoney(maxShow) : "بی‌نهایت"}</span>
         </div>

@@ -2122,3 +2122,9 @@ body {
 .vs-cluster > span[data-count-band="100"] { width: 64px; height: 64px; }
 /* opacity (نه visibility) تا رویداد هاور قطع و وصل نشود */
 .vs-pill.vs-open > span { opacity: 0; }
+
+/* فضای ناوبری پایین موبایل؛ دکمه دستیار و کارت اعلان بالاتر می‌روند */
+@media (max-width: 767px) {
+  body:has(.vs-bottom-nav) { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom)); }
+  body:has(.vs-bottom-nav) .fixed.bottom-4.left-4 { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}

@@ -368,7 +368,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
       <div id="vs-main" tabIndex={-1} className="mx-auto max-w-7xl w-full px-3 md:px-6 pb-28 lg:pb-12 flex-1 outline-none">
 
         {/* ── breadcrumb (سبک ججیگا: اجاره روزانه ویلا / استان / منطقه) ── */}
-        <nav className="pt-4 text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap" aria-label="مسیر">
+        <nav className="pt-4 text-xs text-muted-foreground flex items-center gap-1 flex-wrap" aria-label="مسیر">
           <Link href="/" className="hover:text-primary">منو اصلی</Link>
           <span>/</span>
           <Link href="/stay" className="hover:text-primary">اجاره روزانه ویلا</Link>
@@ -395,7 +395,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
           {featureChips.length > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
               {featureChips.map((chip) => (
-                <span key={chip.key} className="rounded-full bg-primary/10 text-primary text-[11px] font-black px-2.5 py-1">
+                <span key={chip.key} className="rounded-full bg-primary/10 text-primary text-xs font-black px-2.5 py-1">
                   {chip.label}
                 </span>
               ))}
@@ -431,7 +431,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
               >
                 <Copy className={cn("h-3.5 w-3.5", copied && "text-primary")} />
               </button>
-              {copied && <span className="text-[10px] font-bold text-primary">کپی شد</span>}
+              {copied && <span className="text-xs font-bold text-primary">کپی شد</span>}
             </span>
           </div>
         </div>
@@ -455,7 +455,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
           <section className="mt-6 rounded-2xl border bg-card p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-black"><Video className="h-4 w-4 text-primary" /> ویدیوهای معرفی اقامتگاه</h2>
-              <span className="text-[10px] text-muted-foreground">{faNum(d.videos.length)} ویدیو</span>
+              <span className="text-xs text-muted-foreground">{faNum(d.videos.length)} ویدیو</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {d.videos.map((video, index) => (
@@ -490,7 +490,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                   <button
                     type="button"
                     onClick={reportError}
-                    className="text-[11px] font-bold text-muted-foreground hover:text-primary flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1"
+                    className="text-xs font-bold text-muted-foreground hover:text-primary flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1"
                   >
                     <CircleHelp className="h-3.5 w-3.5" /> گزارش خطا
                   </button>
@@ -515,7 +515,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
             {hostSectionTitle && (d.hostStays?.length ?? 0) > 0 && (
               <section className="py-5 border-b">
                 <h3 className="font-black text-base mb-1">{hostSectionTitle}</h3>
-                <p className="text-[11px] text-muted-foreground mb-3">{faNum(d.hostStays!.length)} اقامتگاه دیگر از همین میزبان</p>
+                <p className="text-xs text-muted-foreground mb-3">{faNum(d.hostStays!.length)} اقامتگاه دیگر از همین میزبان</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {d.hostStays!.map((h) => (
                     <HostStayCard key={h.id} stay={h} />
@@ -601,12 +601,12 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                 <button
                   type="button"
                   onClick={reportError}
-                  className="text-[11px] font-bold text-muted-foreground hover:text-primary flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1"
+                  className="text-xs font-bold text-muted-foreground hover:text-primary flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1"
                 >
                   <CircleHelp className="h-3.5 w-3.5" /> گزارش خطا
                 </button>
               </div>
-              <p className="text-[11px] text-muted-foreground mb-3">ارقام روی تقویم به تومان می‌باشند</p>
+              <p className="text-xs text-muted-foreground mb-3">ارقام روی تقویم به تومان می‌باشند</p>
               {availabilityLoading ? (
                 <div className="rounded-xl border bg-muted/30 p-6 text-center space-y-2" role="status" aria-live="polite">
                   <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
@@ -709,7 +709,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                 <>
                   {!mapOpen && <StayLocationMap lat={d.lat} lng={d.lng} price={d.basePrice} card={{ title: d.title, href: `/stay/${encodeURIComponent(d.slug || d.id)}`, image: d.images?.[0], price: d.basePrice, bedrooms: d.bedrooms, area: d.buildArea, capacity: d.capacity, rating: d.ratingAvg, reviewCount: d.reviewCount }} height={440} className="sm:!h-[520px]" />}
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
                       موقعیت تقریبی اقامتگاه روی نقشه
                       {d.region?.geoStatus === "VERIFIED" && <BadgeCheck className="h-3.5 w-3.5 text-teal-600" />}
                     </p>
@@ -741,12 +741,12 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                       ))}
                     </div>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">بر اساس امتیازات واقعی مهمانان این اقامتگاه</p>
+                  <p className="text-xs text-muted-foreground mt-1">بر اساس امتیازات واقعی مهمانان این اقامتگاه</p>
                   {ratingRows.length > 0 && (
                     <div className="mt-4 grid sm:grid-cols-3 gap-2.5">
                       {ratingRows.map((row) => (
                         <div key={row.key} className="rounded-xl border px-3 py-2">
-                          <div className="flex items-center justify-between text-[11px] font-bold">
+                          <div className="flex items-center justify-between text-xs font-bold">
                             <span>{row.label}</span><span>{faNum(row.value)}</span>
                           </div>
                           <div className="h-1.5 rounded-full bg-muted mt-1.5 overflow-hidden">
@@ -768,7 +768,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                   <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                     <span className="text-sm font-black">{faNum(Math.round(d.ratingAvg * 10) / 10)}</span>
-                    <span className="text-[11px] text-muted-foreground">از ۵</span>
+                    <span className="text-xs text-muted-foreground">از ۵</span>
                   </div>
                 </div>
                 <div className="grid gap-3">
@@ -802,7 +802,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                         {d.host.name}
                         {d.host.verified && <BadgeCheck className="h-4 w-4 text-teal-600" />}
                       </div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">میزبان ویلاسنتو از {faDateTime(d.host.since)}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">میزبان ویلاسنتو از {faDateTime(d.host.since)}</div>
                     </div>
                   </div>
                   {(d.hostStays?.length ?? 0) > 0 && (
@@ -864,7 +864,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur border-t p-3">
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              <div className="text-[10px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 {quote ? `${faNum(quote.nights)} شب · مجموع` : "شبی از"}
               </div>
               <div className="text-sm font-black text-primary truncate">
@@ -912,7 +912,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
             </DialogHeader>
             <div className="flex items-center justify-between gap-2 px-2 py-1">
               <span className="text-xs font-bold">{d.title}</span>
-              <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] tabular-nums">{faNum(galleryIndex + 1)} / {faNum(d.images.length)}</span>
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs tabular-nums">{faNum(galleryIndex + 1)} / {faNum(d.images.length)}</span>
             </div>
             <div
               className="relative grid min-h-[45vh] place-items-center overflow-hidden rounded-xl bg-black"
@@ -983,19 +983,19 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
             </DialogHeader>
             <ul className="space-y-2.5 text-xs">
               <li className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg border text-[11px] font-black">۱۵</span>
+                <span className="grid h-8 w-8 place-items-center rounded-lg border text-xs font-black">۱۵</span>
                 <span className="font-bold">روز آزاد — عدد زیر هر روز، نرخ همان شب است</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground text-[11px] font-black">۱۵</span>
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground text-xs font-black">۱۵</span>
                 <span className="font-bold">روز انتخاب‌شده (ورود یا خروج)</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 text-[11px] font-black">۱۵</span>
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 text-xs font-black">۱۵</span>
                 <span className="font-bold">شب‌های داخل بازه انتخابی</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg border text-[11px] font-black text-red-400 line-through">۱۵</span>
+                <span className="grid h-8 w-8 place-items-center rounded-lg border text-xs font-black text-red-400 line-through">۱۵</span>
                 <span className="font-bold">رزروشده یا مسدود — قابل انتخاب نیست</span>
               </li>
             </ul>
@@ -1040,7 +1040,7 @@ export function StayDetailView({ initialData }: { initialData: StayDetailT }) {
                     {faq.q}
                     <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
                   </summary>
-                  <p className="px-3.5 pb-3 text-[11px] leading-6 text-muted-foreground">{faq.a}</p>
+                  <p className="px-3.5 pb-3 text-xs leading-6 text-muted-foreground">{faq.a}</p>
                 </details>
               ))}
             </div>
@@ -1127,7 +1127,7 @@ function SpecRowLine({ row }: { row: StaySpecRow }) {
         <SpecIcon icon={row.icon} />
       </span>
       <div className="min-w-0">
-        <div className="text-[10px] text-muted-foreground">{row.label}</div>
+        <div className="text-xs text-muted-foreground">{row.label}</div>
         <div className="font-black leading-5 break-words" dir={row.label === "کد اقامتگاه" ? "auto" : undefined}>{row.value}</div>
       </div>
     </div>
@@ -1223,8 +1223,8 @@ function HostStayCard({ stay }: { stay: NonNullable<StayDetailT["hostStays"]>[nu
       </span>
       <span className="flex-1 min-w-0 py-0.5">
         <span className="block text-xs font-black line-clamp-1">{stay.title}</span>
-        <span className="block text-[10px] text-muted-foreground mt-0.5 line-clamp-1">{similarSpecLine(stay)}</span>
-        <span className="block text-[11px] mt-1.5">
+        <span className="block text-xs text-muted-foreground mt-0.5 line-clamp-1">{similarSpecLine(stay)}</span>
+        <span className="block text-xs mt-1.5">
           <span className="text-muted-foreground">هر شب از</span>{" "}
           <b className="text-primary">{compactFaPrice(stay.basePrice)}</b>{" "}
           <span className="text-muted-foreground">تومان</span>
@@ -1249,23 +1249,23 @@ function SimilarStayCard({ stay }: { stay: StayDetailT["similar"][number] }) {
           <span className="grid h-full w-full place-items-center text-muted-foreground"><Images className="h-6 w-6" /></span>
         )}
         {stay.instantBooking && (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5">
+          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white text-xs font-black px-2 py-0.5">
             <Zap className="h-3 w-3" /> رزرو فوری
           </span>
         )}
-        <span className="absolute bottom-2 left-2 rounded-full bg-background/90 backdrop-blur px-2 py-0.5 text-[10px] font-black">
+        <span className="absolute bottom-2 left-2 rounded-full bg-background/90 backdrop-blur px-2 py-0.5 text-xs font-black">
           از {compactFaPrice(stay.basePrice)} تومان
         </span>
       </span>
       <span className="block p-3">
         <span className="block text-xs font-black line-clamp-1">{stay.title}</span>
         {(stay.bedrooms || stay.buildArea || stay.capacity) ? (
-          <span className="block text-[10px] text-muted-foreground mt-1 line-clamp-1">{similarSpecLine(stay)}</span>
+          <span className="block text-xs text-muted-foreground mt-1 line-clamp-1">{similarSpecLine(stay)}</span>
         ) : (
-          <span className="block text-[10px] text-muted-foreground mt-1 line-clamp-1">{stay.locationLabel}</span>
+          <span className="block text-xs text-muted-foreground mt-1 line-clamp-1">{stay.locationLabel}</span>
         )}
         {stay.reviewCount > 0 && (
-          <span className="mt-1.5 flex items-center gap-1 text-[11px] font-bold">
+          <span className="mt-1.5 flex items-center gap-1 text-xs font-bold">
             <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
             {faNum(Math.round(stay.ratingAvg * 10) / 10)}
             <span className="text-muted-foreground font-bold">({faNum(stay.reviewCount)} نظر)</span>
@@ -1288,16 +1288,16 @@ function ReviewCard({ rev }: { rev: StayDetailT["reviews"][number] }) {
           </span>
           <div>
             <div className="text-xs font-black">{rev.userName}</div>
-            <div className="text-[10px] text-muted-foreground">{faDateTime(rev.createdAt)}</div>
+            <div className="text-xs text-muted-foreground">{faDateTime(rev.createdAt)}</div>
           </div>
         </div>
-        <span className="flex items-center gap-0.5 rounded-lg bg-muted px-2 py-1 text-[11px] font-black">
+        <span className="flex items-center gap-0.5 rounded-lg bg-muted px-2 py-1 text-xs font-black">
           <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> {faNum(rev.rating)}
         </span>
       </div>
       <p className="text-xs leading-6 text-muted-foreground mt-2.5">{rev.comment}</p>
       {rev.hostReply && (
-        <div className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-[11px] leading-6">
+        <div className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-xs leading-6">
           <b className="text-foreground">پاسخ میزبان:</b> {rev.hostReply}
         </div>
       )}
@@ -1338,12 +1338,12 @@ function BookingCard({
     <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
       {/* نرخ هر شب از … */}
       <div className="p-4 border-b bg-gradient-to-l from-primary/5 to-transparent">
-        <span className="text-[10px] text-muted-foreground">نرخ هر شب از</span>
+        <span className="text-xs text-muted-foreground">نرخ هر شب از</span>
         <div className="text-lg font-black text-primary leading-6">
-          {money(d.basePrice)} <span className="text-[10px] font-bold text-muted-foreground">تومان</span>
+          {money(d.basePrice)} <span className="text-xs font-bold text-muted-foreground">تومان</span>
         </div>
         {d.weekendPrice > d.basePrice && (
-          <div className="text-[10px] text-muted-foreground">پنجشنبه و جمعه: {compactFaPrice(d.weekendPrice)} تومان</div>
+          <div className="text-xs text-muted-foreground">پنجشنبه و جمعه: {compactFaPrice(d.weekendPrice)} تومان</div>
         )}
       </div>
 
@@ -1358,8 +1358,8 @@ function BookingCard({
               className="rounded-lg border px-2.5 py-2 text-right hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="انتخاب تاریخ ورود — پرش به تقویم"
             >
-              <span className="block text-[10px] text-muted-foreground">تاریخ ورود</span>
-              <span className="block text-[11px] font-black">{dates.checkIn ? faDateFa(dates.checkIn) : "انتخاب کنید"}</span>
+              <span className="block text-xs text-muted-foreground">تاریخ ورود</span>
+              <span className="block text-xs font-black">{dates.checkIn ? faDateFa(dates.checkIn) : "انتخاب کنید"}</span>
             </button>
             <button
               type="button"
@@ -1367,12 +1367,12 @@ function BookingCard({
               className="rounded-lg border px-2.5 py-2 text-right hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="انتخاب تاریخ خروج — پرش به تقویم"
             >
-              <span className="block text-[10px] text-muted-foreground">تاریخ خروج</span>
-              <span className="block text-[11px] font-black">{dates.checkOut ? faDateFa(dates.checkOut) : "انتخاب کنید"}</span>
+              <span className="block text-xs text-muted-foreground">تاریخ خروج</span>
+              <span className="block text-xs font-black">{dates.checkOut ? faDateFa(dates.checkOut) : "انتخاب کنید"}</span>
             </button>
           </div>
           {dates.checkIn && dates.checkOut && (
-            <p className="text-[10px] text-muted-foreground mt-2">{faNum(nightsBetween(dates.checkIn, dates.checkOut))} شب اقامت انتخاب شده است</p>
+            <p className="text-xs text-muted-foreground mt-2">{faNum(nightsBetween(dates.checkIn, dates.checkOut))} شب اقامت انتخاب شده است</p>
           )}
         </div>
 
@@ -1380,7 +1380,7 @@ function BookingCard({
         <div className="mt-3 rounded-xl border bg-muted/40 p-2.5">
           <GuestsSelector value={guests} onChange={setGuests} max={d.capacity} />
           {capacityWarning && (
-            <p className="text-[11px] text-red-600 font-bold flex items-center gap-1 px-2 pb-1">
+            <p className="text-xs text-red-600 font-bold flex items-center gap-1 px-2 pb-1">
               <XCircle className="h-3.5 w-3.5" /> ظرفیت این اقامتگاه حداکثر {faNum(d.capacity)} نفر است
             </p>
           )}
@@ -1390,33 +1390,33 @@ function BookingCard({
           <div className="mt-3 rounded-xl border p-3 space-y-2.5">
             <div className="text-xs font-black flex items-center gap-1.5"><Users className="h-4 w-4 text-primary" /> اطلاعات مهمان و تماس</div>
             <label className="block space-y-1">
-              <span className="text-[10px] text-muted-foreground">نام و نام خانوادگی</span>
+              <span className="text-xs text-muted-foreground">نام و نام خانوادگی</span>
               <input value={guestProfile.name} onChange={(e) => onGuestNameChange(e.target.value)} maxLength={100}
                 className="w-full h-10 rounded-lg border bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-primary/30" placeholder="نام مهمان" />
             </label>
             <label className="block space-y-1">
-              <span className="text-[10px] text-muted-foreground">شماره تماس</span>
+              <span className="text-xs text-muted-foreground">شماره تماس</span>
               <input value={guestProfile.phone} onChange={(e) => onGuestPhoneChange(e.target.value)} inputMode="tel" dir="ltr"
                 className="w-full h-10 rounded-lg border bg-background px-3 text-xs text-left outline-none focus:ring-2 focus:ring-primary/30" placeholder="09xxxxxxxxx" />
             </label>
-            <p className="text-[10px] text-muted-foreground">اطلاعات تماس در درخواست رزرو ثبت می‌شود و در اختیار میزبانِ همان اقامتگاه قرار می‌گیرد.</p>
+            <p className="text-xs text-muted-foreground">اطلاعات تماس در درخواست رزرو ثبت می‌شود و در اختیار میزبانِ همان اقامتگاه قرار می‌گیرد.</p>
           </div>
         ) : (
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] text-amber-800">
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
             برای ثبت رزرو، ابتدا از بخش ورود حساب کاربری وارد شوید.
           </div>
         )}
 
         {/* وضعیت تقویم */}
         {availabilityLoading && !compact && (
-          <p className="mt-3 text-[11px] text-muted-foreground flex items-center gap-1.5" role="status">
+          <p className="mt-3 text-xs text-muted-foreground flex items-center gap-1.5" role="status">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> در حال دریافت ظرفیت و قیمت واقعی شب‌ها…
           </p>
         )}
         {availabilityError && (
           <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-center space-y-1.5" role="alert">
-            <p className="text-[11px] font-bold text-red-700">دریافت تقویم اقامتگاه ناموفق بود.</p>
-            <button type="button" onClick={retryAvailability} className="rounded-lg bg-red-700 text-white text-[11px] font-bold px-3 py-1.5">تلاش مجدد</button>
+            <p className="text-xs font-bold text-red-700">دریافت تقویم اقامتگاه ناموفق بود.</p>
+            <button type="button" onClick={retryAvailability} className="rounded-lg bg-red-700 text-white text-xs font-bold px-3 py-1.5">تلاش مجدد</button>
           </div>
         )}
 
@@ -1438,12 +1438,12 @@ function BookingCard({
               <span className="text-primary">{money(quote.total)} تومان</span>
             </div>
             {invalidRange && (
-              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-bold">
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-bold">
                 حداقل مدت اقامت در این اقامتگاه {faNum(minNights)} شب است — بازه خودکار اصلاح می‌شود.
               </p>
             )}
             {d.deposit > 0 && (
-              <p className="text-[10px] text-muted-foreground">ودیعه: {money(d.deposit)} تومان (طبق قوانین اقامتگاه)</p>
+              <p className="text-xs text-muted-foreground">ودیعه: {money(d.deposit)} تومان (طبق قوانین اقامتگاه)</p>
             )}
           </div>
         )}
@@ -1461,12 +1461,12 @@ function BookingCard({
           {availabilityLoading ? "در حال دریافت تقویم…" : availabilityError ? "تقویم در دسترس نیست" : !dates.checkIn || !dates.checkOut ? "ابتدا تاریخ ورود و خروج را انتخاب کنید" : d.instantBooking ? "رزرو فوری اقامتگاه" : "ثبت درخواست رزرو"}
         </button>
         {/* ثبت درخواست رایگان است — طبق جریان واقعی رزرو (پرداخت پس از ثبت کد رزرو) */}
-        <p className="text-center text-[11px] text-muted-foreground mt-2 flex items-center justify-center gap-1">
+        <p className="text-center text-xs text-muted-foreground mt-2 flex items-center justify-center gap-1">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
           ثبت درخواست رایگان است؛ پرداخت پس از صدور کد رزرو
         </p>
         {!dates.checkIn && (
-          <p className="text-center text-[11px] text-muted-foreground mt-1">برای دیدن قیمت دقیق، تاریخ اقامت را انتخاب کنید</p>
+          <p className="text-center text-xs text-muted-foreground mt-1">برای دیدن قیمت دقیق، تاریخ اقامت را انتخاب کنید</p>
         )}
 
         {/* ضمانت تحویل + راهنمای رزرو (دو دکمه اطلاعاتی ججیگا) */}
@@ -1474,14 +1474,14 @@ function BookingCard({
           <button
             type="button"
             onClick={onOpenGuarantee}
-            className="rounded-xl border px-2 py-2 text-[11px] font-black flex items-center justify-center gap-1.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="rounded-xl border px-2 py-2 text-xs font-black flex items-center justify-center gap-1.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-primary" /> ضمانت تحویل
           </button>
           <button
             type="button"
             onClick={onOpenGuide}
-            className="rounded-xl border px-2 py-2 text-[11px] font-black flex items-center justify-center gap-1.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="rounded-xl border px-2 py-2 text-xs font-black flex items-center justify-center gap-1.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <CircleHelp className="h-3.5 w-3.5 text-primary" /> راهنمای رزرو
           </button>

@@ -33,7 +33,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { EmptyState } from "@/components/site/misc";
+import { EmptyState, ErrorState } from "@/components/site/misc";
 import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, Check, Save, Send, Loader2, ImagePlus,
@@ -154,7 +154,7 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   useSeo({ title: editId ? "ویرایش آگهی | ویلاسنتو" : `ثبت آگهی ملک | ${BRAND}`, path: "/new-listing", noIndex: true });
 
-  const { data: lookups, isError: lookupsError } = useQuery({
+  const { data: lookups, isError: lookupsError, refetch: refetchLookups } = useQuery({
     queryKey: ["lookups"],
     queryFn: () => api.get<Lookups>("/api/lookups"),
     staleTime: 10 * 60 * 1000,
@@ -822,6 +822,11 @@ export function ListingForm({ editId }: { editId?: string }) {
       </ol>
 
       <div className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm sm:p-5 md:p-7">
+        {lookupsError && !lookups && (
+          <div className="mb-4">
+            <ErrorState title="فهرست شهرها و امکانات بارگیری نشد" onRetry={() => refetchLookups()} compact />
+          </div>
+        )}
         {/* STEP 0 — base */}
         {step === 0 && (
           <div className="space-y-4">

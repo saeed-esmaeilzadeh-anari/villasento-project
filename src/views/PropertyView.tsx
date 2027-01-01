@@ -268,7 +268,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
                       controlsList="nodownload"
                       aria-label={`ویدیوی ${index + 1} ملک: ${p.title}`}
                     />
-                    <p className="text-[11px] text-muted-foreground">ویدیوی {faNum(index + 1)} از {faNum(propertyVideos.length)} — پخش با کنترل‌های خود مرورگر</p>
+                    <p className="text-xs text-muted-foreground">ویدیوی {faNum(index + 1)} از {faNum(propertyVideos.length)} — پخش با کنترل‌های خود مرورگر</p>
                   </div>
                 ))}
               </div>
@@ -394,7 +394,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
                   {p.owner.agency ? ` · ${p.owner.agency}` : ""}
                 </div>
                 {p.owner.verified && (
-                  <div className="text-[11px] text-teal-600 font-bold flex items-center gap-1 mt-0.5">
+                  <div className="text-xs text-teal-600 font-bold flex items-center gap-1 mt-0.5">
                     <BadgeCheck className="h-3.5 w-3.5" /> هویت تأییدشده
                   </div>
                 )}
@@ -433,7 +433,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
             <Button className="w-full mt-2" variant="secondary" onClick={() => (!me ? openAuth("برای ثبت درخواست بازدید وارد حساب شوید") : setVisitOpen(true))}>
               <CalendarClock className="h-4 w-4" /> درخواست بازدید ملک
             </Button>
-            <p className="text-[10px] text-muted-foreground mt-3 leading-5 text-center">
+            <p className="text-xs text-muted-foreground mt-3 leading-5 text-center">
               روش ارتباط ترجیحی ثبت‌کننده: {CONTACT_PREF_LABELS[p.contactPreference ?? "BOTH"]}
             </p>
           </div>
@@ -450,8 +450,8 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
                     </span>
                     <span className="min-w-0">
                       <span className="text-xs font-bold line-clamp-1 group-hover:text-primary transition-colors">{s.title}</span>
-                      <span className="block text-[11px] text-muted-foreground mt-0.5">{PROPERTY_TYPE_LABELS[s.type] ?? s.type} · {s.city}</span>
-                      <span className="block text-[11px] font-bold text-primary mt-0.5">{priceLine(s.transactionType, s.salePrice, s.rahnAmount, s.rentAmount)}</span>
+                      <span className="block text-xs text-muted-foreground mt-0.5">{PROPERTY_TYPE_LABELS[s.type] ?? s.type} · {s.city}</span>
+                      <span className="block text-xs font-bold text-primary mt-0.5">{priceLine(s.transactionType, s.salePrice, s.rahnAmount, s.rentAmount)}</span>
                     </span>
                   </a>
                 ))}
@@ -464,7 +464,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
       <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 p-3 shadow-lg backdrop-blur lg:hidden" dir="rtl">
         <div className="mx-auto flex max-w-7xl items-center gap-2">
           <div className="min-w-0 flex-1">
-            <span className="block text-[10px] leading-4 text-muted-foreground">قیمت ملک</span>
+            <span className="block text-xs leading-4 text-muted-foreground">قیمت ملک</span>
             <span className="block truncate text-xs font-black leading-5 text-primary">
               {priceLine(p.transactionType, p.salePrice, p.rahnAmount, p.rentAmount)}
             </span>
@@ -527,7 +527,7 @@ export function PropertyView({ idOverride, initialData, suppressJsonLd }: { idOv
 function Spec({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="rounded-xl bg-muted/60 p-3">
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{icon} {label}</div>
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon} {label}</div>
       <div className="font-bold mt-1 text-sm">{value}</div>
     </div>
   );
